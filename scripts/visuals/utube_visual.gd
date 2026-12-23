@@ -67,7 +67,7 @@ func _init_materials() -> void:
 	_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.68, 0.70, 0.73))
 	_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.28)
 
-	_wave_img = Image.create(UTubeParams.CELL_COUNT, 1, false, Image.FORMAT_RGB8)
+	_wave_img = Image.create_empty(UTubeParams.CELL_COUNT, 1, false, Image.FORMAT_RGB8)
 	_wave_img.fill(Color(0.5, 0.0, 0.5))
 	_wave_tex = ImageTexture.create_from_image(_wave_img)
 
