@@ -14,6 +14,7 @@ signal resume_requested
 signal reset_requested
 signal refuel_requested
 signal stand_toggled(installed: bool)
+signal assemble_all_requested
 signal vessel_selected(vessel_type: int)
 signal lid_selected(lid_preset: int)
 signal fuel_charge_changed(mass_kg: float)
@@ -53,7 +54,12 @@ var _mode_pill: PanelContainer
 var _mode_lbl: Label
 
 # Top-left compact objective & missions card
+var _obj_card: PanelContainer
+var _tele_card: PanelContainer
 var _step_lbl: Label
+var _asm_stand_lbl: Label
+var _asm_vessel_lbl: Label
+var _asm_lid_lbl: Label
 var _m1_bar: ProgressBar
 var _m1_txt: Label
 var _m2_bar: ProgressBar
@@ -199,6 +205,10 @@ func _set_hud_chrome_visible(vis: bool) -> void:
 		_crosshair.visible = vis
 	if _dock_bar != null:
 		_dock_bar.visible = vis
+	if _obj_card != null:
+		_obj_card.visible = vis
+	if _tele_card != null:
+		_tele_card.visible = vis
 	if _prompt_pill != null:
 		_prompt_pill.visible = vis and _prompt_lbl.text != ""
 
@@ -295,6 +305,10 @@ func update_hud(
 		badges.append("ОСМОТР")
 	_mode_lbl.text = "  ·  ".join(badges)
 	_mode_pill.visible = not badges.is_empty() and not _welcome_open
+
+	_asm_stand_lbl.modulate = COL_MINT if s.stand_installed else COL_MUTED
+	_asm_vessel_lbl.modulate = COL_MINT if s.vessel_installed else COL_MUTED
+	_asm_lid_lbl.modulate = COL_MINT if s.lid_installed else COL_MUTED
 
 	# Guided step-by-step instruction (single crisp human sentence!)
 	var m1_done: bool = ev.completed_missions.has(MissionEvaluator.M1_FIRST_RUN)
@@ -572,6 +586,15 @@ func _build_hud() -> void:
 	_step_lbl.modulate = COL_TEXT
 	obj_vb.add_child(_step_lbl)
 
+	# 3-part assembly status pills (Крепл. · Сосуд · Крышка)
+	var asm_row: HBoxContainer = HBoxContainer.new()
+	asm_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	asm_row.add_theme_constant_override("separation", 5)
+	_asm_stand_lbl = _make_asm_pill(asm_row, "1. Крепл.")
+	_asm_vessel_lbl = _make_asm_pill(asm_row, "2. Сосуд")
+	_asm_lid_lbl = _make_asm_pill(asm_row, "3. Крышка")
+	obj_vb.add_child(asm_row)
+
 	var m1: Dictionary = _make_mission_row("Первый запуск (Al > 5 с)", 5.0, COL_MINT)
 	var m2: Dictionary = _make_mission_row("Стеклянный урок (термошок)", 1.0, COL_AMBER)
 	var m3: Dictionary = _make_mission_row("Тяга ≥ 5 гс (3 с)", 3.0, COL_CYAN)
@@ -582,6 +605,7 @@ func _build_hud() -> void:
 	obj_vb.add_child(m2["vbox"])
 	obj_vb.add_child(m3["vbox"])
 	obj_card.add_child(obj_vb)
+	_obj_card = obj_card
 	add_child(obj_card)
 
 	# --- Top-Center: Active mode pill + toast ---
@@ -722,6 +746,7 @@ func _build_hud() -> void:
 	tele_vb.add_child(leg)
 
 	tele_card.add_child(tele_vb)
+	_tele_card = tele_card
 	add_child(tele_card)
 
 	# --- Debrief card (bottom-left when failure triggers) ---
@@ -819,6 +844,22 @@ func _build_hud() -> void:
 
 	_dock_bar.add_child(dh)
 	add_child(_dock_bar)
+
+
+func _make_asm_pill(parent: HBoxContainer, txt: String) -> Label:
+	var pc: PanelContainer = PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.add_theme_stylebox_override("panel", _make_style(COL_TILE, Color(1.0, 1.0, 1.0, 0.08), 6.0, 6.0, 3.0))
+	var l: Label = Label.new()
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.text = txt
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 10)
+	l.modulate = COL_MUTED
+	pc.add_child(l)
+	parent.add_child(pc)
+	return l
 
 
 func _make_dock_item(txt: String) -> Label:
@@ -1036,12 +1077,21 @@ func _build_bench_tab() -> Control:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 9)
 
+	var asm_row_btn: HBoxContainer = HBoxContainer.new()
+	asm_row_btn.add_theme_constant_override("separation", 10)
 	_stand_btn = CheckButton.new()
-	_stand_btn.text = "Крепление стенда установлено"
+	_stand_btn.text = "1. Крепление стенда установлено"
+	_stand_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_stand_btn.toggled.connect(func(on: bool) -> void:
 		if not _syncing_ui: stand_toggled.emit(on)
 	)
-	v.add_child(_stand_btn)
+	asm_row_btn.add_child(_stand_btn)
+	var btn_asm_all: Button = Button.new()
+	btn_asm_all.text = "Собрать всё сразу"
+	_style_button(btn_asm_all, true)
+	btn_asm_all.pressed.connect(func() -> void: assemble_all_requested.emit())
+	asm_row_btn.add_child(btn_asm_all)
+	v.add_child(asm_row_btn)
 
 	var vr: HBoxContainer = HBoxContainer.new()
 	vr.add_child(_mk_lbl("Сосуд (камера):", 190.0))

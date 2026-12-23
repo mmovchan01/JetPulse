@@ -31,6 +31,12 @@ var shards_root: Node3D
 var fuel_bottle_liquid: MeshInstance3D
 var valve_wheel: Node3D
 var ignition_switch_led: MeshInstance3D
+var diffuser_cone_mesh: MeshInstance3D
+var ghost_vessel_mesh: MeshInstance3D
+var ghost_lid_mesh: MeshInstance3D
+var lbl_stand: Label3D
+var lbl_fuel: Label3D
+var lbl_spark: Label3D
 
 var _glass_mat: ShaderMaterial
 var _vessel_metal_mat: ShaderMaterial
@@ -274,6 +280,46 @@ func _build_vessel_assembly() -> void:
 	throat_mesh = MeshInstance3D.new()
 	throat_mesh.material_override = _lid_metal_mat
 	vessel_root.add_child(throat_mesh)
+
+	# Internal copper conical diffuser baffle suspended inside jar (visible through glass / cutaway!)
+	diffuser_cone_mesh = MeshInstance3D.new()
+	var dfm: CylinderMesh = CylinderMesh.new()
+	dfm.top_radius = 0.015
+	dfm.bottom_radius = 0.032
+	dfm.height = 0.032
+	dfm.radial_segments = 24
+	dfm.cap_bottom = false
+	diffuser_cone_mesh.mesh = dfm
+	diffuser_cone_mesh.material_override = _make_metal(Color(0.84, 0.44, 0.22), 0.90, 0.30)
+	diffuser_cone_mesh.position = Vector3(0.0, 0.044, 0.0)
+	vessel_root.add_child(diffuser_cone_mesh)
+
+	# Translucent amber assembly ghost silhouettes (make stand self-explanatory before parts are installed!)
+	var ghost_mat: StandardMaterial3D = StandardMaterial3D.new()
+	ghost_mat.albedo_color = Color(0.96, 0.68, 0.24, 0.22)
+	ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ghost_mat.emission_enabled = true
+	ghost_mat.emission = Color(0.96, 0.66, 0.22)
+	ghost_mat.emission_energy_multiplier = 0.65
+	ghost_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	ghost_vessel_mesh = MeshInstance3D.new()
+	var gvm: CylinderMesh = CylinderMesh.new()
+	gvm.top_radius = 0.056; gvm.bottom_radius = 0.056; gvm.height = 0.15; gvm.radial_segments = 24
+	ghost_vessel_mesh.mesh = gvm
+	ghost_vessel_mesh.material_override = ghost_mat
+	ghost_vessel_mesh.visible = false
+	vessel_root.add_child(ghost_vessel_mesh)
+
+	ghost_lid_mesh = MeshInstance3D.new()
+	var glm: CylinderMesh = CylinderMesh.new()
+	glm.top_radius = 0.048; glm.bottom_radius = 0.050; glm.height = 0.028; glm.radial_segments = 24
+	ghost_lid_mesh.mesh = glm
+	ghost_lid_mesh.material_override = ghost_mat
+	ghost_lid_mesh.position = Vector3(0.0, 0.088, 0.0)
+	ghost_lid_mesh.visible = false
+	vessel_root.add_child(ghost_lid_mesh)
 
 	# Porcelain spark plug insulators + tungsten/copper electrodes
 	var ceramic_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -524,6 +570,102 @@ func _build_controls_props() -> void:
 	ign_box.position = Vector3(-0.26, 0.036, 0.045)
 	add_child(ign_box)
 
+	# 4 rubber feet grounding box cleanly on bench (box bottom y=0.007, feet 0..0.007)
+	var foot_mat: StandardMaterial3D = StandardMaterial3D.new()
+	foot_mat.albedo_color = Color(0.06, 0.06, 0.07)
+	foot_mat.roughness = 0.88
+	for fx: float in [-0.040, 0.040]:
+		for fz: float in [-0.042, 0.042]:
+			var foot: MeshInstance3D = MeshInstance3D.new()
+			var fm: CylinderMesh = CylinderMesh.new()
+			fm.top_radius = 0.007; fm.bottom_radius = 0.008; fm.height = 0.008; fm.radial_segments = 12
+			foot.mesh = fm
+			foot.material_override = foot_mat
+			foot.position = Vector3(-0.26 + fx, 0.004, 0.045 + fz)
+			add_child(foot)
+
+	# 4 corner hex screws + knurled voltage knob on top of ignition box
+	var brass_screw_mat: StandardMaterial3D = _make_metal(Color(0.76, 0.62, 0.30), 0.90, 0.28)
+	for sx: float in [-0.042, 0.042]:
+		for sz: float in [-0.044, 0.044]:
+			var scr: MeshInstance3D = MeshInstance3D.new()
+			var scm: CylinderMesh = CylinderMesh.new()
+			scm.top_radius = 0.003; scm.bottom_radius = 0.003; scm.height = 0.003; scm.radial_segments = 6
+			scr.mesh = scm
+			scr.material_override = brass_screw_mat
+			scr.position = Vector3(-0.26 + sx, 0.0665, 0.045 + sz)
+			add_child(scr)
+
+	var knob: MeshInstance3D = MeshInstance3D.new()
+	var knm: CylinderMesh = CylinderMesh.new()
+	knm.top_radius = 0.011; knm.bottom_radius = 0.013; knm.height = 0.016; knm.radial_segments = 16
+	knob.mesh = knm
+	knob.material_override = foot_mat
+	knob.position = Vector3(-0.228, 0.072, 0.068)
+	add_child(knob)
+
+	var knob_cap: MeshInstance3D = MeshInstance3D.new()
+	var kcm: CylinderMesh = CylinderMesh.new()
+	kcm.top_radius = 0.008; kcm.bottom_radius = 0.008; kcm.height = 0.003; kcm.radial_segments = 16
+	knob_cap.mesh = kcm
+	knob_cap.material_override = brass_screw_mat
+	knob_cap.position = Vector3(-0.228, 0.081, 0.068)
+	add_child(knob_cap)
+
+	# Beveled steel frame + analog mini-voltmeter dial on front face of ignition controller box
+	var dial_frame: MeshInstance3D = MeshInstance3D.new()
+	var dfbm: BoxMesh = BoxMesh.new()
+	dfbm.size = Vector3(0.052, 0.042, 0.003)
+	dial_frame.mesh = dfbm
+	dial_frame.material_override = _make_metal(Color(0.62, 0.65, 0.68), 0.88, 0.28)
+	dial_frame.position = Vector3(-0.26, 0.038, 0.0975)
+	add_child(dial_frame)
+
+	var dial_mat: StandardMaterial3D = StandardMaterial3D.new()
+	dial_mat.albedo_texture = ProceduralTextures.make_analog_dial_texture(96)
+	dial_mat.roughness = 0.35
+	var dial_mi: MeshInstance3D = MeshInstance3D.new()
+	var dqm: QuadMesh = QuadMesh.new()
+	dqm.size = Vector2(0.046, 0.036)
+	dial_mi.mesh = dqm
+	dial_mi.material_override = dial_mat
+	dial_mi.position = Vector3(-0.26, 0.038, 0.0996)
+	add_child(dial_mi)
+
+	# Diegetic crisp bench plaques explaining interactive controls right on the mat
+	lbl_spark = Label3D.new()
+	lbl_spark.text = "ИСКРА"
+	lbl_spark.font_size = 18
+	lbl_spark.pixel_size = 0.0014
+	lbl_spark.modulate = Color(0.95, 0.68, 0.28)
+	lbl_spark.outline_modulate = Color(0.03, 0.03, 0.04)
+	lbl_spark.outline_size = 5
+	lbl_spark.position = Vector3(-0.26, 0.016, 0.145)
+	lbl_spark.rotation_degrees = Vector3(-65.0, 0.0, 0.0)
+	add_child(lbl_spark)
+
+	lbl_stand = Label3D.new()
+	lbl_stand.text = "СТЕНД"
+	lbl_stand.font_size = 18
+	lbl_stand.pixel_size = 0.0014
+	lbl_stand.modulate = Color(0.95, 0.68, 0.28)
+	lbl_stand.outline_modulate = Color(0.03, 0.03, 0.04)
+	lbl_stand.outline_size = 5
+	lbl_stand.position = Vector3(0.0, 0.016, 0.185)
+	lbl_stand.rotation_degrees = Vector3(-65.0, 0.0, 0.0)
+	add_child(lbl_stand)
+
+	lbl_fuel = Label3D.new()
+	lbl_fuel.text = "ТОПЛИВО 0%"
+	lbl_fuel.font_size = 18
+	lbl_fuel.pixel_size = 0.0014
+	lbl_fuel.modulate = Color(0.95, 0.68, 0.28)
+	lbl_fuel.outline_modulate = Color(0.03, 0.03, 0.04)
+	lbl_fuel.outline_size = 5
+	lbl_fuel.position = Vector3(0.18, 0.016, 0.145)
+	lbl_fuel.rotation_degrees = Vector3(-65.0, 0.0, 0.0)
+	add_child(lbl_fuel)
+
 	var bezel: MeshInstance3D = MeshInstance3D.new()
 	var bzm: CylinderMesh = CylinderMesh.new()
 	bzm.top_radius = 0.013
@@ -626,6 +768,13 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 	metal_vessel_mesh.visible = s.vessel_installed and not is_glass
 	lid_mesh.visible = s.lid_installed
 	throat_mesh.visible = s.lid_installed
+	diffuser_cone_mesh.visible = s.lid_installed and s.vessel_installed and (is_glass or cutaway_enabled) and not s.shattered
+	ghost_vessel_mesh.visible = not s.vessel_installed and not s.shattered
+	ghost_lid_mesh.visible = s.vessel_installed and not s.lid_installed and not s.shattered
+	lbl_stand.text = "ГОТОВ" if s.assembly_complete else "СОБЕРИТЕ"
+	lbl_stand.modulate = Color(0.28, 0.92, 0.72) if s.assembly_complete else Color(0.96, 0.68, 0.26)
+	lbl_fuel.text = "ТОПЛИВО %.0f%%" % (s.throttle * 100.0)
+	lbl_spark.modulate = Color(0.28, 0.92, 0.72) if s.igniter_active else Color(0.96, 0.68, 0.26)
 
 	# Drop lid & throat onto the stand base when glass shatters (never hover in mid-air!)
 	var vol_scale: float = pow(clampf(s.chamber_volume_m3 / 0.0012, 0.35, 2.2), 1.0 / 3.0)
@@ -688,7 +837,7 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 		var pulse_wave: float = pow(0.5 + 0.5 * sin(s.cycle_phase_rad), 2.0)
 		flame_light.light_color = Color(0.42, 0.78, 1.0).lerp(Color(1.0, 0.56, 0.16), 1.0 - lean_mix)
 		var vis_mult: float = 1.0 if (is_glass or cutaway_enabled) else 0.32
-		flame_light.light_energy = intens * (0.10 + 0.42 * pulse_wave) * vis_mult
+		flame_light.light_energy = intens * (0.06 + 0.22 * pulse_wave) * vis_mult
 	else:
 		flame_light.light_energy = lerpf(flame_light.light_energy, 0.0, 0.25)
 
@@ -736,7 +885,7 @@ func reset_visual_counters() -> void:
 func _spawn_glass_shards() -> void:
 	clear_shards()
 	var shard_mat: StandardMaterial3D = StandardMaterial3D.new()
-	shard_mat.albedo_color = Color(0.84, 0.96, 0.98, 0.72)
+	shard_mat.albedo_color = Color(0.58, 0.80, 0.82, 0.44)
 	shard_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	shard_mat.roughness = 0.04
 	shard_mat.clearcoat_enabled = true

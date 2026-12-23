@@ -96,31 +96,31 @@ func _build_environment() -> void:
 	env_resource = Environment.new()
 	var sky_mat: PanoramaSkyMaterial = PanoramaSkyMaterial.new()
 	sky_mat.panorama = ProceduralTextures.make_workshop_sky_texture(256, 128)
-	sky_mat.energy_multiplier = 1.15
+	sky_mat.energy_multiplier = 0.52
 	var sky: Sky = Sky.new()
 	sky.sky_material = sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 
 	env_resource.background_mode = Environment.BG_COLOR
-	env_resource.background_color = Color(0.035, 0.032, 0.030)
+	env_resource.background_color = Color(0.025, 0.024, 0.026)
 	env_resource.sky = sky
 	env_resource.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env_resource.ambient_light_energy = 0.44
+	env_resource.ambient_light_energy = 0.22
 	env_resource.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 	env_resource.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env_resource.tonemap_exposure = 1.08
-	env_resource.tonemap_white = 1.35
+	env_resource.tonemap_exposure = 0.92
+	env_resource.tonemap_white = 1.6
 
 	env_resource.glow_enabled = true
-	env_resource.glow_intensity = 0.24
-	env_resource.glow_bloom = 0.04
-	env_resource.glow_hdr_threshold = 1.55
+	env_resource.glow_intensity = 0.14
+	env_resource.glow_bloom = 0.02
+	env_resource.glow_hdr_threshold = 2.1
 	env_resource.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 
 	env_resource.adjustment_enabled = true
-	env_resource.adjustment_contrast = 1.12
-	env_resource.adjustment_saturation = 1.12
+	env_resource.adjustment_contrast = 1.14
+	env_resource.adjustment_saturation = 1.14
 
 	world_env = WorldEnvironment.new()
 	world_env.environment = env_resource
@@ -333,14 +333,14 @@ func _build_pendant_lamp() -> void:
 	bulb.position = lamp_pos + Vector3(0.0, -0.04, 0.0)
 	add_child(bulb)
 
-	# Cozy warm amber tungsten key spotlight over the workbench
+	# Cozy warm amber tungsten key spotlight focused tightly on the workbench
 	main_spot = SpotLight3D.new()
-	main_spot.light_color = Color(1.0, 0.80, 0.54)
-	main_spot.light_energy = 7.2
-	main_spot.spot_range = 6.2
-	main_spot.spot_angle = 58.0
-	main_spot.spot_angle_attenuation = 1.25
-	main_spot.light_volumetric_fog_energy = 2.6
+	main_spot.light_color = Color(1.0, 0.80, 0.56)
+	main_spot.light_energy = 3.8
+	main_spot.spot_range = 5.4
+	main_spot.spot_angle = 48.0
+	main_spot.spot_angle_attenuation = 1.35
+	main_spot.light_volumetric_fog_energy = 2.0
 	main_spot.shadow_enabled = true
 	main_spot.shadow_bias = 0.025
 	main_spot.shadow_normal_bias = 1.2
@@ -352,18 +352,18 @@ func _build_pendant_lamp() -> void:
 	# Soft cool twilight rim bounce separating glass rims & chrome tools
 	rim_spot = SpotLight3D.new()
 	rim_spot.light_color = Color(0.56, 0.74, 0.96)
-	rim_spot.light_energy = 2.2
+	rim_spot.light_energy = 1.2
 	rim_spot.spot_range = 5.0
 	rim_spot.spot_angle = 52.0
 	rim_spot.shadow_enabled = false
 	add_child(rim_spot)
 	rim_spot.look_at_from_position(Vector3(1.85, 1.95, -1.95), Vector3(0.0, BENCH_TOP_Y + 0.16, BENCH_POS.z), Vector3.UP)
 
-	# Subtle warm-neutral ceiling bounce so shadows stay readable yet atmospheric
+	# Subtle warm-neutral ceiling bounce so shadows stay rich & readable without washing out walls
 	fill_light = OmniLight3D.new()
-	fill_light.light_color = Color(0.76, 0.78, 0.86)
-	fill_light.light_energy = 0.78
-	fill_light.omni_range = 7.2
+	fill_light.light_color = Color(0.70, 0.74, 0.86)
+	fill_light.light_energy = 0.28
+	fill_light.omni_range = 7.0
 	fill_light.position = Vector3(0.4, 2.7, 0.35)
 	add_child(fill_light)
 
@@ -392,10 +392,10 @@ func _build_swing_desk_lamp() -> void:
 	add_child(head)
 
 	desk_spot = SpotLight3D.new()
-	desk_spot.light_color = Color(1.0, 0.82, 0.52)
-	desk_spot.light_energy = 3.2
-	desk_spot.spot_range = 2.8
-	desk_spot.spot_angle = 46.0
+	desk_spot.light_color = Color(1.0, 0.80, 0.50)
+	desk_spot.light_energy = 1.5
+	desk_spot.spot_range = 2.5
+	desk_spot.spot_angle = 44.0
 	desk_spot.shadow_enabled = false
 	add_child(desk_spot)
 	desk_spot.look_at_from_position(head_pos + Vector3(-0.04, -0.04, 0.02), Vector3(BENCH_POS.x + 0.18, BENCH_TOP_Y + 0.08, BENCH_POS.z + 0.05), Vector3.UP)
@@ -430,43 +430,56 @@ func _build_pegboard_and_tools() -> void:
 	_add_box_mesh("PegL", Vector3(0.032, 0.96, 0.038), Vector3(-1.04, 1.56, -2.37), frame_mat)
 	_add_box_mesh("PegR", Vector3(0.032, 0.96, 0.038), Vector3(0.88, 1.56, -2.37), frame_mat)
 
-	# Row of chrome combination wrenches (left side)
+	# Contoured combination wrenches on steel peg hooks (left side)
 	for i: int in range(6):
 		var wx: float = -0.88 + float(i) * 0.072
-		var wh: float = 0.30 - float(i) * 0.028
-		_add_box_mesh("Wrench_%d" % i, Vector3(0.017, wh, 0.008), Vector3(wx, 1.72 - float(i) * 0.014, -2.348), chrome_mat)
-		_add_box_mesh("WrenchHead_%d" % i, Vector3(0.034, 0.034, 0.010), Vector3(wx, 1.72 - float(i) * 0.014 + wh * 0.5, -2.348), chrome_mat)
+		var wh: float = 0.29 - float(i) * 0.026
+		var wy: float = 1.72 - float(i) * 0.013
+		_add_cyl_mesh("WrenchPeg_%d" % i, 0.004, 0.028, Vector3(wx, wy + wh * 0.5 + 0.01, -2.356), chrome_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		_add_box_mesh("WrenchShaft_%d" % i, Vector3(0.015, wh, 0.007), Vector3(wx, wy, -2.346), chrome_mat)
+		_add_cyl_mesh("WrenchRing_%d" % i, 0.019 - float(i) * 0.001, 0.009, Vector3(wx, wy + wh * 0.5, -2.346), chrome_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		_add_box_mesh("WrenchJawL_%d" % i, Vector3(0.008, 0.026, 0.008), Vector3(wx - 0.010, wy - wh * 0.5 - 0.008, -2.346), chrome_mat)
+		_add_box_mesh("WrenchJawR_%d" % i, Vector3(0.008, 0.026, 0.008), Vector3(wx + 0.010, wy - wh * 0.5 - 0.008, -2.346), chrome_mat)
 
-	# Hacksaw hanging horizontally beneath wrenches
-	_add_box_mesh("HacksawTop", Vector3(0.38, 0.012, 0.010), Vector3(-0.68, 1.40, -2.345), chrome_mat)
-	_add_box_mesh("HacksawBlade", Vector3(0.36, 0.008, 0.004), Vector3(-0.68, 1.31, -2.345), chrome_mat)
-	_add_box_mesh("HacksawHandle", Vector3(0.042, 0.11, 0.022), Vector3(-0.86, 1.35, -2.345), red_handle)
+	# Tubular bow hacksaw with curved ergonomic handle
+	_add_seg(Vector3(-0.85, 1.41, -2.345), Vector3(-0.50, 1.41, -2.345), 0.006, chrome_mat)
+	_add_seg(Vector3(-0.50, 1.41, -2.345), Vector3(-0.50, 1.31, -2.345), 0.006, chrome_mat)
+	_add_box_mesh("HacksawBlade", Vector3(0.35, 0.009, 0.003), Vector3(-0.675, 1.31, -2.345), chrome_mat)
+	_add_seg(Vector3(-0.85, 1.41, -2.345), Vector3(-0.89, 1.29, -2.345), 0.014, red_handle)
+	_add_seg(Vector3(-0.85, 1.31, -2.345), Vector3(-0.89, 1.29, -2.345), 0.009, red_handle)
 
-	# Screwdriver rack (center-right)
-	_add_box_mesh("SDRack", Vector3(0.42, 0.022, 0.04), Vector3(0.24, 1.74, -2.345), frame_mat)
+	# Screwdriver rack (center-right) with rounded handles & bolster ferrules
+	_add_box_mesh("SDRack", Vector3(0.42, 0.022, 0.044), Vector3(0.24, 1.74, -2.345), frame_mat)
 	for j: int in range(5):
 		var sx: float = 0.08 + float(j) * 0.078
 		var hmat: StandardMaterial3D = red_handle if (j % 2 == 0) else yellow_handle
-		_add_box_mesh("SDHandle_%d" % j, Vector3(0.024, 0.095, 0.024), Vector3(sx, 1.78, -2.340), hmat)
-		_add_box_mesh("SDShaft_%d" % j, Vector3(0.006, 0.15, 0.006), Vector3(sx, 1.66, -2.340), chrome_mat)
+		_add_cyl_mesh("SDHandle_%d" % j, 0.013, 0.095, Vector3(sx, 1.78, -2.340), hmat)
+		_add_cyl_mesh("SDBolster_%d" % j, 0.010, 0.014, Vector3(sx, 1.73, -2.340), chrome_mat)
+		_add_cyl_mesh("SDShaft_%d" % j, 0.0035, 0.15, Vector3(sx, 1.65, -2.340), chrome_mat)
 
-	# Red-handled pliers & claw hammer on right side of pegboard
-	_add_box_mesh("PliersA", Vector3(0.016, 0.14, 0.014), Vector3(0.18, 1.32, -2.345), red_handle)
-	_add_box_mesh("PliersB", Vector3(0.016, 0.14, 0.014), Vector3(0.22, 1.32, -2.345), red_handle)
-	_add_box_mesh("HammerShaft", Vector3(0.024, 0.28, 0.016), Vector3(0.62, 1.38, -2.345), frame_mat)
-	_add_box_mesh("HammerHead", Vector3(0.11, 0.036, 0.032), Vector3(0.62, 1.52, -2.345), chrome_mat)
+	# Crossed steel pliers with curved dipped handles + claw hammer
+	_add_seg(Vector3(0.16, 1.24, -2.345), Vector3(0.20, 1.39, -2.345), 0.007, red_handle)
+	_add_seg(Vector3(0.24, 1.24, -2.345), Vector3(0.20, 1.39, -2.345), 0.007, red_handle)
+	_add_cyl_mesh("PliersPivot", 0.011, 0.012, Vector3(0.20, 1.39, -2.345), chrome_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	_add_seg(Vector3(0.194, 1.39, -2.345), Vector3(0.198, 1.445, -2.345), 0.005, chrome_mat)
+	_add_seg(Vector3(0.206, 1.39, -2.345), Vector3(0.202, 1.445, -2.345), 0.005, chrome_mat)
+	_add_cyl_mesh("HammerShaft", 0.013, 0.28, Vector3(0.62, 1.38, -2.345), frame_mat)
+	_add_box_mesh("HammerHead", Vector3(0.088, 0.032, 0.030), Vector3(0.62, 1.52, -2.345), chrome_mat)
+	_add_cyl_mesh("HammerFace", 0.018, 0.022, Vector3(0.57, 1.52, -2.345), chrome_mat).rotation_degrees = Vector3(0.0, 0.0, 90.0)
 
-	# Hanging coil of copper wire on back wall to the left of pegboard (iconic prop!)
+	# Multi-winding coil of copper tubing/wire hanging cleanly from a steel wall hook
 	var copper_mat: StandardMaterial3D = _make_metal_mat(Color(0.84, 0.44, 0.20), 0.92, 0.28)
-	var coil: MeshInstance3D = MeshInstance3D.new()
-	var ct: TorusMesh = TorusMesh.new()
-	ct.inner_radius = 0.10
-	ct.outer_radius = 0.125
-	coil.mesh = ct
-	coil.material_override = copper_mat
-	coil.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	coil.position = Vector3(-1.46, 1.56, -2.36)
-	add_child(coil)
+	_add_cyl_mesh("CoilHook", 0.008, 0.055, Vector3(-1.46, 1.675, -2.365), chrome_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	for ci: int in range(3):
+		var coil: MeshInstance3D = MeshInstance3D.new()
+		var ct: TorusMesh = TorusMesh.new()
+		ct.inner_radius = 0.095 + float(ci) * 0.009
+		ct.outer_radius = 0.111 + float(ci) * 0.009
+		coil.mesh = ct
+		coil.material_override = copper_mat
+		coil.rotation_degrees = Vector3(90.0, float(ci - 1) * 3.0, 0.0)
+		coil.position = Vector3(-1.46 + float(ci - 1) * 0.006, 1.56 - float(ci) * 0.004, -2.355 + float(ci) * 0.008)
+		add_child(coil)
 
 
 func _build_overhead_shelf() -> void:
@@ -540,36 +553,63 @@ func _build_workshop_story_props() -> void:
 	add_child(dome)
 	_add_cyl_mesh("GasValve", 0.025, 0.09, Vector3(-1.42, 0.83, -1.62), brass_mat)
 
-	# 2. Blue cast-iron bench vise on front-left edge of bench
-	var vise_blue: StandardMaterial3D = _make_metal_mat(Color(0.16, 0.26, 0.46), 0.42, 0.46)
+	# 2. Detailed cast-iron bench vise (swivel base, anvil horn, hardened jaw plates, T-bar leadscrew)
+	var vise_blue: StandardMaterial3D = _make_metal_mat(Color(0.14, 0.24, 0.44), 0.45, 0.46)
 	var steel_mat: StandardMaterial3D = _make_metal_mat(Color(0.68, 0.70, 0.72), 0.92, 0.26)
 	var vx: float = BENCH_POS.x - 1.06
 	var vz: float = BENCH_POS.z + 0.30
-	_add_box_mesh("ViseBase", Vector3(0.15, 0.06, 0.16), Vector3(vx, BENCH_TOP_Y + 0.03, vz), vise_blue)
-	_add_box_mesh("ViseJawF", Vector3(0.12, 0.10, 0.035), Vector3(vx, BENCH_TOP_Y + 0.09, vz + 0.055), vise_blue)
-	_add_box_mesh("ViseJawB", Vector3(0.12, 0.10, 0.035), Vector3(vx, BENCH_TOP_Y + 0.09, vz - 0.045), vise_blue)
-	_add_cyl_mesh("ViseScrew", 0.012, 0.16, Vector3(vx, BENCH_TOP_Y + 0.055, vz + 0.11), steel_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	_add_cyl_mesh("ViseSwivelBase", 0.088, 0.022, Vector3(vx, BENCH_TOP_Y + 0.011, vz), vise_blue)
+	_add_box_mesh("ViseBody", Vector3(0.105, 0.056, 0.155), Vector3(vx, BENCH_TOP_Y + 0.048, vz), vise_blue)
+	_add_box_mesh("ViseAnvil", Vector3(0.068, 0.024, 0.058), Vector3(vx, BENCH_TOP_Y + 0.082, vz - 0.052), steel_mat)
+	_add_box_mesh("ViseJawB", Vector3(0.115, 0.072, 0.032), Vector3(vx, BENCH_TOP_Y + 0.092, vz - 0.014), vise_blue)
+	_add_box_mesh("ViseJawF", Vector3(0.115, 0.072, 0.028), Vector3(vx, BENCH_TOP_Y + 0.092, vz + 0.058), vise_blue)
+	_add_box_mesh("VisePlateB", Vector3(0.118, 0.022, 0.009), Vector3(vx, BENCH_TOP_Y + 0.112, vz + 0.003), steel_mat)
+	_add_box_mesh("VisePlateF", Vector3(0.118, 0.022, 0.009), Vector3(vx, BENCH_TOP_Y + 0.112, vz + 0.044), steel_mat)
+	_add_cyl_mesh("ViseScrew", 0.013, 0.18, Vector3(vx, BENCH_TOP_Y + 0.052, vz + 0.115), steel_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	_add_cyl_mesh("ViseKnob", 0.018, 0.028, Vector3(vx, BENCH_TOP_Y + 0.052, vz + 0.195), steel_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	_add_cyl_mesh("ViseHandleBar", 0.0055, 0.16, Vector3(vx, BENCH_TOP_Y + 0.052, vz + 0.195), steel_mat).rotation_degrees = Vector3(0.0, 0.0, 90.0)
 
-	# 3. Red fuel jerrycan resting behind left-center vessels on bench
-	var jerry_mat: StandardMaterial3D = _make_metal_mat(Color(0.62, 0.13, 0.10), 0.32, 0.40)
-	_add_box_mesh("BenchJerrycan", Vector3(0.11, 0.15, 0.072), Vector3(BENCH_POS.x - 0.34, BENCH_TOP_Y + 0.075, BENCH_POS.z - 0.24), jerry_mat)
-	_add_box_mesh("BenchJerrySpout", Vector3(0.022, 0.028, 0.022), Vector3(BENCH_POS.x - 0.30, BENCH_TOP_Y + 0.16, BENCH_POS.z - 0.24), brass_mat)
+	# 3. Stamped metal fuel jerrycan with top grip bars, diagonal ribs, spout & brass cap
+	var jerry_mat: StandardMaterial3D = _make_metal_mat(Color(0.56, 0.12, 0.10), 0.38, 0.42)
+	var jx: float = BENCH_POS.x - 0.34
+	var jz: float = BENCH_POS.z - 0.24
+	_add_box_mesh("BenchJerrycan", Vector3(0.105, 0.132, 0.068), Vector3(jx, BENCH_TOP_Y + 0.066, jz), jerry_mat)
+	_add_box_mesh("JerryTopBar", Vector3(0.072, 0.016, 0.020), Vector3(jx - 0.010, BENCH_TOP_Y + 0.148, jz), jerry_mat)
+	_add_box_mesh("JerryPostL", Vector3(0.014, 0.022, 0.020), Vector3(jx - 0.039, BENCH_TOP_Y + 0.136, jz), jerry_mat)
+	_add_box_mesh("JerryPostR", Vector3(0.014, 0.022, 0.020), Vector3(jx + 0.019, BENCH_TOP_Y + 0.136, jz), jerry_mat)
+	var rib_a: MeshInstance3D = MeshInstance3D.new()
+	var rbm: BoxMesh = BoxMesh.new()
+	rbm.size = Vector3(0.062, 0.008, 0.072)
+	rib_a.mesh = rbm; rib_a.material_override = jerry_mat
+	rib_a.position = Vector3(jx, BENCH_TOP_Y + 0.066, jz); rib_a.rotation_degrees = Vector3(0.0, 0.0, 42.0)
+	add_child(rib_a)
+	var rib_b: MeshInstance3D = MeshInstance3D.new()
+	rib_b.mesh = rbm; rib_b.material_override = jerry_mat
+	rib_b.position = Vector3(jx, BENCH_TOP_Y + 0.066, jz); rib_b.rotation_degrees = Vector3(0.0, 0.0, -42.0)
+	add_child(rib_b)
+	_add_cyl_mesh("JerryNeck", 0.013, 0.028, Vector3(jx + 0.034, BENCH_TOP_Y + 0.142, jz), brass_mat)
+	_add_cyl_mesh("JerryCap", 0.017, 0.012, Vector3(jx + 0.034, BENCH_TOP_Y + 0.158, jz), steel_mat)
 
-	# 4. Small reagent bottles (amber ethanol / white methanol / dark kerosene) on right edge
+	# 4. Contoured lathe-profiled reagent bottles with printed paper labels
 	var amber: StandardMaterial3D = StandardMaterial3D.new()
-	amber.albedo_color = Color(0.52, 0.24, 0.06, 0.88)
+	amber.albedo_color = Color(0.46, 0.21, 0.05, 0.88)
 	amber.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	amber.roughness = 0.14
+	amber.roughness = 0.16
 	var hdpe: StandardMaterial3D = StandardMaterial3D.new()
-	hdpe.albedo_color = Color(0.84, 0.84, 0.82)
-	hdpe.roughness = 0.58
+	hdpe.albedo_color = Color(0.82, 0.80, 0.76)
+	hdpe.roughness = 0.62
 	var cap_blk: StandardMaterial3D = StandardMaterial3D.new()
 	cap_blk.albedo_color = Color(0.10, 0.10, 0.11)
 	cap_blk.roughness = 0.52
-	_add_cyl_mesh("ReagentAmber", 0.032, 0.13, Vector3(BENCH_POS.x + 0.94, BENCH_TOP_Y + 0.065, BENCH_POS.z + 0.14), amber)
-	_add_cyl_mesh("ReagentAmberCap", 0.015, 0.022, Vector3(BENCH_POS.x + 0.94, BENCH_TOP_Y + 0.14, BENCH_POS.z + 0.14), cap_blk)
-	_add_cyl_mesh("ReagentWhite", 0.030, 0.12, Vector3(BENCH_POS.x + 1.03, BENCH_TOP_Y + 0.060, BENCH_POS.z + 0.20), hdpe)
-	_add_cyl_mesh("ReagentWhiteCap", 0.014, 0.020, Vector3(BENCH_POS.x + 1.03, BENCH_TOP_Y + 0.13, BENCH_POS.z + 0.20), cap_blk)
+	var lbl_a_mat: StandardMaterial3D = StandardMaterial3D.new()
+	lbl_a_mat.albedo_texture = ProceduralTextures.make_reagent_label_texture(Color(0.68, 0.20, 0.14))
+	lbl_a_mat.roughness = 0.78
+	var lbl_w_mat: StandardMaterial3D = StandardMaterial3D.new()
+	lbl_w_mat.albedo_texture = ProceduralTextures.make_reagent_label_texture(Color(0.18, 0.42, 0.66))
+	lbl_w_mat.roughness = 0.78
+
+	_build_reagent_bottle(Vector3(BENCH_POS.x + 0.94, BENCH_TOP_Y, BENCH_POS.z + 0.14), 0.033, 0.145, amber, cap_blk, lbl_a_mat)
+	_build_reagent_bottle(Vector3(BENCH_POS.x + 1.03, BENCH_TOP_Y, BENCH_POS.z + 0.20), 0.030, 0.132, hdpe, cap_blk, lbl_w_mat)
 
 
 func _build_benchtop_oscilloscope() -> void:
@@ -645,14 +685,43 @@ func _build_sunset_window() -> void:
 
 	window_light = SpotLight3D.new()
 	window_light.light_color = Color(1.0, 0.72, 0.42)
-	window_light.light_energy = 8.5
-	window_light.spot_range = 8.0
-	window_light.spot_angle = 58.0
-	window_light.light_volumetric_fog_energy = 3.2
+	window_light.light_energy = 2.8
+	window_light.spot_range = 7.4
+	window_light.spot_angle = 50.0
+	window_light.light_volumetric_fog_energy = 2.4
 	window_light.shadow_enabled = true
 	window_light.shadow_blur = 2.2
 	add_child(window_light)
-	window_light.look_at_from_position(Vector3(-2.98, 1.92, -0.85), Vector3(0.25, 0.86, -1.62), Vector3.UP)
+	window_light.look_at_from_position(Vector3(-2.98, 1.92, -0.85), Vector3(0.15, 0.86, -1.60), Vector3.UP)
+
+
+func _build_reagent_bottle(pos: Vector3, r: float, h: float, body_mat: Material, cap_mat: Material, lbl_mat: Material) -> void:
+	var body_h: float = h * 0.64
+	_add_cyl_mesh("BotBody", r, body_h, pos + Vector3(0.0, body_h * 0.5, 0.0), body_mat)
+	var sh: MeshInstance3D = MeshInstance3D.new()
+	var scm: CylinderMesh = CylinderMesh.new()
+	scm.top_radius = r * 0.42
+	scm.bottom_radius = r
+	scm.height = h * 0.20
+	scm.radial_segments = 24
+	sh.mesh = scm
+	sh.material_override = body_mat
+	sh.position = pos + Vector3(0.0, body_h + h * 0.10, 0.0)
+	add_child(sh)
+	_add_cyl_mesh("BotNeck", r * 0.42, h * 0.12, pos + Vector3(0.0, body_h + h * 0.26, 0.0), body_mat)
+	_add_cyl_mesh("BotCap", r * 0.48, h * 0.14, pos + Vector3(0.0, body_h + h * 0.34, 0.0), cap_mat)
+	var lbl: MeshInstance3D = MeshInstance3D.new()
+	var lcm: CylinderMesh = CylinderMesh.new()
+	lcm.top_radius = r * 1.015
+	lcm.bottom_radius = r * 1.015
+	lcm.height = body_h * 0.56
+	lcm.cap_top = false
+	lcm.cap_bottom = false
+	lcm.radial_segments = 24
+	lbl.mesh = lcm
+	lbl.material_override = lbl_mat
+	lbl.position = pos + Vector3(0.0, body_h * 0.52, 0.0)
+	add_child(lbl)
 
 
 func _make_metal_mat(col: Color, metallic: float, rough: float) -> StandardMaterial3D:

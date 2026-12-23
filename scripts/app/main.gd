@@ -183,8 +183,9 @@ func _spawn_workbench_parts() -> void:
 			mat.normal_enabled = true
 			mat.normal_texture = norm_tex
 			mat.normal_scale = 0.10
-		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(vs["x"]), WorkshopBuilder.BENCH_TOP_Y + float(vs["h"]) * 0.5 + 0.008, WorkshopBuilder.BENCH_POS.z + 0.08)
-		part.setup(str(vs["id"]), str(vs["name"]), "vessel", preset_v, vm, mat, pos)
+		var vh: float = float(vs["h"])
+		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(vs["x"]), WorkshopBuilder.BENCH_TOP_Y + vh * 0.5 + 0.002, WorkshopBuilder.BENCH_POS.z + 0.08)
+		part.setup(str(vs["id"]), str(vs["name"]), "vessel", preset_v, vm, mat, pos, vh)
 		if a < 1.0:
 			for ch: Node in part.get_children():
 				if ch is MeshInstance3D:
@@ -192,24 +193,25 @@ func _spawn_workbench_parts() -> void:
 		add_child(part)
 		_loose_parts.append(part)
 
-	# 3 detailed hollow flanged lids/necks placed clearly in front-right (unobstructing CRT oscilloscope!)
+	# 3 detailed hollow flanged lids/necks placed cleanly in front-right (unobstructing CRT oscilloscope!)
 	var lid_specs: Array[Dictionary] = [
-		{"id": "lid_std", "name": "Крышка А (стандартная)", "preset": JamJarParams.LidPreset.STANDARD, "x": 0.42, "in_r": 0.016, "h": 0.036, "col": Color(0.58, 0.56, 0.52)},
-		{"id": "lid_wide", "name": "Крышка Б (широкая)", "preset": JamJarParams.LidPreset.WIDE_THROAT, "x": 0.56, "in_r": 0.022, "h": 0.032, "col": Color(0.76, 0.58, 0.30)},
-		{"id": "lid_long", "name": "Крышка В (длинная узкая)", "preset": JamJarParams.LidPreset.LONG_NECK, "x": 0.70, "in_r": 0.012, "h": 0.056, "col": Color(0.40, 0.54, 0.66)},
+		{"id": "lid_std", "name": "Крышка А (стандартная)", "preset": JamJarParams.LidPreset.STANDARD, "x": 0.42, "in_r": 0.016, "h": 0.036, "col": Color(0.76, 0.58, 0.28)},
+		{"id": "lid_wide", "name": "Крышка Б (широкая)", "preset": JamJarParams.LidPreset.WIDE_THROAT, "x": 0.56, "in_r": 0.022, "h": 0.032, "col": Color(0.68, 0.48, 0.24)},
+		{"id": "lid_long", "name": "Крышка В (длинная узкая)", "preset": JamJarParams.LidPreset.LONG_NECK, "x": 0.70, "in_r": 0.012, "h": 0.056, "col": Color(0.46, 0.56, 0.64)},
 	]
 	for spec: Dictionary in lid_specs:
 		var part: LoosePart = LoosePart.new()
-		var lm: ArrayMesh = JamJarVisual.build_flanged_lid_mesh(float(spec["in_r"]), 0.048, float(spec["h"]))
+		var lh: float = float(spec["h"])
+		var lm: ArrayMesh = JamJarVisual.build_flanged_lid_mesh(float(spec["in_r"]), 0.048, lh)
 		var mat: StandardMaterial3D = StandardMaterial3D.new()
 		mat.albedo_color = spec["col"]
-		mat.metallic = 0.88
+		mat.metallic = 0.86
 		mat.roughness = 0.36
 		mat.normal_enabled = true
 		mat.normal_texture = norm_tex
-		mat.normal_scale = 0.14
-		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(spec["x"]), WorkshopBuilder.BENCH_TOP_Y + 0.022, WorkshopBuilder.BENCH_POS.z + 0.24)
-		part.setup(str(spec["id"]), str(spec["name"]), "lid", int(spec["preset"]), lm, mat, pos)
+		mat.normal_scale = 0.12
+		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(spec["x"]), WorkshopBuilder.BENCH_TOP_Y + 0.020, WorkshopBuilder.BENCH_POS.z + 0.24)
+		part.setup(str(spec["id"]), str(spec["name"]), "lid", int(spec["preset"]), lm, mat, pos, 0.036)
 		add_child(part)
 		_loose_parts.append(part)
 
@@ -270,6 +272,10 @@ func _connect_hud_signals() -> void:
 	)
 	hud.stand_toggled.connect(func(on: bool) -> void:
 		sim.set_assembly(on, sim.state.vessel_installed, sim.state.lid_installed)
+	)
+	hud.assemble_all_requested.connect(func() -> void:
+		sim.set_assembly(true, true, true)
+		hud.push_toast("Стенд полностью собран: можно открывать топливо и давать искру!")
 	)
 	hud.vessel_selected.connect(func(vt: int) -> void:
 		sim.set_vessel_type(vt, true)

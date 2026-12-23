@@ -172,8 +172,8 @@ static func make_wall_pbr(size: int = 256, seed_val: int = 303) -> Dictionary:
 	var p_idx: int = 0
 	for y: int in range(size):
 		var v: float = float(y) / float(size)
-		var is_dado: bool = v > 0.53
-		var is_trim: bool = v > 0.515 and v <= 0.53
+		var is_dado: bool = v > 0.40
+		var is_trim: bool = v > 0.388 and v <= 0.40
 		for x: int in range(size):
 			var u: float = float(x) / float(size)
 			var n: float = _fbm(u, v, 6, seed_val)
@@ -181,47 +181,43 @@ static func make_wall_pbr(size: int = 256, seed_val: int = 303) -> Dictionary:
 			var peel_field: float = _fbm(u * 1.1, v * 1.3, 4, seed_val + 193)
 			var peel_edge: float = _fbm(u, v, 12, seed_val + 211)
 			var raw_plaster_mask: float = peel_field + (peel_edge - 0.5) * 0.28
-			var peeled_dado: bool = is_dado and raw_plaster_mask < 0.34
-			var peeled_top: bool = (not is_dado and not is_trim) and raw_plaster_mask < 0.23
+			var peeled_dado: bool = is_dado and raw_plaster_mask < 0.33
+			var peeled_top: bool = (not is_dado and not is_trim) and raw_plaster_mask < 0.22
 			var h: float = 0.68 + (grit - 0.5) * 0.24
-			var rgh: float = clampf(0.84 + (grit - 0.5) * 0.16, 0.68, 0.97)
+			var rgh: float = clampf(0.88 + (grit - 0.5) * 0.14, 0.72, 0.98)
 			var cr: float = 0.0
 			var cg: float = 0.0
 			var cb: float = 0.0
 			if is_trim:
-				cr = 0.20 + (n - 0.5) * 0.06
-				cg = 0.24 + (n - 0.5) * 0.06
-				cb = 0.20 + (n - 0.5) * 0.06
+				cr = 0.12 + (n - 0.5) * 0.04
+				cg = 0.15 + (n - 0.5) * 0.04
+				cb = 0.12 + (n - 0.5) * 0.04
 				h = 0.78
 			elif peeled_dado or peeled_top:
-				# Exposed warm lime plaster beneath chipped paint
-				var pl: float = 0.52 + (n - 0.5) * 0.12 + (grit - 0.5) * 0.06
-				cr = pl * 1.02
-				cg = pl * 0.96
-				cb = pl * 0.84
-				h = 0.36 + (grit - 0.5) * 0.22
-				rgh = 0.94
+				var pl: float = 0.30 + (n - 0.5) * 0.08 + (grit - 0.5) * 0.05
+				cr = pl * 1.00
+				cg = pl * 0.94
+				cb = pl * 0.82
+				h = 0.34 + (grit - 0.5) * 0.22
+				rgh = 0.96
 			elif is_dado:
-				# Classic dusty sage-olive garage paint
-				var d: float = 0.90 + (n - 0.5) * 0.22
-				cr = 0.17 * d
-				cg = 0.26 * d
-				cb = 0.20 * d
-				# Subtle darkening rim around peeling flakes
-				if raw_plaster_mask < 0.37:
-					cr *= 0.62; cg *= 0.62; cb *= 0.62; h = 0.86
-				rgh = 0.72 + (grit - 0.5) * 0.18
+				var d: float = 0.88 + (n - 0.5) * 0.22
+				cr = 0.10 * d
+				cg = 0.16 * d
+				cb = 0.12 * d
+				if raw_plaster_mask < 0.36:
+					cr *= 0.55; cg *= 0.55; cb *= 0.55; h = 0.88
+				rgh = 0.80 + (grit - 0.5) * 0.16
 			else:
-				# Aged warm lime-white upper brick/plaster wall
-				var w_val: float = 0.56 + (n - 0.5) * 0.16 + (grit - 0.5) * 0.06
+				var w_val: float = 0.31 + (n - 0.5) * 0.10 + (grit - 0.5) * 0.05
 				var brick_row: int = int(y / 18)
 				var b_mortar: bool = (y % 18 < 2) or (((x + (brick_row % 2) * 20) % 40) < 2)
 				if b_mortar:
-					w_val *= 0.84
-					h = 0.52
-				cr = w_val * 1.02
-				cg = w_val * 0.97
-				cb = w_val * 0.88
+					w_val *= 0.78
+					h = 0.50
+				cr = w_val * 1.00
+				cg = w_val * 0.95
+				cb = w_val * 0.86
 			var idx3: int = p_idx * 3
 			alb[idx3] = clampi(int(cr * 255.0), 0, 255)
 			alb[idx3 + 1] = clampi(int(cg * 255.0), 0, 255)
@@ -348,6 +344,55 @@ static func make_green_mat_texture(size: int = 256) -> ImageTexture:
 			var r: float = sqrt(dx * dx + dy * dy)
 			if absf(r - 0.19) < 0.008 or absf(r - 0.25) < 0.004:
 				c = Color(0.76, 0.80, 0.64)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
+static func make_analog_dial_texture(size: int = 96) -> ImageTexture:
+	var img: Image = Image.create(size, size, false, Image.FORMAT_RGB8)
+	var cx: float = float(size) * 0.5
+	var cy: float = float(size) * 0.65
+	for y: int in range(size):
+		for x: int in range(size):
+			var c: Color = Color(0.86, 0.83, 0.75)
+			if x < 4 or x >= size - 4 or y < 4 or y >= size - 4:
+				c = Color(0.12, 0.12, 0.13)
+			else:
+				var dx: float = float(x) - cx
+				var dy: float = float(y) - cy
+				var r: float = sqrt(dx * dx + dy * dy)
+				var ang: float = atan2(dy, dx)
+				if absf(r - float(size) * 0.34) < 1.3 and ang < -0.35 and ang > -2.78:
+					c = Color(0.18, 0.18, 0.20)
+				if r > float(size) * 0.29 and r < float(size) * 0.38 and ang < -0.35 and ang > -2.78:
+					var tick: float = absf(sin(ang * 10.0))
+					if tick < 0.08:
+						c = Color(0.76, 0.18, 0.14) if ang > -1.0 else Color(0.12, 0.12, 0.14)
+				# Needle pointing at ~12V mid-range
+				var nd_ang: float = -1.92
+				var proj: float = dx * cos(nd_ang) + dy * sin(nd_ang)
+				var perp: float = absf(-dx * sin(nd_ang) + dy * cos(nd_ang))
+				if proj > 0.0 and proj < float(size) * 0.36 and perp < 1.3:
+					c = Color(0.82, 0.18, 0.12)
+				if r < 5.0:
+					c = Color(0.14, 0.14, 0.16)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
+static func make_reagent_label_texture(stripe_col: Color, w: int = 128, h: int = 64) -> ImageTexture:
+	var img: Image = Image.create(w, h, false, Image.FORMAT_RGB8)
+	for y: int in range(h):
+		for x: int in range(w):
+			var c: Color = Color(0.84, 0.80, 0.72)
+			if y < 12 or y >= h - 10:
+				c = stripe_col
+			elif y > 22 and y < 30 and x > 18 and x < w - 18 and (x % 9 < 5):
+				c = Color(0.14, 0.14, 0.16)
+			elif y > 36 and y < 42 and x > 28 and x < w - 28 and (x % 7 < 4):
+				c = Color(0.32, 0.30, 0.28)
+			if x < 2 or x >= w - 2:
+				c = Color(0.45, 0.42, 0.36)
 			img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)
 
