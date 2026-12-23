@@ -470,6 +470,7 @@ func _make_floating_tag(txt: String, pos: Vector3, col: Color) -> Label3D:
 	l.modulate = col
 	l.outline_modulate = Color(0.03, 0.04, 0.05, 0.95)
 	l.outline_size = 6
+	l.no_depth_test = true
 	l.position = pos
 	l.visible = false
 	add_child(l)
