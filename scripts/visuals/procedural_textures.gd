@@ -419,10 +419,10 @@ static func make_scratch_roughness(size: int = 256, seed_val: int = 444) -> Imag
 
 
 static func make_ceramic_tile_pbr(size: int = 256, seed_val: int = 515) -> Dictionary:
-	var alb: ImageTexture = load_asset("tile_albedo.png")
-	var nrm: ImageTexture = load_asset("tile_normal.png")
-	if alb != null and nrm != null:
-		return {"albedo": alb, "normal": nrm}
+	var alb_a: ImageTexture = load_asset("tile_albedo.png")
+	var nrm_a: ImageTexture = load_asset("tile_normal.png")
+	if alb_a != null and nrm_a != null:
+		return {"albedo": alb_a, "normal": nrm_a}
 	var alb: PackedByteArray = PackedByteArray()
 	alb.resize(size * size * 3)
 	var heights: PackedFloat32Array = PackedFloat32Array()
