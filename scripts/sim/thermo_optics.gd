@@ -25,7 +25,7 @@ const BB_COLORS: Array[Color] = [
 ]
 
 const EXPOSURE_LIGHTS_ON: float = 0.92
-const EXPOSURE_LIGHTS_OFF: float = 1.85
+const EXPOSURE_LIGHTS_OFF: float = 1.42
 
 
 static func acoustic_speed_m_s(temp_k: float, gamma: float = SimConstants.GAMMA_AIR, r_gas: float = SimConstants.R_AIR) -> float:

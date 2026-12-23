@@ -719,11 +719,14 @@ func update_from_state(s: UTubeState, cutaway_enabled: bool) -> void:
 		var th_col: Color = th_comp["thermal_color"]
 		var ch_col: Color = th_comp["chemi_color"]
 		var shock_f: float = 1.0 if s.show_shock_diamonds else 0.0
-		for pair: Array in [[_intake_flame_mat, maxf(0.25, in_jet)], [_tail_flame_mat, maxf(0.30, tl_jet)]]:
+		for pair: Array in [[_intake_flame_mat, maxf(0.25, in_jet), in_jet], [_tail_flame_mat, maxf(0.30, tl_jet), tl_jet]]:
 			var fm: ShaderMaterial = pair[0]
 			var sc: float = float(pair[1])
+			var vn: float = float(pair[2])
+			fm.set_shader_parameter("u_is_exhaust", 1.0)
 			fm.set_shader_parameter("u_intensity", intens * sc)
-			fm.set_shader_parameter("u_pulse_phase", s.cycle_phase_rad)
+			fm.set_shader_parameter("u_phase", s.cycle_phase_rad)
+			fm.set_shader_parameter("u_velocity_norm", vn)
 			fm.set_shader_parameter("u_phi", clampf(s.equivalence_ratio, 0.0, 4.0))
 			fm.set_shader_parameter("u_thermal_lum", s.flame_thermal_lum)
 			fm.set_shader_parameter("u_chemi_lum", s.flame_chemi_lum)
@@ -735,15 +738,17 @@ func update_from_state(s: UTubeState, cutaway_enabled: bool) -> void:
 			fm.set_shader_parameter("u_show_shock_diamonds", shock_f)
 
 		_intake_shimmer_mat.set_shader_parameter("u_strength", s.shimmer_strength * clampf(in_jet, 0.0, 1.0))
+		_intake_shimmer_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
 		_intake_shimmer_mat.set_shader_parameter("u_time", s.time_s)
 		_tail_shimmer_mat.set_shader_parameter("u_strength", s.shimmer_strength * clampf(tl_jet, 0.0, 1.0))
+		_tail_shimmer_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
 		_tail_shimmer_mat.set_shader_parameter("u_time", s.time_s)
 
 		intake_flame_mesh.scale = Vector3(0.85 + 0.30 * in_jet, 0.65 + 0.65 * in_jet, 0.85 + 0.30 * in_jet)
 		tail_flame_mesh.scale = Vector3(0.90 + 0.30 * tl_jet, 0.70 + 0.70 * tl_jet, 0.90 + 0.30 * tl_jet)
 		bend_glow_light.light_color = Color(s.flame_color_r, s.flame_color_g, s.flame_color_b)
-		var dark_gain: float = 1.65 if _lights_off else 0.45
-		bend_glow_light.light_energy = clampf(s.flame_luminance * 0.55 * dark_gain + maxf(0.0, s.wall_heat_norm - 0.35) * 0.9, 0.0, 3.0)
+		var dark_gain: float = 1.35 if _lights_off else 0.38
+		bend_glow_light.light_energy = clampf(s.flame_luminance * 0.25 * dark_gain + maxf(0.0, s.wall_heat_norm - 0.35) * 0.85, 0.0, 1.45)
 	else:
 		bend_glow_light.light_energy = lerpf(bend_glow_light.light_energy, 0.0, 0.15)
 

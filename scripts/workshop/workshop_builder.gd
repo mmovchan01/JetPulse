@@ -82,16 +82,16 @@ func update_exposure_and_glow(dt: float, flame_luminance: float, snap: bool = fa
 	else:
 		_exposure_cur = lerpf(_exposure_cur, target_exp, minf(1.0, maxf(dt, 0.016) * 5.0))
 	env_resource.tonemap_exposure = _exposure_cur
-	# Glow & bloom driven directly by physical flame luminance (never a fixed multiplier!)
-	var lum_n: float = clampf(flame_luminance / 2.2, 0.0, 1.5)
+	# Glow & bloom driven directly by physical flame luminance (restrained optical halo, never haze!)
+	var lum_n: float = clampf(flame_luminance / 2.2, 0.0, 1.25)
 	if lights_on:
-		env_resource.glow_intensity = 0.10 + 0.16 * lum_n
-		env_resource.glow_bloom = 0.015 + 0.025 * lum_n
-		env_resource.glow_hdr_threshold = lerpf(2.2, 1.45, clampf(lum_n, 0.0, 1.0))
+		env_resource.glow_intensity = 0.10 + 0.12 * lum_n
+		env_resource.glow_bloom = 0.012 + 0.018 * lum_n
+		env_resource.glow_hdr_threshold = lerpf(2.2, 1.65, clampf(lum_n, 0.0, 1.0))
 	else:
-		env_resource.glow_intensity = 0.16 + 0.48 * lum_n
-		env_resource.glow_bloom = 0.02 + 0.08 * lum_n
-		env_resource.glow_hdr_threshold = lerpf(1.65, 0.95, clampf(lum_n, 0.0, 1.0))
+		env_resource.glow_intensity = 0.14 + 0.24 * lum_n
+		env_resource.glow_bloom = 0.015 + 0.032 * lum_n
+		env_resource.glow_hdr_threshold = lerpf(1.85, 1.32, clampf(lum_n, 0.0, 1.0))
 
 
 func apply_quality_preset(preset: int) -> void:

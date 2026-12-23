@@ -89,13 +89,13 @@ func update_level1(
 		else:
 			dir = dir.normalized()
 		var side: Vector3 = Vector3(-dir.y, dir.x, 0.0)
-		var streak_len: float = clampf(0.010 + spd * 0.022, 0.010, 0.044)
-		var streak_w: float = clampf(0.0045 + field.mass_frac[i] * 0.004, 0.0045, 0.009)
+		var streak_len: float = clampf(0.006 + spd * 0.014, 0.006, 0.022)
+		var streak_w: float = clampf(0.0018 + field.mass_frac[i] * 0.0018, 0.0018, 0.0038)
 		var basis: Basis = Basis(side * streak_w, dir * streak_len, Vector3.FORWARD * streak_w)
 		var xform: Transform3D = Transform3D(basis, Vector3(field.pos_x[i], field.pos_y[i], field.pos_z[i]))
 		_mm.set_instance_transform(out_idx, xform)
 		_mm.set_instance_color(out_idx, Color(col.r, col.g, col.b, alpha))
-		var hdr: float = clampf((tk - 520.0) / 850.0, 0.0, 2.2) * dark_boost
+		var hdr: float = clampf((tk - 520.0) / 1100.0, 0.0, 1.1) * dark_boost
 		_mm.set_instance_custom_data(out_idx, Color(hdr, field.density[i], field.mass_frac[i], alpha))
 		out_idx += 1
 	_mm.visible_instance_count = out_idx
@@ -135,12 +135,12 @@ func update_level2(
 			tang = -tang
 		var side: Vector3 = Vector3(-tang.y, tang.x, 0.0).normalized()
 		var spd: float = absf(field.vel_x[i])
-		var streak_len: float = clampf(0.014 + spd * 0.0012, 0.014, 0.056)
-		var streak_w: float = clampf(0.0055 + field.mass_frac[i] * 0.004, 0.0055, 0.011)
+		var streak_len: float = clampf(0.008 + spd * 0.0007, 0.008, 0.028)
+		var streak_w: float = clampf(0.0020 + field.mass_frac[i] * 0.0018, 0.0020, 0.0040)
 		var basis: Basis = Basis(side * streak_w, tang * streak_len, Vector3.FORWARD * streak_w)
 		_mm.set_instance_transform(out_idx, Transform3D(basis, world_p))
 		_mm.set_instance_color(out_idx, Color(col.r, col.g, col.b, alpha))
-		var hdr: float = clampf((tk - 520.0) / 850.0, 0.0, 2.2) * dark_boost
+		var hdr: float = clampf((tk - 520.0) / 1100.0, 0.0, 1.1) * dark_boost
 		_mm.set_instance_custom_data(out_idx, Color(hdr, field.density[i], field.mass_frac[i], alpha))
 		out_idx += 1
 	_mm.visible_instance_count = out_idx

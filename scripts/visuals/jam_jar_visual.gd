@@ -993,9 +993,12 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 	var shock_f: float = 1.0 if s.show_shock_diamonds else 0.0
 	if active_flame:
 		var intens: float = clampf(s.combustion_intensity * 0.98 + (0.14 if s.running else 0.0), 0.0, 1.15)
+		_flame_in_mat.set_shader_parameter("u_is_exhaust", 0.0)
+		_flame_ex_mat.set_shader_parameter("u_is_exhaust", 1.0)
 		for fm: ShaderMaterial in [_flame_in_mat, _flame_ex_mat]:
 			fm.set_shader_parameter("u_intensity", intens)
-			fm.set_shader_parameter("u_pulse_phase", s.cycle_phase_rad)
+			fm.set_shader_parameter("u_phase", s.cycle_phase_rad)
+			fm.set_shader_parameter("u_velocity_norm", s.cutaway_flow_norm)
 			fm.set_shader_parameter("u_phi", clampf(s.equivalence_ratio, 0.0, 4.0))
 			fm.set_shader_parameter("u_thermal_lum", s.flame_thermal_lum)
 			fm.set_shader_parameter("u_chemi_lum", s.flame_chemi_lum)
@@ -1007,13 +1010,16 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 			fm.set_shader_parameter("u_show_shock_diamonds", shock_f)
 
 		_shimmer_mat.set_shader_parameter("u_strength", s.shimmer_strength)
+		_shimmer_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
 		_shimmer_mat.set_shader_parameter("u_time", s.time_s)
 
-		# Honest co-located emission proxy OmniLight3D scaled STRICTLY by physical flame_luminance (no fake lamp!)
+		# Restrained co-located emission bounce proxy scaled strictly by flame_luminance (never blasts glass white!)
+		var pulse_wave: float = pow(0.5 + 0.5 * sin(s.cycle_phase_rad), 2.0)
 		flame_light.light_color = f_col if s.flame_luminance > 0.01 else th_col
-		var vis_mult: float = 1.0 if (is_glass or cutaway_enabled) else 0.32
-		var dark_gain: float = 1.65 if _lights_off else 0.35
-		flame_light.light_energy = clampf(s.flame_luminance * 0.55 * vis_mult * dark_gain, 0.0, 3.2)
+		var vis_mult: float = 1.0 if (is_glass or cutaway_enabled) else 0.30
+		var base_e: float = 0.04 + clampf(s.flame_luminance * 0.14, 0.0, 0.24)
+		var dark_gain: float = 3.2 if _lights_off else 0.65
+		flame_light.light_energy = clampf(base_e * (0.45 + 0.90 * pulse_wave) * vis_mult * dark_gain, 0.0, 1.35)
 	else:
 		flame_light.light_energy = lerpf(flame_light.light_energy, 0.0, 0.25)
 

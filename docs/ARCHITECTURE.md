@@ -67,7 +67,7 @@ Before Stage 0 instructions arrived, initial Level 1 draft modules (`jam_jar_*.g
 - `scripts/sim/nozzle_physics.gd`: Pure `RefCounted` reduced-order isentropic nozzle model (critical pressure ratio, exit Mach/velocity/mass flow w/ choke ceiling, energy-balance exit temperature, strict `show_shock_diamonds` gate).
 - `scripts/sim/flow_tracer_field.gd`: Pure headless-testable SoA tracer particle advection engine (deterministic fixed seed, mass-flow spawn scaling, budgets `180/360/640`).
 - `scripts/visuals/flow_particle_system.gd` + `shaders/flow_particle.gdshader`: Single-draw-call `MultiMeshInstance3D` renderer driven directly by `FlowTracerField` and `ThermoOptics`.
-- `WorkshopBuilder.set_lights_on()` + `update_exposure_and_glow()`: Toggles all practical lights & emissive fixtures (`toggle_lights` action in `project.godot`), adapts manual exposure (`0.92 ↔ 1.85`), and drives glow/bloom strictly from `flame_luminance`.
+- `WorkshopBuilder.set_lights_on()` + `update_exposure_and_glow()`: Toggles all practical lights & emissive fixtures (`toggle_lights` action in `project.godot`), adapts manual exposure (`0.92 ↔ 1.42`), and drives glow/bloom strictly from `flame_luminance`.
 - `tests/test_stage35.gd` (wired into `tests/test_runner.gd`) and `scripts/tools/stage35_capture.gd` (10 required Forward+ PNGs, refuses `--headless`).
    - *Mitigation*: Bind strictly via `physical_keycode`, keep `capture_screenshots.gd` runnable on target hardware, and never trust headless logs as proof of rendering.
 
