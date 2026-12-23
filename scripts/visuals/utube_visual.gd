@@ -485,14 +485,14 @@ func apply_geometry(mat_type: int, length_m: float, area_ratio: float, comb_diam
 
 	match mat_type:
 		UTubeParams.MaterialType.STAINLESS_STEEL:
-			# Authentic dark heat-blued welded steel look matching Lockwood-Hiller reference!
-			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.28, 0.30, 0.33))
-			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.25)
+			# Gunmetal heat-blued welded steel matching Lockwood-Hiller reference with crisp specular sheen!
+			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.38, 0.40, 0.44))
+			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.24)
 		UTubeParams.MaterialType.MILD_STEEL:
-			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.18, 0.18, 0.20))
-			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.38)
+			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.24, 0.24, 0.26))
+			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.36)
 		UTubeParams.MaterialType.THIN_ALUMINUM:
-			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.74, 0.77, 0.82))
+			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.76, 0.79, 0.84))
 			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.20)
 
 	# Build authentic Lockwood-Hiller silhouette (matching reference photo):
@@ -588,35 +588,35 @@ func apply_geometry(mat_type: int, length_m: float, area_ratio: float, comb_diam
 		ring.position = Vector3(float(bs["x"]), float(bs["y"]), 0.0)
 		tube_hardware_group.add_child(ring)
 
-	# Signature inter-leg welded steel gusset plate + slotted clamp ribs bridging upper chamber to lower tailpipe!
+	# Sleek inter-leg welded steel strap gusset recessed cleanly behind the XY cutaway plane
 	var gusset: MeshInstance3D = MeshInstance3D.new()
 	var gm_box: BoxMesh = BoxMesh.new()
-	var gus_w: float = maxf(0.11, chamber_half_len * 1.65)
-	var gus_h: float = maxf(0.06, bend_r * 2.0 - r_comb * 0.82 - r_tail * 0.72)
-	gm_box.size = Vector3(gus_w, gus_h, 0.014)
+	var gus_w: float = maxf(0.082, chamber_half_len * 1.15)
+	var gus_h: float = maxf(0.056, bend_r * 2.0 - r_comb * 0.88 - r_tail * 0.80)
+	gm_box.size = Vector3(gus_w, gus_h, 0.008)
 	gusset.mesh = gm_box; gusset.material_override = _weld_dark_mat
-	gusset.position = Vector3(chamber_center_x + 0.02, TUBE_CENTER_Y - 0.006, -0.002)
+	gusset.position = Vector3(chamber_center_x + 0.025, TUBE_CENTER_Y - 0.006, -0.012)
 	tube_hardware_group.add_child(gusset)
 
-	# Twin side stiffening flange ribs along the gusset web + bolted ear tabs on intake clamp
-	for rx_off: float in [-gus_w * 0.36, gus_w * 0.36]:
+	# Twin sleek side stiffening flange ribs along the gusset web
+	for rx_off: float in [-gus_w * 0.38, gus_w * 0.38]:
 		var rib: MeshInstance3D = MeshInstance3D.new()
 		var rbm: BoxMesh = BoxMesh.new()
-		rbm.size = Vector3(0.012, gus_h + 0.024, 0.024)
+		rbm.size = Vector3(0.009, gus_h + 0.018, 0.016)
 		rib.mesh = rbm; rib.material_override = _weld_dark_mat
-		rib.position = Vector3(chamber_center_x + 0.02 + rx_off, TUBE_CENTER_Y - 0.006, -0.004)
+		rib.position = Vector3(chamber_center_x + 0.025 + rx_off, TUBE_CENTER_Y - 0.006, -0.012)
 		tube_hardware_group.add_child(rib)
 
 	# Side mounting tab & bolt bosses on intake clamp collar (iconic detail from reference!)
 	var clamp_ear: MeshInstance3D = MeshInstance3D.new()
 	var cem: BoxMesh = BoxMesh.new()
-	cem.size = Vector3(0.020, 0.018, 0.044)
+	cem.size = Vector3(0.018, 0.016, 0.036)
 	clamp_ear.mesh = cem; clamp_ear.material_override = _weld_dark_mat
-	clamp_ear.position = Vector3(collar_x, TUBE_CENTER_Y + bend_r - r_in - 0.008, 0.0)
+	clamp_ear.position = Vector3(collar_x, TUBE_CENTER_Y + bend_r - r_in - 0.008, -0.006)
 	tube_hardware_group.add_child(clamp_ear)
 
-	# Reposition fuel injector, spark plug, HV wire, copper line & spark flash dynamically to intake collar!
-	var inj_pos: Vector3 = Vector3(collar_x - 0.006, TUBE_CENTER_Y + bend_r + r_in + 0.016, 0.0)
+	# Reposition fuel injector, spark plug & routed rear lines (ZERO cables blocking the front silhouette/cutaway!)
+	var inj_pos: Vector3 = Vector3(collar_x - 0.006, TUBE_CENTER_Y + bend_r + r_in + 0.016, -0.004)
 	if _boss_node != null:
 		_boss_node.position = inj_pos
 	if _plug_node != null:
@@ -630,19 +630,26 @@ func apply_geometry(mat_type: int, length_m: float, area_ratio: float, comb_diam
 	if bend_glow_light != null:
 		bend_glow_light.position = Vector3(chamber_center_x - 0.04, TUBE_CENTER_Y + bend_r * 0.5, 0.09)
 	if _fline_node != null:
-		_position_strut(_fline_node, Vector3(-0.34, 0.072, 0.115), inj_pos + Vector3(-0.008, 0.0, -0.016))
+		_position_strut(_fline_node, Vector3(-0.34, 0.072, -0.045), inj_pos + Vector3(-0.022, -0.012, -0.045))
 	if _wire_node != null:
-		_position_strut(_wire_node, Vector3(-0.22, 0.084, 0.172), inj_pos + Vector3(0.0, 0.036, 0.006))
+		var rear_post: Vector3 = Vector3(BEND_CENTER_X - 0.135, 0.068, -0.065)
+		_position_strut(_wire_node, rear_post, inj_pos + Vector3(0.0, 0.036, -0.010))
+		var loom: MeshInstance3D = MeshInstance3D.new()
+		var lm_box: CylinderMesh = CylinderMesh.new()
+		lm_box.top_radius = 0.0028; lm_box.bottom_radius = 0.0028; lm_box.height = 1.0
+		loom.mesh = lm_box; loom.material_override = _wire_node.material_override
+		_position_strut(loom, Vector3(-0.26, 0.064, 0.145), rear_post)
+		tube_hardware_group.add_child(loom)
 
 	_intake_tip_pos = pts[0]
 	_tail_tip_pos = pts[pts.size() - 1]
-	intake_flame_mesh.position = _intake_tip_pos + Vector3(0.095, 0.0, 0.0)
-	tail_flame_mesh.position = _tail_tip_pos + Vector3(0.13, 0.0, 0.0)
-	intake_shimmer_mesh.position = _intake_tip_pos + Vector3(0.12, 0.0, 0.0)
-	tail_shimmer_mesh.position = _tail_tip_pos + Vector3(0.15, 0.0, 0.0)
+	intake_flame_mesh.position = _intake_tip_pos + Vector3(0.106, 0.0, 0.0)
+	tail_flame_mesh.position = _tail_tip_pos + Vector3(0.132, 0.0, 0.0)
+	intake_shimmer_mesh.position = _intake_tip_pos + Vector3(0.128, 0.0, 0.0)
+	tail_shimmer_mesh.position = _tail_tip_pos + Vector3(0.155, 0.0, 0.0)
 	length_marker_mesh.position.x = clampf(_tail_tip_pos.x, -0.25, 0.45)
-	lbl_intake_end.position = _intake_tip_pos + Vector3(0.0, 0.068, 0.0)
-	lbl_tail_end.position = _tail_tip_pos + Vector3(0.0, -0.062, 0.0)
+	lbl_intake_end.position = _intake_tip_pos + Vector3(0.075, 0.072, 0.02)
+	lbl_tail_end.position = _tail_tip_pos + Vector3(0.025, -0.068, 0.02)
 
 
 func update_from_state(s: UTubeState, cutaway_enabled: bool) -> void:
