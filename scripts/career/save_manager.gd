@@ -22,7 +22,8 @@ func _init(custom_path: String = DEFAULT_PATH) -> void:
 func load_progress(
 	evaluator: MissionEvaluator,
 	utube_evaluator: UTubeMissionEvaluator = null,
-	valved_evaluator: ValvedMissionEvaluator = null
+	valved_evaluator: ValvedMissionEvaluator = null,
+	turbine_evaluator: TurbineMissionEvaluator = null
 ) -> void:
 	if not FileAccess.file_exists(save_path):
 		return
@@ -41,6 +42,8 @@ func load_progress(
 		utube_evaluator.load_from_dict(data["utube_career"])
 	if valved_evaluator != null and data.has("valved_career") and typeof(data["valved_career"]) == TYPE_DICTIONARY:
 		valved_evaluator.load_from_dict(data["valved_career"])
+	if turbine_evaluator != null and data.has("turbine_career") and typeof(data["turbine_career"]) == TYPE_DICTIONARY:
+		turbine_evaluator.load_from_dict(data["turbine_career"])
 	quality_preset = clampi(int(data.get("quality_preset", 2)), 0, 2)
 	particle_density = clampi(int(data.get("particle_density", quality_preset)), 0, 2)
 	sdfgi_enabled = bool(data.get("sdfgi_enabled", false))
@@ -57,10 +60,11 @@ func load_progress(
 func save_progress(
 	evaluator: MissionEvaluator,
 	utube_evaluator: UTubeMissionEvaluator = null,
-	valved_evaluator: ValvedMissionEvaluator = null
+	valved_evaluator: ValvedMissionEvaluator = null,
+	turbine_evaluator: TurbineMissionEvaluator = null
 ) -> bool:
 	var payload: Dictionary = {
-		"version": 3,
+		"version": 4,
 		"quality_preset": quality_preset,
 		"particle_density": particle_density,
 		"sdfgi_enabled": sdfgi_enabled,
@@ -69,6 +73,7 @@ func save_progress(
 		"career": evaluator.to_dict() if evaluator != null else {},
 		"utube_career": utube_evaluator.to_dict() if utube_evaluator != null else {},
 		"valved_career": valved_evaluator.to_dict() if valved_evaluator != null else {},
+		"turbine_career": turbine_evaluator.to_dict() if turbine_evaluator != null else {},
 		"journal": journal,
 	}
 	var file: FileAccess = FileAccess.open(save_path, FileAccess.WRITE)

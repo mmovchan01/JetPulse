@@ -137,6 +137,11 @@ func update_level2(
 		var spd: float = absf(field.vel_x[i])
 		var streak_len: float = clampf(0.008 + spd * 0.0007, 0.008, 0.028)
 		var streak_w: float = clampf(0.0020 + field.mass_frac[i] * 0.0018, 0.0020, 0.0040)
+		var basis: Basis = Basis(side * streak_w, tang * streak_len, Vector3.FORWARD * streak_w)
+		_mm.set_instance_transform(out_idx, Transform3D(basis, world_p))
+		_mm.set_instance_color(out_idx, Color(col.r, col.g, col.b, alpha))
+		var hdr: float = clampf((tk - 520.0) / 1100.0, 0.0, 1.1) * dark_boost
+		_mm.set_instance_custom_data(out_idx, Color(hdr, field.density[i], field.mass_frac[i], alpha))
 		out_idx += 1
 	_mm.visible_instance_count = out_idx
 
@@ -183,6 +188,60 @@ func update_level3(
 		_mm.set_instance_transform(out_idx, Transform3D(basis, Vector3(world_x, world_y, field.pos_z[i])))
 		_mm.set_instance_color(out_idx, Color(col.r, col.g, col.b, alpha))
 		var hdr: float = clampf((tk - 520.0) / 1100.0, 0.0, 1.1) * dark_boost
+		_mm.set_instance_custom_data(out_idx, Color(hdr, field.density[i], field.mass_frac[i], alpha))
+		out_idx += 1
+	_mm.visible_instance_count = out_idx
+
+
+func update_level4(
+	dt_s: float,
+	u_profile: PackedFloat32Array,
+	t_profile: PackedFloat32Array,
+	p_profile: PackedFloat32Array,
+	mdot_air_kg_s: float,
+	n_norm: float,
+	flame_lit: bool,
+	surge_intensity: float,
+	surge_phase: float,
+	crouch_factor: float,
+	intake_x_m: float,
+	nozzle_x_m: float,
+	center_y_m: float,
+	lights_off: bool
+) -> void:
+	field.step_level4(
+		dt_s, u_profile, t_profile, p_profile, mdot_air_kg_s, n_norm,
+		flame_lit, surge_intensity, surge_phase, crouch_factor
+	)
+	var out_idx: int = 0
+	var dark_boost: float = 1.65 if lights_off else 1.0
+	var span_x: float = maxf(0.20, nozzle_x_m - intake_x_m)
+	for i: int in range(field.max_particles):
+		if field.alive[i] == 0:
+			continue
+		var life_t: float = clampf(field.age_s[i] / maxf(field.max_age_s[i], 0.01), 0.0, 1.0)
+		var fade: float = sin(life_t * PI)
+		var tk: float = field.temp_k[i]
+		# Keep cool compressed intake air visibly cyan-tinted inside cutaway X-ray
+		var col: Color = Color(0.28, 0.80, 1.0) if tk < 500.0 else ThermoOptics.blackbody_rgb(tk)
+		var base_a: float = 0.45 if tk < 500.0 else ThermoOptics.thermal_opacity(tk, field.density[i], field.mass_frac[i])
+		var alpha: float = clampf(base_a * fade, 0.0, 0.92)
+		var s_val: float = field.pos_x[i]
+		var world_x: float = intake_x_m + s_val * span_x
+		# Flow rises gracefully through top combustor drum [0.34..0.66], then expands down into turbine
+		var zone_y_off: float = 0.0
+		if s_val >= 0.25 and s_val < 0.72:
+			zone_y_off = 0.088 * sin(clampf((s_val - 0.25) / 0.47, 0.0, 1.0) * PI)
+		var world_y: float = center_y_m + zone_y_off + field.pos_y[i] * 0.052
+		var dir: Vector3 = Vector3.RIGHT if field.vel_x[i] >= 0.0 else Vector3.LEFT
+		var side: Vector3 = Vector3.UP
+		var spd: float = absf(field.vel_x[i])
+		var streak_len: float = clampf(0.010 + spd * 0.0006, 0.010, 0.032)
+		var streak_w: float = clampf(0.0022 + field.mass_frac[i] * 0.0016, 0.0022, 0.0040)
+		var basis: Basis = Basis(side * streak_w, dir * streak_len, Vector3.FORWARD * streak_w)
+		_mm.set_instance_transform(out_idx, Transform3D(basis, Vector3(world_x, world_y, field.pos_z[i])))
+		_mm.set_instance_color(out_idx, Color(col.r, col.g, col.b, alpha))
+		var hdr: float = clampf((tk - 520.0) / 1100.0, 0.15, 1.15) * dark_boost
 		_mm.set_instance_custom_data(out_idx, Color(hdr, field.density[i], field.mass_frac[i], alpha))
 		out_idx += 1
 	_mm.visible_instance_count = out_idx

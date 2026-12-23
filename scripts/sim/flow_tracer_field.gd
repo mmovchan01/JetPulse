@@ -382,6 +382,97 @@ func step_level3(
 	active_count = cnt
 
 
+func step_level4(
+	dt_s: float,
+	u_profile: PackedFloat32Array,
+	t_profile: PackedFloat32Array,
+	p_profile: PackedFloat32Array,
+	mdot_air_kg_s: float,
+	n_norm: float,
+	flame_lit: bool,
+	surge_intensity: float,
+	surge_phase: float,
+	crouch_factor: float
+) -> void:
+	# Continuous-flow Brayton tracer space:
+	# s in [-0.28..0.0] = ambient air drawn into compressor bellmouth (deflects down slightly on crouch),
+	# [0.00..0.34] = compressor, [0.34..0.66] = combustor drum (elevated Y), [0.66..1.18] = turbine & jet exhaust.
+	var dt: float = clampf(dt_s, 0.0, 0.05)
+	if dt <= 0.0:
+		return
+
+	var emit_rate: float = clampf(mdot_air_kg_s * 3400.0 + surge_intensity * 180.0, 0.0, float(max_particles) * 4.0)
+	if n_norm > 0.04 and emit_rate < 45.0:
+		emit_rate = 45.0
+	_emit_accum += emit_rate * dt
+
+	var n_cells: int = u_profile.size()
+	while _emit_accum >= 1.0 and n_cells > 0:
+		_emit_accum -= 1.0
+		var idx: int = _alloc_slot()
+		var rev_puff: bool = surge_intensity > 0.14 and sin(surge_phase) > 0.05 and _rng.randf() < clampf(0.28 * surge_intensity, 0.0, 0.45)
+		if rev_puff:
+			pos_x[idx] = _rng.randf_range(0.02, 0.18)
+			pos_y[idx] = _rng.randf_range(-0.65, 0.65)
+			pos_z[idx] = 0.13 + _rng.randf_range(-0.015, 0.015)
+			vel_x[idx] = -maxf(14.0, 42.0 * surge_intensity)
+			vel_y[idx] = 0.0
+			temp_k[idx] = lerpf(460.0, 920.0, surge_intensity)
+			mass_frac[idx] = 0.55
+			density[idx] = SimConstants.AMBIENT_DENSITY_KG_M3 * 1.15
+		else:
+			var s0: float = _rng.randf_range(-0.26, 0.04) if _rng.randf() < 0.72 else _rng.randf_range(0.32, 0.62)
+			var ci: int = clampi(int(clampf(s0, 0.0, 0.999) * float(n_cells)), 0, n_cells - 1)
+			pos_x[idx] = s0
+			# Player crouching at intake funnels cool air stream downward slightly near mouth
+			pos_y[idx] = _rng.randf_range(-0.66, 0.66) - (crouch_factor * 0.18 if s0 < 0.05 else 0.0)
+			pos_z[idx] = 0.13 + _rng.randf_range(-0.012, 0.012)
+			vel_x[idx] = maxf(8.0, u_profile[ci] * 68.0)
+			vel_y[idx] = 0.0
+			var tk0: float = SimConstants.AMBIENT_TEMP_K + t_profile[ci] * 1050.0
+			temp_k[idx] = SimConstants.AMBIENT_TEMP_K if s0 < 0.05 else tk0
+			mass_frac[idx] = 0.0 if s0 < 0.34 else clampf(t_profile[ci], 0.0, 1.0)
+			density[idx] = (SimConstants.ATM_PRESSURE_PA * (1.0 + p_profile[ci] * 1.4)) / (SimConstants.R_AIR * maxf(temp_k[idx], 220.0))
+		vel_z[idx] = 0.0
+		age_s[idx] = 0.0
+		max_age_s[idx] = _rng.randf_range(0.32, 0.78)
+		alive[idx] = 1
+		total_emitted += 1
+
+	var cnt: int = 0
+	for i: int in range(max_particles):
+		if alive[i] == 0:
+			continue
+		age_s[i] += dt
+		if age_s[i] >= max_age_s[i]:
+			alive[i] = 0
+			continue
+		var s_val: float = pos_x[i]
+		var u_phys: float = vel_x[i]
+		if n_cells > 0:
+			var ci2: int = clampi(int(clampf(s_val, 0.0, 0.999) * float(n_cells)), 0, n_cells - 1)
+			u_phys = u_profile[ci2] * 68.0
+			if s_val < 0.05 and u_phys >= 0.0:
+				u_phys = maxf(8.0, u_phys)
+		vel_x[i] = u_phys
+		pos_x[i] += (u_phys * 0.016) * dt
+		if pos_x[i] < -0.34 or pos_x[i] > 1.24:
+			alive[i] = 0
+			continue
+		if n_cells > 0 and pos_x[i] >= 0.0 and pos_x[i] <= 1.0:
+			var ci3: int = clampi(int(clampf(pos_x[i], 0.0, 0.999) * float(n_cells)), 0, n_cells - 1)
+			var tt: float = SimConstants.AMBIENT_TEMP_K + t_profile[ci3] * 1050.0
+			temp_k[i] = lerpf(temp_k[i], tt, minf(1.0, dt * (7.5 if flame_lit else 3.5)))
+			var mf_t: float = clampf(t_profile[ci3], 0.0, 1.0) if (flame_lit and pos_x[i] >= 0.34) else 0.08
+			mass_frac[i] = lerpf(mass_frac[i], mf_t, minf(1.0, dt * 5.0))
+			density[i] = (SimConstants.ATM_PRESSURE_PA * (1.0 + p_profile[ci3] * 1.4)) / (SimConstants.R_AIR * maxf(temp_k[i], 220.0))
+		else:
+			temp_k[i] = lerpf(temp_k[i], SimConstants.AMBIENT_TEMP_K, minf(1.0, dt * 3.0))
+			density[i] = lerpf(density[i], SimConstants.AMBIENT_DENSITY_KG_M3, minf(1.0, dt * 4.0))
+		cnt += 1
+	active_count = cnt
+
+
 func _alloc_slot() -> int:
 	# Prefer a dead slot; fall back to ring overwrite to stay strictly within budget
 	for _k: int in range(max_particles):

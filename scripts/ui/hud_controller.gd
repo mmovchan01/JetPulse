@@ -42,6 +42,14 @@ signal valved_preset_selected(preset: int)
 signal valved_replace_requested(preset: int)
 signal valved_inspect_requested
 signal valved_geometry_changed(len_m: float, stiff_mult: float, area_mult: float)
+signal turbine_preset_selected(preset_id: int)
+signal turbine_starter_toggled(active: bool)
+signal turbine_oil_pump_toggled(on: bool)
+signal turbine_fuel_changed(val: float)
+signal turbine_intake_throttle_changed(val: float)
+signal turbine_load_demand_changed(val: float)
+signal turbine_lesson_confirmed
+signal turbine_surge_acknowledged
 signal debrief_visibility_changed(visible: bool)
 signal sandbox_start_requested
 signal quit_requested
@@ -157,6 +165,23 @@ var _l3_sb_stiff_lbl: Label
 var _l3_sb_area_slider: HSlider
 var _l3_sb_area_lbl: Label
 var _l3_sb_hint: Label
+var _l4_bench_box: VBoxContainer
+var _l4_preset_opt: OptionButton
+var _l4_starter_btn: CheckButton
+var _l4_oil_btn: CheckButton
+var _l4_fuel_slider: HSlider
+var _l4_fuel_lbl: Label
+var _l4_intake_slider: HSlider
+var _l4_intake_lbl: Label
+var _l4_load_slider: HSlider
+var _l4_load_lbl: Label
+var _l4_surge_ack_btn: Button
+var _l4_hint_lbl: Label
+var _turbine_ev_ref: TurbineMissionEvaluator = null
+var _m5_vbox: VBoxContainer
+var _m5_bar: ProgressBar
+var _m5_txt: Label
+var _m5_title: Label
 var _compare_lbl: Label
 var _inspect_modal: PanelContainer
 var _inspect_title: Label
@@ -221,12 +246,15 @@ func _ready() -> void:
 
 
 func set_active_level(level_id: int) -> void:
-	active_level = clampi(level_id, 1, 3)
+	active_level = clampi(level_id, 1, 4)
 	if _osc != null:
 		_osc.is_utube_mode = (active_level == 2)
 		_osc.is_valved_mode = (active_level == 3)
+		_osc.is_turbine_mode = (active_level == 4)
 	if _obj_eye_lbl != null:
-		if active_level == 3:
+		if active_level == 4:
+			_obj_eye_lbl.text = "УРОВЕНЬ 4 · ГАЗОВАЯ ТУРБИНА"
+		elif active_level == 3:
 			_obj_eye_lbl.text = "УРОВЕНЬ 3 · КЛАПАННЫЙ ПуВРД"
 		elif active_level == 2:
 			_obj_eye_lbl.text = "УРОВЕНЬ 2 · U-ТРУБА"
@@ -234,6 +262,8 @@ func set_active_level(level_id: int) -> void:
 			_obj_eye_lbl.text = "УРОВЕНЬ 1 · БАНКА"
 	if _m4_vbox != null:
 		_m4_vbox.visible = (active_level >= 2)
+	if _m5_vbox != null:
+		_m5_vbox.visible = (active_level == 4)
 	if _compare_lbl != null:
 		_compare_lbl.visible = (active_level == 3)
 	if _l1_bench_box != null:
@@ -242,23 +272,40 @@ func set_active_level(level_id: int) -> void:
 		_l2_bench_box.visible = (active_level == 2)
 	if _l3_bench_box != null:
 		_l3_bench_box.visible = (active_level == 3)
+	if _l4_bench_box != null:
+		_l4_bench_box.visible = (active_level == 4)
 	if _kpi_press_lbl != null:
-		_kpi_press_lbl.text = "ΔP кл. / Утечка" if active_level == 3 else ("ΔP изгиб" if active_level == 2 else "Давление")
+		if active_level == 4:
+			_kpi_press_lbl.text = "PR / Масло"
+		else:
+			_kpi_press_lbl.text = "ΔP кл. / Утечка" if active_level == 3 else ("ΔP изгиб" if active_level == 2 else "Давление")
 	if _kpi_wall_lbl != null:
-		_kpi_wall_lbl.text = "Клапан / Уст." if active_level == 3 else ("Изгиб T°" if active_level == 2 else "Стенка")
+		if active_level == 4:
+			_kpi_wall_lbl.text = "TIT / EGT °C"
+		else:
+			_kpi_wall_lbl.text = "Клапан / Уст." if active_level == 3 else ("Изгиб T°" if active_level == 2 else "Стенка")
 	if _osc_legend_lbl != null:
-		if active_level == 3:
+		if active_level == 4:
+			_osc_legend_lbl.text = "● PR P2/P1   ● RPM   ● TIT (800°/950°)"
+		elif active_level == 3:
 			_osc_legend_lbl.text = "● ΔP клап.   ● u   ● ход кл.   ● тяга   ● кл. °C"
 		elif active_level == 2:
 			_osc_legend_lbl.text = "● ΔP изгиб   ● u выхлоп   ● тяга   ● изгиб °C"
 		else:
 			_osc_legend_lbl.text = "● ΔP   ● v   ● тяга   ● стенка °C"
 	if _asm_vessel_lbl != null:
-		_asm_vessel_lbl.text = "2. Клапан" if active_level == 3 else ("2. U-труба" if active_level == 2 else "2. Сосуд")
+		_asm_vessel_lbl.text = "2–3. Компр./Кам." if active_level == 4 else ("2. Клапан" if active_level == 3 else ("2. U-труба" if active_level == 2 else "2. Сосуд"))
 	if _asm_lid_lbl != null:
-		_asm_lid_lbl.text = "3–4. Труба/Колл." if active_level == 3 else ("3. Колл." if active_level == 2 else "3. Крышка")
+		_asm_lid_lbl.text = "4–5. Турб./Масло" if active_level == 4 else ("3–4. Труба/Колл." if active_level == 3 else ("3. Колл." if active_level == 2 else "3. Крышка"))
 	if _m1_title != null:
-		if active_level == 3:
+		if active_level == 4:
+			_m1_title.text = "Чистый пуск (< 800 °C)"
+			_m2_title.text = "Крейсер Брайтона (≥ 4 с)"
+			_m3_title.text = "Нагрузка и инерция вала"
+			_m4_title.text = "Диагностика помпажа"
+			if _m5_title != null:
+				_m5_title.text = "Урок темп. / смазки"
+		elif active_level == 3:
 			_m1_title.text = "Устойчивый пуск (> 5 с)"
 			_m2_title.text = "До / после замены клапана"
 			_m3_title.text = "Разрез + замедление + осмотр"
@@ -380,6 +427,185 @@ func show_level2_complete_screen(ev2: UTubeMissionEvaluator) -> void:
 	if _debrief_panel != null:
 		_debrief_panel.visible = false
 	_summary_modal.visible = true
+
+
+func show_level4_complete_screen(ev4: TurbineMissionEvaluator) -> void:
+	_summary_modal.visible = true
+	_summary_title.text = "Уровень 4 завершён — Газовая турбина (цикл Брайтона)"
+	_summary_thrust.text = "%.0f гс / %.1f кВт" % [ev4.best_thrust_gf, ev4.best_shaft_power_kw]
+	_summary_freq.text = "%.0f об/мин" % ev4.best_rpm
+	_summary_temp.text = "PR %.2f" % ev4.best_pr
+	_summary_body.text = (
+		"Вы выполнили все 5 миссий газовой турбины: чистый запуск (< 800 °C), крейсерский режим, "
+		+ "отклик на нагрузку, диагностику помпажа и разбор температур/смазки.\n\n"
+		+ "В отличие от импульсных ПуВРД (Уровни 1–3), здесь поток непрерывен, а пределы задают "
+		+ "компрессор, лопатки турбины (TIT), инерция ротора и масляная плёнка подшипников."
+	)
+
+
+func update_turbine_hud(
+	s: TurbineState,
+	p: TurbineParams,
+	ev1: MissionEvaluator,
+	ev2: UTubeMissionEvaluator,
+	ev3: ValvedMissionEvaluator,
+	ev4: TurbineMissionEvaluator,
+	tc: TimeControl,
+	save_mgr: SaveManager,
+	prompt_ru: String,
+	cutaway_on: bool,
+	lights_on: bool,
+	inspect_lbl: String,
+	cursor_free: bool
+) -> void:
+	_turbine_ev_ref = ev4
+	if _crosshair != null:
+		_crosshair.visible = not cursor_free and not _overlay.visible and not _welcome_open
+	if _prompt_pill != null:
+		_prompt_pill.visible = (prompt_ru != "" and not _overlay.visible and not _welcome_open)
+		_prompt_lbl.text = prompt_ru
+	if _dock_capture_chip != null:
+		_dock_capture_chip.visible = cursor_free
+	if _dock_cut_lbl != null:
+		_dock_cut_lbl.text = "C · Разрез: " + ("ВКЛ" if cutaway_on else "ВЫКЛ")
+		_dock_cut_lbl.modulate = COL_MINT if cutaway_on else COL_TEXT
+	if _dock_lights_lbl != null:
+		_dock_lights_lbl.text = "L · Свет: " + ("ВКЛ" if lights_on else "ВЫКЛ")
+		_dock_lights_lbl.modulate = COL_AMBER if not lights_on else COL_TEXT
+	if _dock_slow_lbl != null:
+		var sc: float = tc.get_time_scale()
+		_dock_slow_lbl.text = "T · Скорость: %s" % ("1/100" if sc < 0.05 else ("1/10" if sc < 0.5 else "1×"))
+	if _dock_strobe_lbl != null:
+		_dock_strobe_lbl.text = "G · Строб: " + ("ВКЛ" if tc.strobe_enabled else "ВЫКЛ")
+		_dock_strobe_lbl.modulate = COL_CYAN if tc.strobe_enabled else COL_TEXT
+	if _mode_pill != null:
+		var show_mode: bool = cutaway_on or tc.strobe_enabled or inspect_lbl != "" or s.intake_crouch_factor > 0.25
+		_mode_pill.visible = show_mode
+		if s.intake_crouch_factor > 0.25:
+			_mode_lbl.text = "Впуск (присед): Δпотока %+.3f кг/с" % s.intake_crouch_airflow_delta
+		elif inspect_lbl != "":
+			_mode_lbl.text = "Осмотр: " + inspect_lbl
+		elif cutaway_on:
+			_mode_lbl.text = "Разрез: Компрессор | Камера сгорания | Турбина"
+		else:
+			_mode_lbl.text = "Стробоскоп: %.0f°" % tc.strobe_phase_deg
+	if _legend_pill != null:
+		_legend_pill.visible = cutaway_on
+
+	# Top-left assembly & mission strips
+	_asm_stand_lbl.modulate = COL_MINT if p.stand_installed else COL_MUTED
+	_asm_vessel_lbl.modulate = COL_MINT if (p.compressor_installed and p.combustor_installed) else COL_MUTED
+	_asm_lid_lbl.modulate = COL_MINT if (p.turbine_installed and p.oil_system_installed) else COL_MUTED
+
+	var phase_ru: String = CareerData.get_turbine_phase_label_ru(s.phase)
+	if not p.is_assembled():
+		_step_lbl.text = "Шаг 1: Соберите 5 узлов стенда в меню [Esc]"
+	elif s.failed:
+		_step_lbl.text = "Аварийный останов: изучите разбор или [R] Сброс"
+	elif s.in_surge:
+		_step_lbl.text = "ПОМПАЖ (~11.5 Гц)! Откройте впуск или снизьте нагрузку"
+	elif not s.flame_lit:
+		_step_lbl.text = "Запуск: масло ВКЛ → стартер → искра → топливо 14–18 %"
+	elif s.rpm < 38000.0:
+		_step_lbl.text = "Разгон: удерживайте стартер до 38k, следите за TIT ≤ 800 °C"
+	elif s.starter_active:
+		_step_lbl.text = "Обороты > 38k — выключите стартер и добавляйте топливо/нагрузку"
+	else:
+		_step_lbl.text = "Режим: %s · PR %.2f · запас помпажа %.0f %%" % [phase_ru, s.pressure_ratio, s.surge_margin * 100.0]
+
+	_m1_bar.max_value = 1.0
+	_m1_bar.value = 1.0 if ev4.completed_missions.has(TurbineMissionEvaluator.M1_CLEAN_START) else clampf(s.rpm / 40000.0, 0.0, 0.99)
+	_m1_txt.text = "✓" if ev4.completed_missions.has(TurbineMissionEvaluator.M1_CLEAN_START) else "%.0f °C" % (s.start_peak_tit_k - 273.15)
+	_m2_bar.max_value = 4.0
+	_m2_bar.value = 4.0 if ev4.completed_missions.has(TurbineMissionEvaluator.M2_CRUISE_OUTPUT) else clampf(s.cruise_time_s, 0.0, 4.0)
+	_m2_txt.text = "✓" if ev4.completed_missions.has(TurbineMissionEvaluator.M2_CRUISE_OUTPUT) else "%.1f с" % s.cruise_time_s
+	_m3_bar.max_value = 2500.0
+	_m3_bar.value = 2500.0 if ev4.completed_missions.has(TurbineMissionEvaluator.M3_LOAD_STEP) else clampf(s.load_step_max_delta_rpm, 0.0, 2500.0)
+	_m3_txt.text = "✓" if ev4.completed_missions.has(TurbineMissionEvaluator.M3_LOAD_STEP) else "%.0f" % s.load_step_max_delta_rpm
+	_m4_bar.max_value = 1.0
+	_m4_bar.value = 1.0 if ev4.completed_missions.has(TurbineMissionEvaluator.M4_SURGE_DIAG) else (0.5 if s.ever_surged else 0.0)
+	_m4_txt.text = "✓" if ev4.completed_missions.has(TurbineMissionEvaluator.M4_SURGE_DIAG) else ("помпаж!" if s.ever_surged else "—")
+	if _m5_bar != null:
+		_m5_bar.max_value = 1.0
+		_m5_bar.value = 1.0 if ev4.completed_missions.has(TurbineMissionEvaluator.M5_SAFETY_LESSON) else 0.0
+		_m5_txt.text = "✓" if ev4.completed_missions.has(TurbineMissionEvaluator.M5_SAFETY_LESSON) else "—"
+
+	# Right-side telemetry KPI card (shaft speed, pressures, temps, fuel state, measured output)
+	_status_lbl.text = phase_ru
+	_status_dot.color = COL_CORAL if (s.failed or s.in_surge or s.oil_starved) else (COL_MINT if s.running else (COL_AMBER if s.starter_active else COL_MUTED))
+	_vessel_chip_lbl.text = "%s · впуск %.0f %%" % [CareerData.get_turbine_preset_short_ru(s.preset), s.intake_throttle * 100.0]
+	_kpi_freq.text = "%.0f об/мин" % s.rpm
+	_kpi_thrust.text = "%.1f кВт / %.0f гс" % [s.shaft_power_kw, s.thrust_gf]
+	_kpi_press.text = "PR %.2f · %d кПа" % [s.pressure_ratio, int(round(s.oil_pressure_kpa))]
+	_kpi_wall.text = "%.0f / %.0f °C" % [s.t4_tit_k - 273.15, s.t5_egt_k - 273.15]
+	_kpi_fuel.text = "%.0f г · %.2f г/с" % [s.fuel_remaining_kg * 1000.0, s.mdot_fuel_kg_s * 1000.0]
+	_kpi_soot.text = "Подш %.0f °C · SM %.0f%%" % [s.bearing_temp_k - 273.15, s.surge_margin * 100.0]
+
+	var phi_pos: float = clampf(s.equivalence_ratio / 1.2, 0.0, 1.0)
+	_mix_marker.anchor_left = phi_pos
+	_mix_marker.anchor_right = phi_pos
+	_mix_val_lbl.text = "φ %.2f · %s" % [s.equivalence_ratio, "ГОРИТ" if s.flame_lit else ("ЗАЛИВ" if s.equivalence_ratio > 1.25 else "НЕТ ПЛАМЕНИ")]
+
+	if _osc != null:
+		_osc.update_turbine_waveforms(s.pr_trace, s.tit_trace, s.rpm_trace, s.in_surge, s.trace_cursor)
+
+	# Show debrief modal automatically on causal failure
+	if s.failed and s.failure_reason != TurbineState.FailureReason.NONE:
+		if s.failure_reason != _debrief_dismissed_reason and not _debrief_panel.visible:
+			_last_failure_shown = s.failure_reason
+			var ft: Dictionary = CareerData.get_turbine_failure_text(s.failure_reason)
+			_debrief_title.text = str(ft.get("title", "Аварийный останов турбины"))
+			_debrief_body.text = str(ft.get("body", ""))
+			_debrief_panel.visible = true
+			debrief_visibility_changed.emit(true)
+
+	# Sync drawer controls if open
+	if _overlay.visible:
+		_syncing_ui = true
+		_dev_level_opt.selected = 3
+		_stand_btn.button_pressed = p.stand_installed
+		_l4_preset_opt.selected = _l4_preset_opt.get_item_index(p.preset)
+		_hazard_lbl.text = CareerData.get_turbine_hazard_ru(p.preset)
+		_hazard_lbl.visible = not _hazard_lbl.text.is_empty()
+		_l4_oil_btn.button_pressed = p.oil_pump_on
+		_l4_starter_btn.button_pressed = p.starter_active
+		_l4_fuel_slider.value = p.fuel_valve
+		_l4_fuel_lbl.text = "%.0f %%" % (p.fuel_valve * 100.0)
+		_l4_intake_slider.value = p.intake_throttle
+		_l4_intake_lbl.text = "%.0f %%" % (p.intake_throttle * 100.0)
+		_l4_load_slider.value = p.load_demand
+		_l4_load_lbl.text = "%.0f %%" % (p.load_demand * 100.0)
+		_l4_surge_ack_btn.visible = s.ever_surged and not ev4.completed_missions.has(TurbineMissionEvaluator.M4_SURGE_DIAG)
+		_igniter_btn.button_pressed = p.igniter_active
+		_throttle_slider.value = p.fuel_valve
+		_throttle_val_lbl.text = "%.0f %%" % (p.fuel_valve * 100.0)
+		_cutaway_btn.button_pressed = cutaway_on
+		_lights_btn.button_pressed = lights_on
+		_strobe_btn.button_pressed = tc.strobe_enabled
+		_strobe_slider.value = tc.strobe_phase_deg
+		_strobe_val_lbl.text = "%.0f°" % tc.strobe_phase_deg
+		_slow_opt.selected = tc.scale_index
+		_quality_opt.selected = save_mgr.quality_preset
+		_particle_opt.selected = save_mgr.particle_density
+		_sdfgi_btn.button_pressed = save_mgr.sdfgi_enabled
+		_vol_slider.value = save_mgr.master_volume
+		_syncing_ui = false
+
+		_records_lbl.text = "Турбина макс.: %.0f об/мин  ·  PR %.2f  ·  %.1f кВт / %.0f гс" % [
+			ev4.best_rpm, ev4.best_pr, ev4.best_shaft_power_kw, ev4.best_thrust_gf
+		]
+		var j_sig4: int = save_mgr.journal.size()
+		if j_sig4 != _cached_journal_sig:
+			_cached_journal_sig = j_sig4
+			_rebuild_journal(save_mgr)
+		var a_sig4: int = ev1.achievements.size() + ev2.achievements.size() + ev3.achievements.size() + ev4.unlocked_achievements.size()
+		if a_sig4 != _cached_ach_sig:
+			_cached_ach_sig = a_sig4
+			_rebuild_achievements(ev1)
+		var m_sig4: int = ev1.completed_missions.size() * 1000 + ev2.completed_missions.size() * 100 + ev3.completed_missions.size() * 10 + ev4.completed_missions.size()
+		if m_sig4 != _cached_career_mastered:
+			_cached_career_mastered = m_sig4
+			_rebuild_career_panel(ev1)
 
 
 func show_level3_complete_screen(ev3: ValvedMissionEvaluator) -> void:
@@ -1235,10 +1461,14 @@ func _build_hud() -> void:
 	_m3_bar = m3["bar"]; _m3_txt = m3["txt"]; _m3_title = m3["title"]
 	_m4_vbox = m4["vbox"]; _m4_bar = m4["bar"]; _m4_txt = m4["txt"]; _m4_title = m4["title"]
 	_m4_vbox.visible = false
+	var m5: Dictionary = _make_mission_row("Урок темп. / смазки", 1.0, COL_AMBER)
+	_m5_vbox = m5["vbox"]; _m5_bar = m5["bar"]; _m5_txt = m5["txt"]; _m5_title = m5["title"]
+	_m5_vbox.visible = false
 	obj_vb.add_child(m1["vbox"])
 	obj_vb.add_child(m2["vbox"])
 	obj_vb.add_child(m3["vbox"])
 	obj_vb.add_child(m4["vbox"])
+	obj_vb.add_child(m5["vbox"])
 
 	_compare_lbl = Label.new()
 	_compare_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1448,6 +1678,8 @@ func _build_hud() -> void:
 			utube_lesson_confirmed.emit()
 		elif active_level == 3:
 			valved_lesson_confirmed.emit()
+		elif active_level == 4:
+			turbine_lesson_confirmed.emit()
 	)
 	dv.add_child(_debrief_ack_btn)
 	_debrief_panel.add_child(dv)
@@ -1648,7 +1880,7 @@ func _build_welcome_modal() -> void:
 	stages.add_theme_constant_override("separation", 10)
 	stages.add_child(_make_stage_chip("Банка", "Пульсирующий · открыт", true))
 	stages.add_child(_make_stage_chip("Труба", "Локвуд–Хиллер · [DEV]/Ур.1", true))
-	stages.add_child(_make_stage_chip("Турбина", "Турбореактивный · скоро", false))
+	stages.add_child(_make_stage_chip("Турбина", "Брайтон ТКР · [DEV]/Ур.3", true))
 	vb.add_child(stages)
 
 	# 3 Visual Step Cards
@@ -1822,6 +2054,7 @@ func _build_bench_tab() -> Control:
 	_dev_level_opt.add_item("Уровень 1 — Банка (Гельмгольц)", 0)
 	_dev_level_opt.add_item("Уровень 2 — U-труба Локвуда–Хиллера", 1)
 	_dev_level_opt.add_item("Уровень 3 — Клапанный ПуВРД (λ/4)", 2)
+	_dev_level_opt.add_item("Уровень 4 — Газовая турбина (Брайтон)", 3)
 	_dev_level_opt.item_selected.connect(func(idx: int) -> void:
 		if not _syncing_ui:
 			level_switch_requested.emit(idx + 1)
@@ -2017,6 +2250,91 @@ func _build_bench_tab() -> Control:
 	_l3_sb_stiff_slider.value_changed.connect(emit_l3_sb)
 	_l3_sb_area_slider.value_changed.connect(emit_l3_sb)
 	v.add_child(_l3_bench_box)
+
+	# --- Level 4: Turbocharger-Based Gas Turbine Controls ---
+	_l4_bench_box = VBoxContainer.new()
+	_l4_bench_box.add_theme_constant_override("separation", 8)
+	_l4_bench_box.visible = false
+	var l4p_r: HBoxContainer = HBoxContainer.new()
+	l4p_r.add_child(_mk_lbl("Конфигурация ТКР:", 190.0))
+	_l4_preset_opt = OptionButton.new()
+	TurbineParams.ensure_catalog_loaded()
+	for idx4: int in range(TurbineParams.get_preset_count()):
+		var pe4: Dictionary = TurbineParams.get_preset_entry(idx4)
+		_l4_preset_opt.add_item(str(pe4.get("label_ru", "ТКР")), int(pe4.get("enum_id", idx4)))
+	_l4_preset_opt.item_selected.connect(func(idx: int) -> void:
+		if not _syncing_ui: turbine_preset_selected.emit(_l4_preset_opt.get_item_id(idx))
+	)
+	l4p_r.add_child(_l4_preset_opt)
+	_l4_bench_box.add_child(l4p_r)
+
+	var l4_chk: HBoxContainer = HBoxContainer.new()
+	l4_chk.add_theme_constant_override("separation", 12)
+	_l4_oil_btn = CheckButton.new()
+	_l4_oil_btn.text = "Маслонасос (CHRA)"
+	_l4_oil_btn.button_pressed = true
+	_l4_oil_btn.toggled.connect(func(on: bool) -> void:
+		if not _syncing_ui: turbine_oil_pump_toggled.emit(on)
+	)
+	l4_chk.add_child(_l4_oil_btn)
+	_l4_starter_btn = CheckButton.new()
+	_l4_starter_btn.text = "Стартер"
+	_l4_starter_btn.toggled.connect(func(on: bool) -> void:
+		if not _syncing_ui: turbine_starter_toggled.emit(on)
+	)
+	l4_chk.add_child(_l4_starter_btn)
+	_l4_bench_box.add_child(l4_chk)
+
+	_l4_fuel_slider = HSlider.new()
+	_l4_fuel_slider.min_value = 0.0; _l4_fuel_slider.max_value = 1.0; _l4_fuel_slider.step = 0.01; _l4_fuel_slider.value = 0.0
+	_l4_fuel_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l4_fuel_lbl = _mk_lbl("0 %", 64.0)
+	_l4_fuel_slider.value_changed.connect(func(val: float) -> void:
+		_l4_fuel_lbl.text = "%.0f %%" % (val * 100.0)
+		if not _syncing_ui: turbine_fuel_changed.emit(val)
+	)
+	var l4f_r: HBoxContainer = HBoxContainer.new()
+	l4f_r.add_child(_mk_lbl("Топливный кран L4:", 190.0)); l4f_r.add_child(_l4_fuel_slider); l4f_r.add_child(_l4_fuel_lbl)
+	_l4_bench_box.add_child(l4f_r)
+
+	_l4_intake_slider = HSlider.new()
+	_l4_intake_slider.min_value = 0.25; _l4_intake_slider.max_value = 1.0; _l4_intake_slider.step = 0.02; _l4_intake_slider.value = 1.0
+	_l4_intake_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l4_intake_lbl = _mk_lbl("100 %", 64.0)
+	_l4_intake_slider.value_changed.connect(func(val: float) -> void:
+		_l4_intake_lbl.text = "%.0f %%" % (val * 100.0)
+		if not _syncing_ui: turbine_intake_throttle_changed.emit(val)
+	)
+	var l4i_r: HBoxContainer = HBoxContainer.new()
+	l4i_r.add_child(_mk_lbl("Заслонка впуска:", 190.0)); l4i_r.add_child(_l4_intake_slider); l4i_r.add_child(_l4_intake_lbl)
+	_l4_bench_box.add_child(l4i_r)
+
+	_l4_load_slider = HSlider.new()
+	_l4_load_slider.min_value = 0.0; _l4_load_slider.max_value = 1.0; _l4_load_slider.step = 0.02; _l4_load_slider.value = 0.0
+	_l4_load_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l4_load_lbl = _mk_lbl("0 %", 64.0)
+	_l4_load_slider.value_changed.connect(func(val: float) -> void:
+		_l4_load_lbl.text = "%.0f %%" % (val * 100.0)
+		if not _syncing_ui: turbine_load_demand_changed.emit(val)
+	)
+	var l4l_r: HBoxContainer = HBoxContainer.new()
+	l4l_r.add_child(_mk_lbl("Нагрузка на валу:", 190.0)); l4l_r.add_child(_l4_load_slider); l4l_r.add_child(_l4_load_lbl)
+	_l4_bench_box.add_child(l4l_r)
+
+	_l4_surge_ack_btn = Button.new()
+	_l4_surge_ack_btn.text = "Подтвердить наблюдение помпажа (Миссия L4-4)"
+	_style_button(_l4_surge_ack_btn, false)
+	_l4_surge_ack_btn.visible = false
+	_l4_surge_ack_btn.pressed.connect(func() -> void: turbine_surge_acknowledged.emit())
+	_l4_bench_box.add_child(_l4_surge_ack_btn)
+
+	_l4_hint_lbl = Label.new()
+	_l4_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_l4_hint_lbl.add_theme_font_size_override("font_size", 11)
+	_l4_hint_lbl.modulate = COL_MUTED
+	_l4_hint_lbl.text = "Порядок пуска: 1) Собрать 5 узлов и маслонасос  2) Стартер (~1.5 с)  3) Искра + топливо 14–18 %  4) После ~38 000 об/мин выключите стартер и плавно добавьте топливо/нагрузку."
+	_l4_bench_box.add_child(_l4_hint_lbl)
+	v.add_child(_l4_bench_box)
 
 	var fr: HBoxContainer = HBoxContainer.new()
 	fr.add_child(_mk_lbl("Объём топлива:", 190.0))
@@ -2354,6 +2672,17 @@ func _rebuild_career_panel(ev: MissionEvaluator) -> void:
 		l3.modulate = COL_MINT if done3 else COL_TEXT
 		_career_vbox.add_child(l3)
 
+	var m4_hdr: Label = Label.new()
+	m4_hdr.text = "Миссии Уровня 4 — Газовая турбина (цикл Брайтона)"
+	m4_hdr.modulate = COL_AMBER
+	_career_vbox.add_child(m4_hdr)
+	for md4: Dictionary in CareerData.get_turbine_missions():
+		var l4: Label = Label.new()
+		var done4: bool = (_turbine_ev_ref != null and _turbine_ev_ref.completed_missions.has(str(md4.get("id", ""))))
+		l4.text = ("%s  «%s»" % ["✓" if done4 else "○", str(md4.get("title", ""))])
+		l4.modulate = COL_MINT if done4 else COL_TEXT
+		_career_vbox.add_child(l4)
+
 	var map_hdr: Label = Label.new()
 	map_hdr.text = "Дорожная карта карьеры"
 	map_hdr.modulate = COL_AMBER
@@ -2361,7 +2690,8 @@ func _rebuild_career_panel(ev: MissionEvaluator) -> void:
 	var mastered: bool = ev.completed_missions.size() >= 3
 	var mastered2: bool = (_utube_ev_ref != null and _utube_ev_ref.is_level2_mastered())
 	var mastered3: bool = (_valved_ev_ref != null and _valved_ev_ref.is_level3_mastered())
-	for node_info: Dictionary in CareerData.get_career_nodes(mastered, mastered2, mastered3):
+	var mastered4: bool = (_turbine_ev_ref != null and _turbine_ev_ref.is_level4_mastered())
+	for node_info: Dictionary in CareerData.get_career_nodes(mastered, mastered2, mastered3, mastered4):
 		var nid: int = int(node_info.get("id", 0))
 		var is_open: bool = bool(node_info.get("unlocked", false))
 		var card: PanelContainer = PanelContainer.new()
@@ -2419,6 +2749,9 @@ func _rebuild_achievements(ev: MissionEvaluator) -> void:
 	for ad3: Dictionary in CareerData.get_valved_achievements_catalog():
 		var got3: bool = (_valved_ev_ref != null and _valved_ev_ref.achievements.has(str(ad3["id"])))
 		txt += ("%s [b]%s[/b] — %s\n" % ["[color=#3ce3b4]✓[/color]" if got3 else "○", str(ad3["title"]), str(ad3["desc"])])
+	for ad4: Dictionary in CareerData.get_turbine_achievements_catalog():
+		var got4: bool = (_turbine_ev_ref != null and _turbine_ev_ref.unlocked_achievements.has(str(ad4["id"])))
+		txt += ("%s [b]%s[/b] — %s\n" % ["[color=#3ce3b4]✓[/color]" if got4 else "○", str(ad4["title"]), str(ad4["desc"])])
 	_ach_text.text = txt
 
 

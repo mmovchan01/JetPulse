@@ -34,6 +34,11 @@ var _last_valve_impact_cnt: int = 0
 var _last_valve_broken: bool = false
 var _reed_clap_env: float = 0.0
 var _reed_snap_env: float = 0.0
+var _turb_whine_phase: float = 0.0
+var _last_turbine_surge_cnt: int = 0
+var _last_turbine_fail_cnt: int = 0
+var _surge_bark_env: float = 0.0
+var _turb_fail_env: float = 0.0
 
 
 func _ready() -> void:
@@ -357,6 +362,77 @@ func synthesize_valved(s: ValvedState, time_scale: float, paused: bool) -> void:
 		if _overheat_env > 0.001:
 			out += (_rng.randf_range(-0.35, 0.35) + sin(_phase * 0.5) * 0.28) * _overheat_env
 			_overheat_env *= 0.9995
+
+		out = clampf(out * mute_gain, -0.95, 0.95)
+		_playback.push_frame(Vector2(out, out))
+
+
+func reset_turbine_counters(s: TurbineState) -> void:
+	_last_turbine_surge_cnt = s.surge_events
+	_last_turbine_fail_cnt = s.fail_events
+	_surge_bark_env = 0.0
+	_turb_fail_env = 0.0
+	_turb_whine_phase = 0.0
+	_bp_y1 = 0.0; _bp_y2 = 0.0; _bp_x1 = 0.0; _bp_x2 = 0.0
+
+
+func synthesize_turbine(s: TurbineState, time_scale: float, paused: bool) -> void:
+	if not _active or _playback == null:
+		return
+
+	if s.surge_events > _last_turbine_surge_cnt:
+		_last_turbine_surge_cnt = s.surge_events
+		_surge_bark_env = 1.0
+	if s.fail_events > _last_turbine_fail_cnt:
+		_last_turbine_fail_cnt = s.fail_events
+		_turb_fail_env = 1.0
+
+	var frames: int = _playback.get_frames_available()
+	if frames <= 0:
+		return
+
+	var mute_gain: float = 0.0 if paused else volume
+	var slow_pitch: float = clampf(time_scale, 0.20, 1.0)
+	if time_scale < 0.05:
+		mute_gain *= 0.30
+
+	# Continuous Brayton turbine soundscape: smooth jet roar + high-pitch impeller whine
+	# (scaled into audible band 260..3400 Hz) + electric starter hum + violent 11.5 Hz surge bark!
+	var n_norm: float = clampf(s.n_norm, 0.0, 1.2)
+	var whine_hz: float = (260.0 + n_norm * 2900.0) * slow_pitch
+	var roar_amp: float = clampf(s.combustion_intensity * 0.72 + n_norm * 0.25, 0.0, 0.95) if (s.flame_lit or n_norm > 0.08) else 0.0
+	var whine_amp: float = clampf(n_norm * 0.24, 0.0, 0.28)
+	var starter_amp: float = 0.16 if s.starter_active and not s.failed else 0.0
+	var surge_amp: float = clampf(s.surge_intensity, 0.0, 1.0)
+
+	var lp_alpha: float = clampf(0.06 + n_norm * 0.18 + (0.08 if s.flame_lit else 0.0), 0.05, 0.34)
+	for _i: int in range(frames):
+		var out: float = 0.0
+		var wn: float = _rng.randf_range(-1.0, 1.0)
+		_noise_lp = lerpf(_noise_lp, wn, lp_alpha)
+
+		if roar_amp > 0.005:
+			var surge_mod: float = 1.0 - 0.55 * surge_amp * maxf(0.0, sin(s.surge_phase_rad))
+			out += _noise_lp * roar_amp * 0.68 * surge_mod
+
+		if whine_amp > 0.005:
+			_turb_whine_phase = fposmod(_turb_whine_phase + TAU * whine_hz / MIX_RATE, TAU)
+			out += (sin(_turb_whine_phase) * 0.65 + 0.25 * sin(_turb_whine_phase * 2.0)) * whine_amp
+
+		if starter_amp > 0.005:
+			_phase = fposmod(_phase + TAU * (135.0 + n_norm * 420.0) * slow_pitch / MIX_RATE, TAU)
+			out += (sin(_phase) * 0.55 + 0.25 * sin(_phase * 3.0)) * starter_amp
+
+		if surge_amp > 0.08:
+			var bark: float = pow(maxf(0.0, sin(s.surge_phase_rad)), 2.2)
+			out += (_noise_lp * 0.90 + sin(_phase * 0.5) * 0.25) * bark * surge_amp * 0.65
+
+		if _surge_bark_env > 0.002:
+			out += _noise_lp * 0.55 * _surge_bark_env
+			_surge_bark_env *= 0.9990
+		if _turb_fail_env > 0.002:
+			out += (_rng.randf_range(-0.45, 0.45) + sin(_turb_whine_phase * 0.4) * 0.35) * _turb_fail_env
+			_turb_fail_env *= 0.9994
 
 		out = clampf(out * mute_gain, -0.95, 0.95)
 		_playback.push_frame(Vector2(out, out))

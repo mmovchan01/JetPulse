@@ -133,3 +133,42 @@
   - `TITANIUM_ALLOY` (`thr=0.54, 6.0 s`): `171.1 Hz`, `91.2 gf`, `0.7 %` leak, `Tv = 132.8 °C`, `fatigue = 0.6 %`.
   - `THIN_SHIM_FRAGILE` (`thr=0.70, 9.0 s`): **`VALVE_FATIGUE_FRACTURE`** at `fatigue = 100.0 %`, `20.5 %` leak, `Tv = 231.9 °C`.
 - **Honest limitations:** Reduced-order 1D + 1-DOF educational model (no 3D modal FEM, vortex shedding, or multi-blade structural interference). Due to nonlinear reed-acoustic frequency locking and contact bounce, coupled operating frequency is **not strictly monotonic** in pipe length (`0.68..1.18 m`) or alloy mass compared to rigid-wall `c / (4·L_eff)` scaling. Subsonic exhaust → `show_shock_diamonds == false`.
+
+---
+
+## Stage 5 — Level 4: Turbocharger-Based Gas Turbine (`TurbineSim`, `data/turbine_presets.json`)
+
+### How Gas Turbine Operation Differs From Pulsejet Operation (Levels 1–3)
+- **Pulsejets (L1 Helmholtz jar, L2 λ/2 U-tube, L3 λ/4 valved reed)** generate thrust through **periodic acoustic combustion pulses** (`~100–250 Hz`). Pressure peaks transiently, flow accelerates/reverses every cycle, there is **no rotating compressor** or continuous oil-lubricated rotor, and operating frequency is governed by chamber volume / tube length / reed dynamics.
+- **Gas turbine (L4 Turbocharger-based Brayton cycle)** operates with **continuous steady-ish flow** along five stations (`1` ambient intake → `2` compressor exit/plenum → `3` combustor exit → `4` turbine inlet `TIT` → `5` turbine exhaust/nozzle `EGT`). A centrifugal compressor and radial turbine share a rigid shaft (`CHRA`) with rotational inertia: the turbine extracts work to keep the compressor spinning (plus optional shaft load), and the combustor burns continuously at elevated pressure (`PR ~ 1.8–2.1`). Consequently, the turbine requires a **strict start sequence** (oil pump → starter crank → igniter → gentle fuel ramp to self-sustaining RPM → starter off), exhibits **smooth broadband jet roar + impeller whine** (instead of rhythmic popping), and fails due to **thermal/rotomechanical/aerodynamic limits** rather than acoustic stall or reed fatigue.
+
+### Component Approximations (Honest Model Boundaries)
+1. **Centrifugal compressor map (`comp_map`):** Parametric analytic pressure-ratio / mass-flow / efficiency surface (`pr_max = 1 + pr_coeff * n^1.65`, parabolic efficiency `η_c ∈ [0.42, 0.78]`, power-law surge boundary `pr_surge = 1 + pr_surge_coeff * m_ratio^1.05`). Approximates real T3-class turbocharger maps — **not** digitized manufacturer lookup tables or 3D blade CFD.
+2. **Greitzer-inspired hysteretic compressor surge:** Latches into an `11.5 Hz` reverse-flow oscillation when `n_norm > 0.32` and `surge_margin < -0.005`; clears below `n_norm < 0.25` or above `surge_margin > +0.065`. Models chuffing flow reversal (`-38 %` modulated compressor mass flow), `+65 K` reversion heat spike, pressure pullback, chassis vibration, and intake blowback puff — **not** full 1D Helmholtz–Greitzer ODE compression waves.
+3. **Combustor & light-off:** Single-zone energy balance with `LHV = 43.0 MJ/kg`, `STOICH_AFR = 14.7`, efficiency `η_b = 0.90` (normal) / `0.76` (off-design), ignitability window `φ ∈ [0.05, 1.25]`, blowout outside `φ ∈ [0.045, 1.50]` or `mdot_fuel < 0.00012 kg/s`, and first-order gas + metal heat soak (`τ_gas = 0.25 s`, `τ_comb_metal = 18 s`, `τ_turb_metal = 7.5 s`).
+4. **Turbine expansion & choked nozzle:** Matched effective area `c_turb_area = 0.00048 m²` scaled by `1 / sqrt(R_air)` (`SQRT_R_INV`) and reduced by backpressure / load demand (`backpressure_mult * (1 + 0.30 * load_d)`). Isentropic expansion (`γ_hot = 1.33`, `η_t ∈ [0.56, 0.85]`) drives shaft torque Balance (`τ_net = τ_starter + τ_turb - τ_comp - τ_fric - τ_load`). Exhaust thrust uses shared `NozzlePhysics.compute_exhaust_state` with strict `show_shock_diamonds` gating (`false` for subsonic micro-turbine PR).
+5. **Simplified lubrication & bearing node (`CHRA`):** First-order oil pressure proportional to pump state and shaft speed modulated by exponential viscosity curve (`exp(-(T_oil - 313.15)/85)`), oil starvation flag (`RPM > 12,000` and `P_oil < 45 kPa`), linear dry-rub wear accumulator, and bounded bearing heat generation/cooling (`[T_amb, 620 K]`). **Not** hydrodynamic journal film Navier–Stokes solver.
+6. **Intake crouch airflow response:** Player crouching within `0.95 m` of the intake bellmouth attenuates effective intake throttle linearly up to **`−14 %`** (`crouch_atten = 1 - 0.14 * crouch_factor`) and deflects incoming tracer stream downward. Educational cue showing intake obstruction sensitivity.
+
+### Constants Tuned for Numerical Stability / Readability (Not Hardware Measurements)
+| Constant | Value | Rationale |
+| --- | --- | --- |
+| `j_spool_kg_m2` | `0.00020` (`0.00026` High-Flow) | Slightly inflated virtual spool inertia so light-off, acceleration, load-step droop, and coast-down unfold over readable `~3–6 s` player timescales |
+| `plenum_volume_m3` | `0.0045` | Virtual diffuser/combustor plenum volume keeping explicit Euler pressure step (`dt = 0.002 s`) stable without high-frequency ringing |
+| `dp_mass` blend gain | `0.06` + `3.0 * (p2_tgt - p2)` | Damped pressure relaxation bridging quasi-steady compressor map target and mass-balance derivative |
+| `blower_air` starter assist | `0.028 kg/s` tapering to `38,000 RPM` | Ensures electric cranking moves enough cooling air through the combustor for clean light-off `< 800 °C` |
+| `tau_s` starter torque | `0.28 N·m` tapering to `42,000 RPM` | Smoothly overcomes low-RPM bearing friction & zero-RPM compressor drag to reach self-sustaining idle |
+| `denom_w` torque floor | `max(250.0, omega_rad_s)` | Prevents divide-by-zero singularity at `RPM = 0` when converting power (`W`) to torque (`N·m`) |
+| `brg_heat_w` cap | `min(2400.0, ...)` | Bounds dry-friction heating so bearing failure reads smoothly as `LUBRICATION_FAILURE` near `222 °C` instead of jumping to unphysical `>900 °C` in one frame |
+| `overtemp_accum_s` limit | `0.85 s` above `950 °C` TIT | Models blade thermal soak so brief transient throttle blips trigger caution while sustained overtemp trips `OVERTEMP_TURBINE` |
+| `SURGE_FREQ_HZ` | `11.5 Hz` | Audible/visible Helmholtz-style surge bark rate readable both in real time and under `1/10×` slow motion |
+| `rotor_angle_rad` visual scale | `omega * dt * 0.015` | Aliases `100,000 RPM` down into smooth non-strobing impeller rotation on 60–144 Hz monitors |
+
+### Verified Python Mirror Output (exact `scripts/sim/turbine_sim.gd` + fixed `NozzlePhysics` args, `dt = 0.002 s`)
+- `CLEAN_START` (`STANDARD_T3_BENCH`, 26 s): **`96,033 RPM`**, **`PR = 1.90`**, **`pk T4 = 744 °C ≤ 800 °C`**, **`2.62 kW` shaft**, **`pk F = 3,478 gf` (`pk M = 0.77`, `show_shock_diamonds = false`)**, `brg = 54 °C`, `minSM = +0.20`, `fail = NONE`.
+- `HOT_START` (early fuel `0.62`): **`pk T4 = 907 °C`**, **`fail = HOT_START`**.
+- `OVERTEMP` (`fuel = 0.96, load = 0.80`): **`pk T4 = 1,515 °C`**, **`fail = OVERTEMP_TURBINE`**.
+- `SURGE_RIG` (`RESTRICTED_SURGE_RIG`): **`minSM = −0.04`**, `srg = true`, **`fail = COMPRESSOR_SURGE`**.
+- `OIL_FAILURE` (`oil_pump_on = false`): **`pk Brg = 327 °C`**, **`fail = LUBRICATION_FAILURE`**.
+- `FLAMEOUT` (`fuel = 0.02` at cruise): **`endRPM = 75,618` (inertia coast-down)**, **`fail = LEAN_FLAMEOUT`**.
+- `WORN_BEARINGS` (`friction_mult = 5.8`, 22 s vs 22 s): **`49.73 °C` > `48.99 °C`** fresh rig, lower peak RPM (`91,652` vs `91,943`).

@@ -16,6 +16,7 @@ var _fixed_dt_s: float = SimConstants.DEFAULT_FIXED_DT_S
 var _strobe_snapshot: JamJarState = null
 var _strobe_utube_snapshot: UTubeState = null
 var _strobe_valved_snapshot: ValvedState = null
+var _strobe_turbine_snapshot: TurbineState = null
 var _prev_phase_rad: float = 0.0
 
 
@@ -42,6 +43,7 @@ func set_strobe_enabled(enabled: bool) -> void:
 		_strobe_snapshot = null
 		_strobe_utube_snapshot = null
 		_strobe_valved_snapshot = null
+		_strobe_turbine_snapshot = null
 
 
 func set_strobe_phase_deg(deg: float) -> void:
@@ -53,6 +55,7 @@ func reset() -> void:
 	_strobe_snapshot = null
 	_strobe_utube_snapshot = null
 	_strobe_valved_snapshot = null
+	_strobe_turbine_snapshot = null
 	_prev_phase_rad = 0.0
 
 
@@ -153,6 +156,37 @@ func advance_valved(sim: ValvedSim, frame_dt_s: float) -> int:
 func get_display_valved_state(sim: ValvedSim) -> ValvedState:
 	if strobe_enabled and _strobe_valved_snapshot != null and sim.state.running:
 		return _strobe_valved_snapshot
+	return sim.state
+
+
+func advance_turbine(sim: TurbineSim, frame_dt_s: float) -> int:
+	if paused or sim == null:
+		return 0
+	var clamped_dt: float = clampf(frame_dt_s, 0.0, SimConstants.MAX_FRAME_DT_S)
+	var scaled_dt: float = clamped_dt * get_time_scale()
+	_accumulator_s += scaled_dt
+	# Turbine dynamics live on ~0.002 s macro timescale (8x coarser than 150 Hz acoustics)
+	var t_dt: float = 0.002
+	var steps_done: int = 0
+	var target_rad: float = deg_to_rad(strobe_phase_deg)
+	while _accumulator_s >= t_dt and steps_done < 80:
+		_prev_phase_rad = sim.state.cycle_phase_rad
+		sim.step(t_dt)
+		_accumulator_s -= t_dt
+		steps_done += 1
+		if strobe_enabled and sim.state.running:
+			if _crossed_phase(_prev_phase_rad, sim.state.cycle_phase_rad, target_rad):
+				_strobe_turbine_snapshot = sim.state.duplicate_state()
+	if steps_done >= 80:
+		_accumulator_s = minf(_accumulator_s, t_dt)
+	if strobe_enabled and _strobe_turbine_snapshot == null:
+		_strobe_turbine_snapshot = sim.state.duplicate_state()
+	return steps_done
+
+
+func get_display_turbine_state(sim: TurbineSim) -> TurbineState:
+	if strobe_enabled and _strobe_turbine_snapshot != null and sim.state.running:
+		return _strobe_turbine_snapshot
 	return sim.state
 
 
