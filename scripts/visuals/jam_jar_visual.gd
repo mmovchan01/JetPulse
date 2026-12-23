@@ -53,6 +53,9 @@ var _shimmer_allowed: bool = true
 var _cutaway_mat: ShaderMaterial
 var _spark_mat: StandardMaterial3D
 var _led_mat: StandardMaterial3D
+var _valve_mat: StandardMaterial3D
+var _ign_box_mat: StandardMaterial3D
+var _hovered_interact_id: String = ""
 var _brushed_norm: ImageTexture
 var _scratch_rough: ImageTexture
 var _active_geo_sig: String = ""
@@ -687,8 +690,9 @@ func _build_controls_props() -> void:
 	var vw_torus: TorusMesh = TorusMesh.new()
 	vw_torus.inner_radius = 0.019
 	vw_torus.outer_radius = 0.028
+	_valve_mat = _make_metal(Color(0.76, 0.16, 0.14), 0.42, 0.34)
 	vw_mesh.mesh = vw_torus
-	vw_mesh.material_override = _make_metal(Color(0.76, 0.16, 0.14), 0.42, 0.34)
+	vw_mesh.material_override = _valve_mat
 	vw_mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	valve_wheel.add_child(vw_mesh)
 	for sp_ang: float in [0.0, 90.0]:
@@ -713,12 +717,12 @@ func _build_controls_props() -> void:
 	valve_wheel.add_child(valve_body)
 
 	# Heavy steel ignition controller box w/ angled faceplate, toggle switch & guarded LED
-	var box_mat: StandardMaterial3D = _make_metal(Color(0.16, 0.18, 0.20), 0.72, 0.42)
+	_ign_box_mat = _make_metal(Color(0.16, 0.18, 0.20), 0.72, 0.42)
 	var ign_box: MeshInstance3D = MeshInstance3D.new()
 	var ibm: BoxMesh = BoxMesh.new()
 	ibm.size = Vector3(0.10, 0.058, 0.105)
 	ign_box.mesh = ibm
-	ign_box.material_override = box_mat
+	ign_box.material_override = _ign_box_mat
 	ign_box.position = Vector3(-0.26, 0.036, 0.045)
 	add_child(ign_box)
 
@@ -784,39 +788,10 @@ func _build_controls_props() -> void:
 	dial_mi.position = Vector3(-0.26, 0.038, 0.0996)
 	add_child(dial_mi)
 
-	# Diegetic crisp bench plaques placed completely in front of the ceramic tile (z = 0.17) — zero clipping!
-	lbl_spark = Label3D.new()
-	lbl_spark.text = "ИСКРА"
-	lbl_spark.font_size = 18
-	lbl_spark.pixel_size = 0.0014
-	lbl_spark.modulate = Color(0.95, 0.68, 0.28)
-	lbl_spark.outline_modulate = Color(0.03, 0.03, 0.04)
-	lbl_spark.outline_size = 5
-	lbl_spark.position = Vector3(-0.24, 0.018, 0.220)
-	lbl_spark.rotation_degrees = Vector3(-65.0, 0.0, 0.0)
-	add_child(lbl_spark)
-
-	lbl_stand = Label3D.new()
-	lbl_stand.text = "СТЕНД"
-	lbl_stand.font_size = 18
-	lbl_stand.pixel_size = 0.0014
-	lbl_stand.modulate = Color(0.95, 0.68, 0.28)
-	lbl_stand.outline_modulate = Color(0.03, 0.03, 0.04)
-	lbl_stand.outline_size = 5
-	lbl_stand.position = Vector3(0.0, 0.018, 0.236)
-	lbl_stand.rotation_degrees = Vector3(-65.0, 0.0, 0.0)
-	add_child(lbl_stand)
-
-	lbl_fuel = Label3D.new()
-	lbl_fuel.text = "ТОПЛИВО 0%"
-	lbl_fuel.font_size = 18
-	lbl_fuel.pixel_size = 0.0014
-	lbl_fuel.modulate = Color(0.95, 0.68, 0.28)
-	lbl_fuel.outline_modulate = Color(0.03, 0.03, 0.04)
-	lbl_fuel.outline_size = 5
-	lbl_fuel.position = Vector3(0.24, 0.018, 0.220)
-	lbl_fuel.rotation_degrees = Vector3(-65.0, 0.0, 0.0)
-	add_child(lbl_fuel)
+	# Subtle floating billboard callouts (only shown for the active next step or on hover — keeps cutting mat spotless!)
+	lbl_spark = _make_floating_tag("Искра", Vector3(-0.26, 0.118, 0.045))
+	lbl_stand = _make_floating_tag("Соберите стенд", Vector3(0.0, 0.220, 0.0))
+	lbl_fuel = _make_floating_tag("Топливо 0%", Vector3(0.17, 0.150, 0.094))
 
 	var bezel: MeshInstance3D = MeshInstance3D.new()
 	var bzm: CylinderMesh = CylinderMesh.new()
@@ -928,10 +903,34 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 	soot_ring_mesh.visible = s.lid_installed and not s.shattered and s.soot_level > 0.08
 	ghost_vessel_mesh.visible = not s.vessel_installed and not s.shattered
 	ghost_lid_mesh.visible = s.vessel_installed and not s.lid_installed and not s.shattered
-	lbl_stand.text = "ГОТОВ" if s.assembly_complete else "СОБЕРИТЕ"
-	lbl_stand.modulate = Color(0.28, 0.92, 0.72) if s.assembly_complete else Color(0.96, 0.68, 0.26)
-	lbl_fuel.text = "ТОПЛИВО %.0f%%" % (s.throttle * 100.0)
-	lbl_spark.modulate = Color(0.28, 0.92, 0.72) if s.igniter_active else Color(0.96, 0.68, 0.26)
+	lbl_stand.text = "Соберите стенд" if not s.assembly_complete else "Готов"
+	lbl_fuel.text = "Топливо %.0f%%" % (s.throttle * 100.0)
+	lbl_spark.text = "Искра ВКЛ" if s.igniter_active else "Искра"
+
+	# Smart guided highlights + floating labels ONLY when needed or hovered
+	var pulse_h: float = 0.55 + 0.45 * sin(float(Time.get_ticks_msec()) * 0.006)
+	var need_assemble: bool = not s.assembly_complete and not s.shattered
+	var need_fuel: bool = s.assembly_complete and not s.ignited and s.throttle < 0.08 and not s.shattered and not s.overheated
+	var need_spark: bool = s.assembly_complete and not s.ignited and s.throttle >= 0.08 and not s.shattered and not s.overheated
+	var hov_stand: bool = _hovered_interact_id == "stand_mount"
+	var hov_fuel: bool = _hovered_interact_id == "bump_throttle"
+	var hov_spark: bool = _hovered_interact_id == "toggle_igniter"
+
+	lbl_stand.visible = need_assemble or hov_stand
+	lbl_stand.modulate = Color(0.28, 0.92, 0.72) if s.assembly_complete else Color(0.98, 0.72, 0.28)
+	lbl_fuel.visible = need_fuel or hov_fuel
+	lbl_fuel.modulate = Color(0.98, 0.72, 0.28) if (need_fuel or hov_fuel) else Color(0.90, 0.92, 0.95)
+	lbl_spark.visible = need_spark or hov_spark
+	lbl_spark.modulate = Color(0.28, 0.92, 0.72) if s.igniter_active else Color(0.98, 0.72, 0.28)
+
+	if _valve_mat != null:
+		_valve_mat.emission_enabled = need_fuel or hov_fuel
+		_valve_mat.emission = Color(0.98, 0.62, 0.18)
+		_valve_mat.emission_energy_multiplier = (0.75 if hov_fuel else 0.48 * pulse_h) if (need_fuel or hov_fuel) else 0.0
+	if _ign_box_mat != null:
+		_ign_box_mat.emission_enabled = need_spark or hov_spark
+		_ign_box_mat.emission = Color(0.32, 0.84, 1.0) if s.igniter_active else Color(0.98, 0.68, 0.22)
+		_ign_box_mat.emission_energy_multiplier = (0.62 if hov_spark else 0.36 * pulse_h) if (need_spark or hov_spark) else 0.0
 
 	# Drop lid & throat onto the stand base when glass shatters (never hover in mid-air!)
 	var vol_scale: float = pow(clampf(s.chamber_volume_m3 / 0.0012, 0.35, 2.2), 1.0 / 3.0)
@@ -1041,6 +1040,25 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 func clear_shards() -> void:
 	for child: Node in shards_root.get_children():
 		child.queue_free()
+
+
+func set_hovered_interact(interact_id: String) -> void:
+	_hovered_interact_id = interact_id
+
+
+func _make_floating_tag(txt: String, pos: Vector3) -> Label3D:
+	var l: Label3D = Label3D.new()
+	l.text = txt
+	l.font_size = 20
+	l.pixel_size = 0.00095
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.modulate = Color(0.98, 0.72, 0.28)
+	l.outline_modulate = Color(0.03, 0.04, 0.05, 0.95)
+	l.outline_size = 6
+	l.position = pos
+	l.visible = false
+	add_child(l)
+	return l
 
 
 func set_shimmer_enabled(enabled: bool) -> void:

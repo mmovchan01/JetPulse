@@ -178,3 +178,7 @@
   - Raised `_debrief_panel` (`offset_top=-276`, `offset_bottom=-74`, `offset_right=468`) so the «Понятно» button clears the wider bottom dock with zero clipping.
   - Added vertical margin + subtle title backdrop inside `OscilloscopeWidget` so `Давление +2,2 кПа / v`, `−12 с`, `0 с`, and `5 гс` never clip waveforms or borders.
   - Lowered condensation droplet cylinder alpha (`0.22 → 0.09`) so the close crouched view through glass stays crystal-clear.
+
+## Guided Diegetic Highlights & Floating Tags (replaces flat mat plaques)
+- Verified `bf1e760` screenshots (`stage2_05..08-2.png`, `stage2_02..04-2.png`): «Понятно» button cleanly clears the bottom dock, oscilloscope axes and `90°` cursor are razor-sharp.
+- Replaced flat tilted `ИСКРА` / `ГОТОВ` / `ТОПЛИВО` mat labels with clean, state-driven **floating billboard tags + gentle pulsing emissive highlights** directly on the next interactive object (`stand_mount`, fuel `valve_wheel`, `ign_box`) and on crosshair hover; all callouts hide automatically while the engine runs so the workbench stays spotless.

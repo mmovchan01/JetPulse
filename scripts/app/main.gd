@@ -135,6 +135,10 @@ func _process(delta: float) -> void:
 			time_control.paused = true
 
 	var display_state: JamJarState = time_control.get_display_state(sim)
+	var hov_id: String = ""
+	if player.current_target_node != null and player.current_target_node.has_meta("interact_id"):
+		hov_id = str(player.current_target_node.get_meta("interact_id"))
+	stand_visual.set_hovered_interact(hov_id)
 	stand_visual.update_from_state(display_state, cutaway_enabled)
 	audio_synth.synthesize(sim.state, time_control.get_time_scale(), time_control.paused)
 
