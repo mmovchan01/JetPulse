@@ -9,15 +9,18 @@ var workshop: WorkshopBuilder
 var player: PlayerController
 var stand_visual: JamJarVisual
 var utube_visual: UTubeVisual
+var valved_visual: ValvedVisual
 var audio_synth: EngineAudioSynth
 var hud: HudController
 
 var active_level: int = 1
 var sim: JamJarSim
 var utube_sim: UTubeSim
+var valved_sim: ValvedSim
 var time_control: TimeControl
 var evaluator: MissionEvaluator
 var utube_evaluator: UTubeMissionEvaluator
+var valved_evaluator: ValvedMissionEvaluator
 var save_manager: SaveManager
 
 var cutaway_enabled: bool = false
@@ -27,6 +30,7 @@ var _inspect_active: bool = false
 var _inspect_label_ru: String = ""
 var _loose_parts: Array[LoosePart] = []
 var _utube_parts: Array[LoosePart] = []
+var _valved_parts: Array[LoosePart] = []
 var _save_timer_s: float = 0.0
 
 
@@ -38,11 +42,17 @@ func _ready() -> void:
 	utube_sim = UTubeSim.new()
 	utube_sim.set_assembly(false, false, false)
 
+	var vp3: ValvedParams = ValvedParams.new()
+	vp3.apply_valve_preset(ValvedParams.ValvePreset.SPRING_STEEL_WORN)
+	valved_sim = ValvedSim.new(vp3)
+	valved_sim.set_assembly(false, false, false, false)
+
 	time_control = TimeControl.new(SimConstants.DEFAULT_FIXED_DT_S)
 	evaluator = MissionEvaluator.new()
 	utube_evaluator = UTubeMissionEvaluator.new()
+	valved_evaluator = ValvedMissionEvaluator.new()
 	save_manager = SaveManager.new()
-	save_manager.load_progress(evaluator, utube_evaluator)
+	save_manager.load_progress(evaluator, utube_evaluator, valved_evaluator)
 
 	workshop = WorkshopBuilder.new()
 	add_child(workshop)
@@ -63,10 +73,19 @@ func _ready() -> void:
 	utube_visual.set_shimmer_enabled(save_manager.quality_preset >= 1)
 	utube_visual.set_particle_density(save_manager.particle_density)
 
+	valved_visual = ValvedVisual.new()
+	valved_visual.position = Vector3(WorkshopBuilder.BENCH_POS.x, WorkshopBuilder.BENCH_TOP_Y, WorkshopBuilder.BENCH_POS.z)
+	valved_visual.visible = false
+	add_child(valved_visual)
+	valved_visual.set_shimmer_enabled(save_manager.quality_preset >= 1)
+	valved_visual.set_particle_density(save_manager.particle_density)
+
 	_spawn_workbench_parts()
 	_spawn_utube_parts()
+	_spawn_valved_parts()
 	_set_stand_collision_enabled(stand_visual, true)
 	_set_stand_collision_enabled(utube_visual, false)
+	_set_stand_collision_enabled(valved_visual, false)
 
 	player = PlayerController.new()
 	player.position = Vector3(0.0, 0.05, -0.35)
@@ -146,7 +165,34 @@ func _process(delta: float) -> void:
 	if player.current_target_node != null and player.current_target_node.has_meta("interact_id"):
 		hov_id = str(player.current_target_node.get_meta("interact_id"))
 
-	if active_level == 2:
+	if active_level == 3:
+		var steps3: int = time_control.advance_valved(valved_sim, delta)
+		var dt3: float = float(steps3) * SimConstants.DEFAULT_FIXED_DT_S
+		if dt3 > 0.0:
+			valved_evaluator.evaluate(valved_sim.state, cutaway_enabled, time_control.get_time_scale(), dt3)
+			for note3: String in valved_evaluator.drain_notifications():
+				hud.push_toast(note3)
+			var ne3: Array[Dictionary] = valved_evaluator.drain_journal_entries()
+			if not ne3.is_empty():
+				save_manager.append_journal(ne3)
+				save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator)
+			if valved_evaluator.consume_all_complete_flag():
+				hud.show_level3_complete_screen(valved_evaluator)
+				player.set_input_locked(true)
+				time_control.paused = true
+		var ds3: ValvedState = time_control.get_display_valved_state(valved_sim)
+		valved_visual.set_hovered_interact(hov_id)
+		valved_visual.apply_state(ds3, valved_sim.params, cutaway_enabled, not lights_on, dt3 if dt3 > 0.0 else 0.016 * time_control.get_time_scale())
+		workshop.update_exposure_and_glow(delta, ds3.flame_luminance)
+		audio_synth.synthesize_valved(valved_sim.state, time_control.get_time_scale(), time_control.paused)
+		hud.update_valved_hud(
+			ds3, valved_sim.params, evaluator, utube_evaluator, valved_evaluator, time_control, save_manager,
+			valved_sim.get_osc_dp_history(), PackedFloat32Array(), valved_sim.get_osc_valve_history(),
+			valved_sim.get_trend_thrust_history(), valved_sim.get_trend_valve_c_history(),
+			player.current_prompt_ru, cutaway_enabled, lights_on, _inspect_label_ru if _inspect_active else "",
+			player.cursor_free
+		)
+	elif active_level == 2:
 		var steps2: int = time_control.advance_utube(utube_sim, delta)
 		var dt2: float = float(steps2) * SimConstants.DEFAULT_FIXED_DT_S
 		if dt2 > 0.0:
@@ -156,7 +202,7 @@ func _process(delta: float) -> void:
 			var ne2: Array[Dictionary] = utube_evaluator.drain_journal_entries()
 			if not ne2.is_empty():
 				save_manager.append_journal(ne2)
-				save_manager.save_progress(evaluator, utube_evaluator)
+				save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator)
 			if utube_evaluator.consume_all_complete_flag():
 				hud.show_level2_complete_screen(utube_evaluator)
 				player.set_input_locked(true)
@@ -183,7 +229,7 @@ func _process(delta: float) -> void:
 			var new_entries: Array[Dictionary] = evaluator.drain_journal_entries()
 			if not new_entries.is_empty():
 				save_manager.append_journal(new_entries)
-				save_manager.save_progress(evaluator, utube_evaluator)
+				save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator)
 			if evaluator.consume_all_complete_flag():
 				hud.show_mission_complete_screen(evaluator)
 				player.set_input_locked(true)
@@ -206,33 +252,45 @@ func _process(delta: float) -> void:
 	_save_timer_s += delta
 	if _save_timer_s >= 10.0:
 		_save_timer_s = 0.0
-		save_manager.save_progress(evaluator, utube_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator)
 
 
 func _exit_tree() -> void:
 	if not skip_save_on_exit and save_manager != null and evaluator != null:
-		save_manager.save_progress(evaluator, utube_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator)
 
 
 func switch_to_level(level_id: int) -> void:
-	var target: int = clampi(level_id, 1, 2)
+	var target: int = clampi(level_id, 1, 3)
 	active_level = target
 	cutaway_enabled = false
+	player.exit_inspect()
+	hud.hide_valve_inspection_modal()
 	time_control.reset()
+	var is_l1: bool = (target == 1)
 	var is_l2: bool = (target == 2)
-	stand_visual.visible = not is_l2
+	var is_l3: bool = (target == 3)
+	stand_visual.visible = is_l1
 	utube_visual.visible = is_l2
-	_set_stand_collision_enabled(stand_visual, not is_l2)
+	valved_visual.visible = is_l3
+	_set_stand_collision_enabled(stand_visual, is_l1)
 	_set_stand_collision_enabled(utube_visual, is_l2)
+	_set_stand_collision_enabled(valved_visual, is_l3)
 	for lp: LoosePart in _loose_parts:
-		lp.visible = not is_l2
-		lp.set_collision_layer_value(2, not is_l2)
+		lp.visible = is_l1
+		lp.set_collision_layer_value(2, is_l1)
 	for up: LoosePart in _utube_parts:
 		up.visible = is_l2
 		up.set_collision_layer_value(2, is_l2)
-	player.set_inspect_anchor(utube_visual if is_l2 else stand_visual)
+	for vp: LoosePart in _valved_parts:
+		vp.visible = is_l3
+		vp.set_collision_layer_value(2, is_l3)
+	player.set_inspect_anchor(valved_visual if is_l3 else (utube_visual if is_l2 else stand_visual))
 	hud.set_active_level(target)
-	if is_l2:
+	if is_l3:
+		audio_synth.reset_valved_counters(valved_sim.state)
+		hud.push_toast("Уровень 3: Клапанный ПуВРД (динамический лепестковый клапан + λ/4)")
+	elif is_l2:
 		audio_synth.reset_utube_counters(utube_sim.state)
 		hud.push_toast("Уровень 2: U-труба Локвуда–Хиллера (1D стоячая волна λ/2)")
 	else:
@@ -343,6 +401,28 @@ func _spawn_utube_parts() -> void:
 	_utube_parts.append(mani_part)
 
 
+func _spawn_valved_parts() -> void:
+	var specs: Array[Dictionary] = [
+		{"id": "vlv_new", "name": "Клапан: Spring Steel (новый)", "preset": ValvedParams.ValvePreset.SPRING_STEEL_NEW, "x": -0.78, "col": Color(0.76, 0.78, 0.84)},
+		{"id": "vlv_worn", "name": "Клапан: изношенный (для сравнения)", "preset": ValvedParams.ValvePreset.SPRING_STEEL_WORN, "x": -0.62, "col": Color(0.56, 0.48, 0.40)},
+		{"id": "vlv_ti", "name": "Клапан: Titanium Alloy", "preset": ValvedParams.ValvePreset.TITANIUM_ALLOY, "x": -0.46, "col": Color(0.60, 0.68, 0.80)},
+		{"id": "vlv_shim", "name": "Клапан: Thin Shim (хрупкий)", "preset": ValvedParams.ValvePreset.THIN_SHIM_FRAGILE, "x": 0.56, "col": Color(0.84, 0.82, 0.70)},
+	]
+	for sp: Dictionary in specs:
+		var part: LoosePart = LoosePart.new()
+		var cm: CylinderMesh = CylinderMesh.new()
+		cm.top_radius = 0.044; cm.bottom_radius = 0.046; cm.height = 0.026
+		var mat: StandardMaterial3D = StandardMaterial3D.new()
+		mat.albedo_color = sp["col"]
+		mat.metallic = 0.90; mat.roughness = 0.28
+		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(sp["x"]), WorkshopBuilder.BENCH_TOP_Y + 0.016, WorkshopBuilder.BENCH_POS.z + 0.22)
+		part.setup(str(sp["id"]), str(sp["name"]), "valved_cassette", int(sp["preset"]), cm, mat, pos, 0.030)
+		part.visible = false
+		part.set_collision_layer_value(2, false)
+		add_child(part)
+		_valved_parts.append(part)
+
+
 func _spawn_workbench_parts() -> void:
 	var norm_tex: ImageTexture = ProceduralTextures.make_brushed_metal_normal(128)
 	var scratch_tex: ImageTexture = ProceduralTextures.make_scratch_roughness(256)
@@ -428,6 +508,27 @@ func _spawn_workbench_parts() -> void:
 
 
 func _on_player_interact(interact_id: String) -> void:
+	if active_level == 3:
+		match interact_id:
+			"stand_mount":
+				valved_sim.set_assembly(true, true, true, true)
+				hud.push_toast("Клапанный стенд полностью собран (4 детали).")
+			"inspect_valve":
+				player.focus_inspect_point(valved_visual.get_valve_inspect_world_pos(), "Лепестковый клапан", 0.24)
+				hud.show_valve_inspection_modal(valved_sim.state, valved_sim.params)
+				valved_evaluator.mark_valve_inspected(valved_sim.state)
+			"toggle_igniter":
+				valved_sim.set_igniter_active(not valved_sim.state.igniter_active)
+				if valved_sim.state.igniter_active:
+					save_manager.total_runs += 1
+			"bump_throttle":
+				var next_t3: float = valved_sim.state.throttle + 0.14
+				if next_t3 > 1.02:
+					next_t3 = 0.0
+				valved_sim.set_throttle(next_t3)
+				hud.push_toast("Подача топлива L3: %.0f %%" % (valved_sim.state.throttle * 100.0))
+		return
+
 	if active_level == 2:
 		match interact_id:
 			"stand_mount":
@@ -477,6 +578,20 @@ func _on_part_swap(part: LoosePart) -> void:
 	elif part.role == "utube_manifold":
 		utube_sim.set_assembly(true, utube_sim.state.tube_installed, true)
 		hud.push_toast("Установлен топливно-искровой коллектор.")
+	elif part.role == "valved_cassette":
+		_replace_valved_cartridge(part.preset_id)
+
+
+func _replace_valved_cartridge(new_preset_id: int) -> void:
+	var old_damaged: bool = valved_sim.state.valve_broken or valved_sim.state.valve_warped or valved_sim.state.valve_wear > 0.22 or valved_sim.state.valve_preset == ValvedParams.ValvePreset.SPRING_STEEL_WORN
+	var new_damaged: bool = (new_preset_id == ValvedParams.ValvePreset.SPRING_STEEL_WORN)
+	valved_evaluator.notify_valve_replaced(old_damaged, new_damaged, valved_sim.state)
+	valved_sim.set_assembly(true, true, valved_sim.state.tube_installed, valved_sim.state.manifold_installed)
+	valved_sim.replace_valve(new_preset_id, false)
+	audio_synth.reset_valved_counters(valved_sim.state)
+	if hud.is_valve_inspection_open():
+		hud.show_valve_inspection_modal(valved_sim.state, valved_sim.params)
+	hud.push_toast("Установлена кассета клапана: " + CareerData.get_valved_preset_short_ru(new_preset_id))
 
 
 func _on_inspect_changed(active: bool, label_ru: String) -> void:
@@ -488,16 +603,26 @@ func set_lights_on(on: bool, snap_exposure: bool = false) -> void:
 	lights_on = on
 	if workshop != null:
 		workshop.set_lights_on(on)
-		var active_lum: float = utube_sim.state.flame_luminance if active_level == 2 else sim.state.flame_luminance
+		var active_lum: float = valved_sim.state.flame_luminance if active_level == 3 else (utube_sim.state.flame_luminance if active_level == 2 else sim.state.flame_luminance)
 		workshop.update_exposure_and_glow(0.016, active_lum, snap_exposure)
 	if stand_visual != null:
 		stand_visual.set_lights_off(not on)
 	if utube_visual != null:
 		utube_visual.set_lights_off(not on)
+	if valved_visual != null:
+		valved_visual.set_lights_off(not on)
 
 
 func _reset_experiment() -> void:
 	time_control.reset()
+	if active_level == 3:
+		valved_sim.reset(true)
+		valved_visual.reset_particles()
+		audio_synth.reset_valved_counters(valved_sim.state)
+		for vp: LoosePart in _valved_parts:
+			vp.reset_home()
+		hud.push_toast("Клапанный стенд сброшен и охлаждён.")
+		return
 	if active_level == 2:
 		utube_sim.reset(true)
 		utube_visual.reset_particles()
@@ -523,7 +648,9 @@ func _connect_hud_signals() -> void:
 	)
 	hud.reset_requested.connect(_reset_experiment)
 	hud.refuel_requested.connect(func() -> void:
-		if active_level == 2:
+		if active_level == 3:
+			valved_sim.refuel_only()
+		elif active_level == 2:
 			utube_sim.refuel_only()
 		else:
 			sim.refuel_only()
@@ -537,18 +664,51 @@ func _connect_hud_signals() -> void:
 		switch_to_level(lid)
 	)
 	hud.stand_toggled.connect(func(on: bool) -> void:
-		if active_level == 2:
+		if active_level == 3:
+			valved_sim.set_assembly(on, valved_sim.state.valve_installed, valved_sim.state.tube_installed, valved_sim.state.manifold_installed)
+		elif active_level == 2:
 			utube_sim.set_assembly(on, utube_sim.state.tube_installed, utube_sim.state.manifold_installed)
 		else:
 			sim.set_assembly(on, sim.state.vessel_installed, sim.state.lid_installed)
 	)
 	hud.assemble_all_requested.connect(func() -> void:
-		if active_level == 2:
+		if active_level == 3:
+			valved_sim.set_assembly(true, true, true, true)
+			hud.push_toast("Клапанный стенд собран (4 детали): подача ~54 % и искра!")
+		elif active_level == 2:
 			utube_sim.set_assembly(true, true, true)
 			hud.push_toast("U-стенд полностью собран: откройте топливо (~45 %) и дайте искру!")
 		else:
 			sim.set_assembly(true, true, true)
 			hud.push_toast("Стенд полностью собран: можно открывать топливо и давать искру!")
+	)
+	hud.valved_preset_selected.connect(func(pr: int) -> void:
+		_replace_valved_cartridge(pr)
+	)
+	hud.valved_replace_requested.connect(func(pr: int) -> void:
+		_replace_valved_cartridge(pr)
+	)
+	hud.valved_inspect_requested.connect(func() -> void:
+		hud.set_overlay_open(false)
+		player.set_input_locked(false)
+		time_control.paused = false
+		player.focus_inspect_point(valved_visual.get_valve_inspect_world_pos(), "Лепестковый клапан", 0.24)
+		hud.show_valve_inspection_modal(valved_sim.state, valved_sim.params)
+		valved_evaluator.mark_valve_inspected(valved_sim.state)
+	)
+	hud.valved_geometry_changed.connect(func(len_m: float, stiff_m: float, area_m: float) -> void:
+		if valved_evaluator.sandbox_unlocked:
+			valved_sim.set_custom_geometry(len_m, stiff_m, area_m)
+	)
+	hud.valved_lesson_confirmed.connect(func() -> void:
+		valved_evaluator.mark_lesson_read(valved_sim.state)
+		for note3: String in valved_evaluator.drain_notifications():
+			hud.push_toast(note3)
+		if valved_evaluator.consume_all_complete_flag():
+			hud.show_level3_complete_screen(valved_evaluator)
+			player.set_input_locked(true)
+			time_control.paused = true
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator)
 	)
 	hud.utube_material_selected.connect(func(mt: int) -> void:
 		utube_sim.set_material(mt, true)
@@ -570,7 +730,7 @@ func _connect_hud_signals() -> void:
 			hud.show_level2_complete_screen(utube_evaluator)
 			player.set_input_locked(true)
 			time_control.paused = true
-		save_manager.save_progress(evaluator, utube_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator)
 	)
 	hud.vessel_selected.connect(func(vt: int) -> void:
 		sim.set_vessel_type(vt, true)
@@ -584,13 +744,17 @@ func _connect_hud_signals() -> void:
 		sim.set_fuel_charge_kg(kg)
 	)
 	hud.throttle_changed.connect(func(v: float) -> void:
-		if active_level == 2:
+		if active_level == 3:
+			valved_sim.set_throttle(v)
+		elif active_level == 2:
 			utube_sim.set_throttle(v)
 		else:
 			sim.set_throttle(v)
 	)
 	hud.igniter_toggled.connect(func(on: bool) -> void:
-		if active_level == 2:
+		if active_level == 3:
+			valved_sim.set_igniter_active(on)
+		elif active_level == 2:
 			utube_sim.set_igniter_active(on)
 		else:
 			sim.set_igniter_active(on)
@@ -607,7 +771,8 @@ func _connect_hud_signals() -> void:
 		save_manager.particle_density = pd
 		stand_visual.set_particle_density(pd)
 		utube_visual.set_particle_density(pd)
-		save_manager.save_progress(evaluator, utube_evaluator)
+		valved_visual.set_particle_density(pd)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator)
 	)
 	hud.slow_motion_selected.connect(func(idx: int) -> void: time_control.set_scale_index(idx))
 	hud.strobe_toggled.connect(func(on: bool) -> void: time_control.set_strobe_enabled(on))
@@ -617,20 +782,22 @@ func _connect_hud_signals() -> void:
 		workshop.apply_quality_preset(q)
 		stand_visual.set_shimmer_enabled(q >= 1)
 		utube_visual.set_shimmer_enabled(q >= 1)
+		valved_visual.set_shimmer_enabled(q >= 1)
 		save_manager.particle_density = q
 		stand_visual.set_particle_density(q)
 		utube_visual.set_particle_density(q)
-		save_manager.save_progress(evaluator, utube_evaluator)
+		valved_visual.set_particle_density(q)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator)
 	)
 	hud.sdfgi_toggled.connect(func(on: bool) -> void:
 		save_manager.sdfgi_enabled = on
 		workshop.set_sdfgi_enabled(on)
-		save_manager.save_progress(evaluator, utube_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator)
 		hud.push_toast("SDFGI: " + ("ВКЛ" if on else "ВЫКЛ"))
 	)
 	hud.csv_export_requested.connect(func() -> void:
-		var csv_txt: String = utube_sim.get_csv_text() if active_level == 2 else sim.get_csv_text()
-		var rows_cnt: int = utube_sim.get_csv_row_count() if active_level == 2 else sim.get_csv_row_count()
+		var csv_txt: String = valved_sim.get_csv_text() if active_level == 3 else (utube_sim.get_csv_text() if active_level == 2 else sim.get_csv_text())
+		var rows_cnt: int = valved_sim.get_csv_row_count() if active_level == 3 else (utube_sim.get_csv_row_count() if active_level == 2 else sim.get_csv_row_count())
 		var path: String = save_manager.export_csv(csv_txt)
 		if path != "":
 			hud.push_toast("CSV сохранён (%d строк): %s" % [rows_cnt, path.get_file()])
@@ -649,7 +816,7 @@ func _connect_hud_signals() -> void:
 			hud.show_mission_complete_screen(evaluator)
 			player.set_input_locked(true)
 			time_control.paused = true
-		save_manager.save_progress(evaluator, utube_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator)
 	)
 	hud.sandbox_start_requested.connect(func() -> void:
 		if evaluator.sandbox_unlocked:
@@ -662,6 +829,6 @@ func _connect_hud_signals() -> void:
 			hud.push_toast("Песочница Уровня 1 активна.")
 	)
 	hud.quit_requested.connect(func() -> void:
-		save_manager.save_progress(evaluator, utube_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator)
 		get_tree().quit()
 	)

@@ -37,6 +37,11 @@ signal level_switch_requested(level_id: int)
 signal utube_material_selected(m_type: int)
 signal utube_length_selected(preset: int)
 signal utube_geometry_changed(len_m: float, ratio: float, diam_mm: float)
+signal valved_lesson_confirmed
+signal valved_preset_selected(preset: int)
+signal valved_replace_requested(preset: int)
+signal valved_inspect_requested
+signal valved_geometry_changed(len_m: float, stiff_mult: float, area_mult: float)
 signal debrief_visibility_changed(visible: bool)
 signal sandbox_start_requested
 signal quit_requested
@@ -142,6 +147,22 @@ var _l2_sb_ratio_lbl: Label
 var _l2_sb_diam_slider: HSlider
 var _l2_sb_diam_lbl: Label
 var _l2_sb_hint: Label
+var _l3_bench_box: VBoxContainer
+var _l3_preset_opt: OptionButton
+var _l3_replace_opt: OptionButton
+var _l3_sb_len_slider: HSlider
+var _l3_sb_len_lbl: Label
+var _l3_sb_stiff_slider: HSlider
+var _l3_sb_stiff_lbl: Label
+var _l3_sb_area_slider: HSlider
+var _l3_sb_area_lbl: Label
+var _l3_sb_hint: Label
+var _compare_lbl: Label
+var _inspect_modal: PanelContainer
+var _inspect_title: Label
+var _inspect_body: Label
+var _inspect_replace_opt: OptionButton
+var _valved_ev_ref: ValvedMissionEvaluator = null
 var _stand_btn: CheckButton
 var _vessel_opt: OptionButton
 var _lid_opt: OptionButton
@@ -200,29 +221,49 @@ func _ready() -> void:
 
 
 func set_active_level(level_id: int) -> void:
-	active_level = clampi(level_id, 1, 2)
+	active_level = clampi(level_id, 1, 3)
 	if _osc != null:
 		_osc.is_utube_mode = (active_level == 2)
+		_osc.is_valved_mode = (active_level == 3)
 	if _obj_eye_lbl != null:
-		_obj_eye_lbl.text = "УРОВЕНЬ 2 · U-ТРУБА" if active_level == 2 else "УРОВЕНЬ 1 · БАНКА"
+		if active_level == 3:
+			_obj_eye_lbl.text = "УРОВЕНЬ 3 · КЛАПАННЫЙ ПуВРД"
+		elif active_level == 2:
+			_obj_eye_lbl.text = "УРОВЕНЬ 2 · U-ТРУБА"
+		else:
+			_obj_eye_lbl.text = "УРОВЕНЬ 1 · БАНКА"
 	if _m4_vbox != null:
-		_m4_vbox.visible = (active_level == 2)
+		_m4_vbox.visible = (active_level >= 2)
+	if _compare_lbl != null:
+		_compare_lbl.visible = (active_level == 3)
 	if _l1_bench_box != null:
 		_l1_bench_box.visible = (active_level == 1)
 	if _l2_bench_box != null:
 		_l2_bench_box.visible = (active_level == 2)
+	if _l3_bench_box != null:
+		_l3_bench_box.visible = (active_level == 3)
 	if _kpi_press_lbl != null:
-		_kpi_press_lbl.text = "ΔP изгиб" if active_level == 2 else "Давление"
+		_kpi_press_lbl.text = "ΔP кл. / Утечка" if active_level == 3 else ("ΔP изгиб" if active_level == 2 else "Давление")
 	if _kpi_wall_lbl != null:
-		_kpi_wall_lbl.text = "Изгиб T°" if active_level == 2 else "Стенка"
+		_kpi_wall_lbl.text = "Клапан / Уст." if active_level == 3 else ("Изгиб T°" if active_level == 2 else "Стенка")
 	if _osc_legend_lbl != null:
-		_osc_legend_lbl.text = "● ΔP изгиб   ● u выхлоп   ● тяга   ● изгиб °C" if active_level == 2 else "● ΔP   ● v   ● тяга   ● стенка °C"
+		if active_level == 3:
+			_osc_legend_lbl.text = "● ΔP клап.   ● u   ● ход кл.   ● тяга   ● кл. °C"
+		elif active_level == 2:
+			_osc_legend_lbl.text = "● ΔP изгиб   ● u выхлоп   ● тяга   ● изгиб °C"
+		else:
+			_osc_legend_lbl.text = "● ΔP   ● v   ● тяга   ● стенка °C"
 	if _asm_vessel_lbl != null:
-		_asm_vessel_lbl.text = "2. U-труба" if active_level == 2 else "2. Сосуд"
+		_asm_vessel_lbl.text = "2. Клапан" if active_level == 3 else ("2. U-труба" if active_level == 2 else "2. Сосуд")
 	if _asm_lid_lbl != null:
-		_asm_lid_lbl.text = "3. Колл." if active_level == 2 else "3. Крышка"
+		_asm_lid_lbl.text = "3–4. Труба/Колл." if active_level == 3 else ("3. Колл." if active_level == 2 else "3. Крышка")
 	if _m1_title != null:
-		if active_level == 2:
+		if active_level == 3:
+			_m1_title.text = "Устойчивый пуск (> 5 с)"
+			_m2_title.text = "До / после замены клапана"
+			_m3_title.text = "Разрез + замедление + осмотр"
+			_m4_title.text = "Отказ и отличие от L1/L2"
+		elif active_level == 2:
 			_m1_title.text = "Захват волны (> 5 с)"
 			_m2_title.text = "Длина задаёт тон (≥ 25 %)"
 			_m3_title.text = "Двойная тяга ≥ 35 гс (3 с)"
@@ -236,6 +277,8 @@ func set_active_level(level_id: int) -> void:
 	_last_failure_shown = 0
 	if _debrief_panel != null:
 		_debrief_panel.visible = false
+	if _inspect_modal != null:
+		_inspect_modal.visible = false
 
 
 func get_action_key_label(action_name: StringName) -> String:
@@ -337,6 +380,68 @@ func show_level2_complete_screen(ev2: UTubeMissionEvaluator) -> void:
 	if _debrief_panel != null:
 		_debrief_panel.visible = false
 	_summary_modal.visible = true
+
+
+func show_level3_complete_screen(ev3: ValvedMissionEvaluator) -> void:
+	_welcome_open = false
+	if _welcome_modal != null:
+		_welcome_modal.visible = false
+	_overlay.visible = false
+	if _inspect_modal != null:
+		_inspect_modal.visible = false
+	_set_hud_chrome_visible(false)
+	if _summary_title != null:
+		_summary_title.text = "Уровень 3 завершён"
+	_summary_thrust.text = "%.1f гс" % ev3.max_avg_thrust_gf
+	_summary_freq.text = "%.0f–%.0f Гц" % [ev3.min_freq_hz, ev3.max_freq_hz]
+	_summary_temp.text = "%.0f °C" % ev3.max_valve_temp_c
+	_summary_body.text = (
+		"Все 4 задачи клапанного ПуВРД (λ/4) выполнены!\n"
+		+ "До замены: %.1f гс (утечка %.1f %%) → После замены: %.1f гс (утечка %.1f %%).\n" % [
+			ev3.before_thrust_gf, ev3.before_leak_pct, ev3.after_thrust_gf, ev3.after_leak_pct
+		]
+		+ "Уровень 4 (газовая турбина) разблокирован в карьере (модуль следующего этапа).\n"
+		+ "Ограничение: учебная связанная 1D + 1-DOF модель без чертежей и рабочих инструкций."
+	)
+	if _debrief_panel != null:
+		_debrief_panel.visible = false
+	_summary_modal.visible = true
+
+
+func show_valve_inspection_modal(s: ValvedState, p: ValvedParams) -> void:
+	if _inspect_modal == null:
+		return
+	_inspect_title.text = "Осмотр клапана · %s" % CareerData.get_valved_preset_short_ru(s.valve_preset)
+	var status_ru: String = "ЦЕЛЫЙ"
+	if s.valve_broken:
+		status_ru = "НАДЛОМЛЕН ЛЕПЕСТОК!"
+	elif s.valve_warped:
+		status_ru = "ПЕРЕГРЕТ / ПОКОРОБЛЕН!"
+	elif s.valve_fatigue > 0.45 or s.valve_wear > 0.30:
+		status_ru = "ИЗНОС / ТРЕЩИНЫ УСТАЛОСТИ"
+	_inspect_body.text = (
+		"Состояние: %s\n" % status_ru
+		+ "Материал: %s  ·  Лимит T°: %.0f °C\n" % [p.valve_label_ru, p.seat_temp_limit_k - 273.15]
+		+ "Температура: %.1f °C  ·  Износ посадки: %.0f %%  ·  Усталость: %.0f %%\n" % [
+			s.valve_temp_k - 273.15, s.valve_wear * 100.0, s.valve_fatigue * 100.0
+		]
+		+ "Щель утечки: %.2f мм  ·  Обратный выброс: %.1f %%  ·  Удары: %d\n" % [
+			s.valve_leak_gap_mm, s.reverse_leak_frac * 100.0, s.valve_impact_count
+		]
+		+ "Ход сейчас: %.2f / %.2f мм  ·  Флаттер: %.0f %%" % [
+			maxf(0.0, s.valve_pos_m) * 1000.0, p.max_lift_m * 1000.0, s.valve_flutter_norm * 100.0
+		]
+	)
+	_inspect_modal.visible = true
+
+
+func hide_valve_inspection_modal() -> void:
+	if _inspect_modal != null:
+		_inspect_modal.visible = false
+
+
+func is_valve_inspection_open() -> bool:
+	return _inspect_modal != null and _inspect_modal.visible
 
 
 func hide_summary_screen() -> void:
@@ -795,6 +900,183 @@ func update_utube_hud(
 			_rebuild_career_panel(ev1)
 
 
+func update_valved_hud(
+	s: ValvedState,
+	p: ValvedParams,
+	ev1: MissionEvaluator,
+	ev2: UTubeMissionEvaluator,
+	ev3: ValvedMissionEvaluator,
+	tc: TimeControl,
+	save_mgr: SaveManager,
+	dp_hist: PackedFloat32Array,
+	u_hist: PackedFloat32Array,
+	valve_hist: PackedFloat32Array,
+	thrust_hist: PackedFloat32Array,
+	vtemp_hist: PackedFloat32Array,
+	prompt_ru: String,
+	cutaway_on: bool,
+	lights_on: bool,
+	inspect_label_ru: String,
+	cursor_free: bool
+) -> void:
+	_l1_ev_ref = ev1
+	_utube_ev_ref = ev2
+	_valved_ev_ref = ev3
+
+	var k_ign: String = get_action_key_label(&"interact")
+	var k_cut: String = get_action_key_label(&"cutaway")
+	var k_lgt: String = get_action_key_label(&"toggle_lights")
+	var k_slw: String = get_action_key_label(&"slow_motion")
+	var k_str: String = get_action_key_label(&"strobe")
+	var k_int: String = get_action_key_label(&"interact")
+
+	_dock_cut_lbl.text = "%s Разрез" % k_cut
+	_dock_cut_lbl.modulate = COL_MINT if cutaway_on else COL_MUTED
+	_dock_lights_lbl.text = "%s Свет" % k_lgt
+	_dock_lights_lbl.modulate = COL_TEXT if lights_on else COL_AMBER
+	_dock_slow_lbl.text = "%s %s" % [k_slw, ("1×" if tc.scale_index == 0 else ("1/10×" if tc.scale_index == 1 else "1/100×"))]
+	_dock_slow_lbl.modulate = COL_CYAN if tc.scale_index > 0 else COL_MUTED
+	_dock_strobe_lbl.text = "%s Строб" % k_str
+	_dock_strobe_lbl.modulate = COL_AMBER if tc.strobe_enabled else COL_MUTED
+	_dock_capture_chip.visible = cursor_free
+
+	_prompt_pill.visible = (not prompt_ru.is_empty()) and (not _overlay.visible) and (not _welcome_open) and (not _summary_modal.visible)
+	_prompt_lbl.text = prompt_ru
+	_mode_pill.visible = inspect_label_ru != ""
+	_mode_lbl.text = "Осмотр: %s" % inspect_label_ru
+	_legend_pill.visible = cutaway_on and (not _overlay.visible) and (not _welcome_open)
+	_legend_lbl.text = "λ/4 клапан: пучность ΔP у клапана · узел на сопле · cyan впуск · orange утечка"
+
+	# 4-part assembly pills
+	_asm_stand_lbl.modulate = COL_MINT if s.stand_installed else COL_MUTED
+	_asm_vessel_lbl.modulate = COL_MINT if s.valve_installed else COL_MUTED
+	_asm_lid_lbl.modulate = COL_MINT if (s.tube_installed and s.manifold_installed) else COL_MUTED
+
+	var step_txt: String = ""
+	if not s.assembly_complete:
+		step_txt = "Соберите клапанный стенд (4 детали) или нажмите «Собрать всё сразу» в [Esc]."
+	elif s.valve_broken:
+		step_txt = "Лепесток разрушен! Наведите на клапан [%s] или откройте [Esc] → Заменить клапан." % k_int
+	elif not s.running:
+		step_txt = "Удерживайте [%s] для запуска (подача ~50–60 %%). Осмотр клапана: [%s]." % [k_ign, k_int]
+	elif not ev3.completed_missions.has(ValvedMissionEvaluator.M2_COMPARE_VALVE):
+		step_txt = "Поработайте на изношенном клапане ≥ 1,5 с, затем замените на новый для сравнения до/после!"
+	elif not ev3.completed_missions.has(ValvedMissionEvaluator.M3_SLOWMO_INSPECT):
+		step_txt = "Включите [%s] разрез, [%s] 1/10× и осмотрите клапан [%s]." % [k_cut, k_slw, k_int]
+	else:
+		step_txt = "Все системы работают! Сравните Spring Steel, Titanium и Thin Shim."
+	_step_lbl.text = step_txt
+
+	var m1_done: bool = ev3.completed_missions.has(ValvedMissionEvaluator.M1_VALVED_RUN)
+	var m2_done: bool = ev3.completed_missions.has(ValvedMissionEvaluator.M2_COMPARE_VALVE)
+	var m3_done: bool = ev3.completed_missions.has(ValvedMissionEvaluator.M3_SLOWMO_INSPECT)
+	var m4_done: bool = ev3.completed_missions.has(ValvedMissionEvaluator.M4_FAILURE_THEORY)
+	_m1_bar.max_value = 5.0; _m1_bar.value = 5.0 if m1_done else minf(5.0, ev3.current_valve_run_s)
+	_m1_txt.text = "✓" if m1_done else ("%.1f/5 с" % minf(5.0, ev3.current_valve_run_s))
+	_m2_bar.max_value = 1.0; _m2_bar.value = 1.0 if m2_done else (0.5 if ev3.before_captured else 0.0)
+	_m2_txt.text = "✓" if m2_done else ("до ✓" if ev3.before_captured else "—")
+	_m3_bar.max_value = 1.0; _m3_bar.value = 1.0 if m3_done else ((0.5 if ev3.saw_slowmo_cutaway else 0.0) + (0.5 if ev3.inspected_valve else 0.0))
+	_m3_txt.text = "✓" if m3_done else ("разрез" if not ev3.saw_slowmo_cutaway else "осмотр")
+	_m4_bar.max_value = 1.0; _m4_bar.value = 1.0 if m4_done else (0.5 if ev3.failure_observed else 0.0)
+	_m4_txt.text = "✓" if m4_done else ("урок" if ev3.failure_observed else "—")
+
+	if ev3.before_captured:
+		if ev3.after_captured:
+			_compare_lbl.text = "До: %.1f гс / утеч. %.1f %%  →  После: %.1f гс / утеч. %.1f %%" % [
+				ev3.before_thrust_gf, ev3.before_leak_pct, ev3.after_thrust_gf, ev3.after_leak_pct
+			]
+		else:
+			_compare_lbl.text = "До замены записано: %.1f гс · утечка %.1f %% — теперь замените клапан!" % [
+				ev3.before_thrust_gf, ev3.before_leak_pct
+			]
+	else:
+		_compare_lbl.text = "Сравнение: запустите изношенный клапан ≥ 1,5 с, чтобы снять базу «до»."
+
+	_status_dot.color = COL_CORAL if s.failed else (COL_MINT if s.running else COL_AMBER)
+	_status_lbl.text = "ОТКАЗ" if s.failed else ("РАБОТА λ/4" if s.running else "ГОТОВ")
+	_vessel_chip_lbl.text = "%s · %.2f м" % [CareerData.get_valved_preset_short_ru(s.valve_preset), s.total_length_m]
+	_kpi_freq.text = "%.0f Гц" % (s.pulse_freq_hz if s.pulse_freq_hz > 10.0 else s.theoretical_freq_hz)
+	_kpi_thrust.text = "%.1f гс" % s.avg_thrust_gf
+	_kpi_press.text = "%.1f кПа · %.0f%%" % [s.p_valve_pa / 1000.0, s.reverse_leak_frac * 100.0]
+	_kpi_wall.text = "%.0f° · %.0f%%" % [s.valve_temp_k - 273.15, s.valve_fatigue * 100.0]
+	_kpi_fuel.text = "%.0f %%" % (s.fuel_level_frac * 100.0)
+	_kpi_soot.text = "%.0f %%" % (s.soot_level * 100.0)
+
+	var phi_frac: float = clampf(s.equivalence_ratio / 3.0, 0.0, 1.0)
+	_mix_marker.anchor_left = phi_frac; _mix_marker.anchor_right = phi_frac
+	_mix_val_lbl.text = "φ %.2f · %s" % [s.equivalence_ratio, CareerData.get_valved_mixture_label_ru(s.mixture_state)]
+
+	_osc.update_waveforms(dp_hist, u_hist, thrust_hist, vtemp_hist, tc.strobe_enabled, tc.strobe_phase_deg, valve_hist)
+
+	if _inspect_modal != null and _inspect_modal.visible:
+		show_valve_inspection_modal(s, p)
+
+	var was_debrief: bool = _debrief_panel.visible
+	if s.failed and s.failure_reason != ValvedState.FailureReason.NONE:
+		if s.failure_reason != _debrief_dismissed_reason:
+			if s.failure_reason != _last_failure_shown or not _debrief_panel.visible:
+				_last_failure_shown = s.failure_reason
+				var ftxt: Dictionary = CareerData.get_valved_failure_text(s.failure_reason)
+				_debrief_title.text = str(ftxt.get("title", "Отказ"))
+				_debrief_body.text = str(ftxt.get("body", ""))
+				_debrief_panel.visible = not _welcome_open
+	else:
+		_debrief_dismissed_reason = 0
+		_last_failure_shown = 0
+		_debrief_panel.visible = false
+	if _debrief_panel.visible != was_debrief:
+		debrief_visibility_changed.emit(_debrief_panel.visible)
+
+	if _overlay.visible:
+		_syncing_ui = true
+		_dev_level_opt.selected = 2
+		_stand_btn.button_pressed = s.stand_installed
+		_l3_preset_opt.selected = _l3_preset_opt.get_item_index(s.valve_preset)
+		_hazard_lbl.text = CareerData.get_valved_hazard_ru(s.valve_preset)
+		_hazard_lbl.visible = not _hazard_lbl.text.is_empty()
+		_throttle_slider.value = s.throttle
+		_throttle_val_lbl.text = "%.0f %%" % (s.throttle * 100.0)
+		_igniter_btn.button_pressed = s.igniter_active
+		_cutaway_btn.button_pressed = cutaway_on
+		_lights_btn.button_pressed = lights_on
+		_strobe_btn.button_pressed = tc.strobe_enabled
+		_strobe_slider.value = tc.strobe_phase_deg
+		_strobe_val_lbl.text = "%.0f°" % tc.strobe_phase_deg
+		_slow_opt.selected = tc.scale_index
+		_quality_opt.selected = save_mgr.quality_preset
+		_particle_opt.selected = save_mgr.particle_density
+		_sdfgi_btn.button_pressed = save_mgr.sdfgi_enabled
+		_vol_slider.value = save_mgr.master_volume
+
+		_l3_sb_len_slider.value = p.total_length_m
+		_l3_sb_len_lbl.text = "%.2f м" % p.total_length_m
+		_l3_sb_stiff_slider.value = p.stiffness_mult
+		_l3_sb_stiff_lbl.text = "%.2f×" % p.stiffness_mult
+		_l3_sb_area_slider.value = p.area_mult
+		_l3_sb_area_lbl.text = "%.2f×" % p.area_mult
+		_l3_sb_len_slider.editable = ev3.sandbox_unlocked
+		_l3_sb_stiff_slider.editable = ev3.sandbox_unlocked
+		_l3_sb_area_slider.editable = ev3.sandbox_unlocked
+		_l3_sb_hint.text = "Песочница L3 открыта — меняйте длину трубы, жёсткость лепестков и окно клапана." if ev3.sandbox_unlocked else "Удержите устойчивый пуск > 5 с (миссия 1), чтобы открыть ползунки L3."
+		_syncing_ui = false
+
+		_records_lbl.text = "Клапанный макс.: %.1f гс  ·  Частоты: %.0f–%.0f Гц  ·  Клапан макс.: %.0f °C" % [
+			ev3.max_avg_thrust_gf, ev3.min_freq_hz, ev3.max_freq_hz, ev3.max_valve_temp_c
+		]
+		var j_sig3: int = save_mgr.journal.size()
+		if j_sig3 != _cached_journal_sig:
+			_cached_journal_sig = j_sig3
+			_rebuild_journal(save_mgr)
+		var a_sig3: int = ev1.achievements.size() + ev2.achievements.size() + ev3.achievements.size()
+		if a_sig3 != _cached_ach_sig:
+			_cached_ach_sig = a_sig3
+			_rebuild_achievements(ev1)
+		var m_sig3: int = ev1.completed_missions.size() * 100 + ev2.completed_missions.size() * 10 + ev3.completed_missions.size()
+		if m_sig3 != _cached_career_mastered:
+			_cached_career_mastered = m_sig3
+			_rebuild_career_panel(ev1)
+
+
 # ------------------------------------------------------------------
 # Style helpers (modern dark slate + hairline border + amber accents)
 # ------------------------------------------------------------------
@@ -957,6 +1239,14 @@ func _build_hud() -> void:
 	obj_vb.add_child(m2["vbox"])
 	obj_vb.add_child(m3["vbox"])
 	obj_vb.add_child(m4["vbox"])
+
+	_compare_lbl = Label.new()
+	_compare_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_compare_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_compare_lbl.add_theme_font_size_override("font_size", 10)
+	_compare_lbl.modulate = COL_CYAN
+	_compare_lbl.visible = false
+	obj_vb.add_child(_compare_lbl)
 	obj_card.add_child(obj_vb)
 	_obj_card = obj_card
 	add_child(obj_card)
@@ -1156,10 +1446,58 @@ func _build_hud() -> void:
 			glass_explanation_confirmed.emit()
 		elif active_level == 2:
 			utube_lesson_confirmed.emit()
+		elif active_level == 3:
+			valved_lesson_confirmed.emit()
 	)
 	dv.add_child(_debrief_ack_btn)
 	_debrief_panel.add_child(dv)
 	add_child(_debrief_panel)
+
+	# --- Compact Valve Inspection Modal (Level 3) ---
+	_inspect_modal = PanelContainer.new()
+	_inspect_modal.add_theme_stylebox_override("panel", _make_style(COL_BG_DEEP, COL_CYAN, 12.0, 16.0, 14.0, 2))
+	_inspect_modal.anchor_left = 0.5
+	_inspect_modal.anchor_right = 0.5
+	_inspect_modal.anchor_top = 1.0
+	_inspect_modal.anchor_bottom = 1.0
+	_inspect_modal.offset_left = -255.0
+	_inspect_modal.offset_right = 255.0
+	_inspect_modal.offset_bottom = -96.0
+	_inspect_modal.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_inspect_modal.visible = false
+	var iv: VBoxContainer = VBoxContainer.new()
+	iv.add_theme_constant_override("separation", 8)
+	_inspect_title = Label.new()
+	_inspect_title.add_theme_font_size_override("font_size", 14)
+	_inspect_title.modulate = COL_CYAN
+	iv.add_child(_inspect_title)
+	_inspect_body = Label.new()
+	_inspect_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_inspect_body.add_theme_font_size_override("font_size", 12)
+	_inspect_body.modulate = COL_TEXT
+	iv.add_child(_inspect_body)
+	var irow: HBoxContainer = HBoxContainer.new()
+	irow.add_theme_constant_override("separation", 8)
+	_inspect_replace_opt = OptionButton.new()
+	for pe: Dictionary in ValvedParams.get_preset_catalog():
+		_inspect_replace_opt.add_item(str(pe.get("short_ru", "Клапан")), int(pe.get("id", 0)))
+	_inspect_replace_opt.selected = 0
+	irow.add_child(_inspect_replace_opt)
+	var rep_btn: Button = Button.new()
+	rep_btn.text = "Заменить клапан"
+	_style_button(rep_btn, true)
+	rep_btn.pressed.connect(func() -> void:
+		valved_replace_requested.emit(_inspect_replace_opt.get_item_id(_inspect_replace_opt.selected))
+	)
+	irow.add_child(rep_btn)
+	var cls_btn: Button = Button.new()
+	cls_btn.text = "Закрыть"
+	_style_button(cls_btn, false)
+	cls_btn.pressed.connect(func() -> void: hide_valve_inspection_modal())
+	irow.add_child(cls_btn)
+	iv.add_child(irow)
+	_inspect_modal.add_child(iv)
+	add_child(_inspect_modal)
 
 	# --- Floating contextual prompt above bottom dock ---
 	_prompt_pill = PanelContainer.new()
@@ -1483,6 +1821,7 @@ func _build_bench_tab() -> Control:
 	_dev_level_opt = OptionButton.new()
 	_dev_level_opt.add_item("Уровень 1 — Банка (Гельмгольц)", 0)
 	_dev_level_opt.add_item("Уровень 2 — U-труба Локвуда–Хиллера", 1)
+	_dev_level_opt.add_item("Уровень 3 — Клапанный ПуВРД (λ/4)", 2)
 	_dev_level_opt.item_selected.connect(func(idx: int) -> void:
 		if not _syncing_ui:
 			level_switch_requested.emit(idx + 1)
@@ -1604,6 +1943,80 @@ func _build_bench_tab() -> Control:
 	_l2_sb_ratio_slider.value_changed.connect(emit_l2_sb)
 	_l2_sb_diam_slider.value_changed.connect(emit_l2_sb)
 	v.add_child(_l2_bench_box)
+
+	_l3_bench_box = VBoxContainer.new()
+	_l3_bench_box.add_theme_constant_override("separation", 8)
+	_l3_bench_box.visible = false
+	var l3p_r: HBoxContainer = HBoxContainer.new()
+	l3p_r.add_child(_mk_lbl("Кассета клапана:", 190.0))
+	_l3_preset_opt = OptionButton.new()
+	for p3: Dictionary in ValvedParams.get_preset_catalog():
+		_l3_preset_opt.add_item(str(p3.get("label_ru", "Клапан")), int(p3.get("id", 0)))
+	_l3_preset_opt.item_selected.connect(func(idx: int) -> void:
+		if not _syncing_ui: valved_preset_selected.emit(_l3_preset_opt.get_item_id(idx))
+	)
+	l3p_r.add_child(_l3_preset_opt)
+	_l3_bench_box.add_child(l3p_r)
+
+	var l3act_r: HBoxContainer = HBoxContainer.new()
+	l3act_r.add_theme_constant_override("separation", 8)
+	var b_insp: Button = Button.new()
+	b_insp.text = "Осмотреть клапан"
+	_style_button(b_insp, false)
+	b_insp.pressed.connect(func() -> void: valved_inspect_requested.emit())
+	l3act_r.add_child(b_insp)
+	_l3_replace_opt = OptionButton.new()
+	for p3r: Dictionary in ValvedParams.get_preset_catalog():
+		_l3_replace_opt.add_item(str(p3r.get("short_ru", "Клапан")), int(p3r.get("id", 0)))
+	l3act_r.add_child(_l3_replace_opt)
+	var b_rep: Button = Button.new()
+	b_rep.text = "Заменить клапан"
+	_style_button(b_rep, true)
+	b_rep.pressed.connect(func() -> void:
+		valved_replace_requested.emit(_l3_replace_opt.get_item_id(_l3_replace_opt.selected))
+	)
+	l3act_r.add_child(b_rep)
+	_l3_bench_box.add_child(l3act_r)
+
+	_l3_sb_hint = Label.new()
+	_l3_sb_hint.add_theme_font_size_override("font_size", 11)
+	_l3_sb_hint.modulate = COL_MUTED
+	_l3_bench_box.add_child(_l3_sb_hint)
+
+	_l3_sb_len_slider = HSlider.new()
+	_l3_sb_len_slider.min_value = 0.68; _l3_sb_len_slider.max_value = 1.25; _l3_sb_len_slider.step = 0.02; _l3_sb_len_slider.value = 0.86
+	_l3_sb_len_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l3_sb_len_lbl = _mk_lbl("0.86 м", 64.0)
+	var l3sr1: HBoxContainer = HBoxContainer.new()
+	l3sr1.add_child(_mk_lbl("Длина трубы (λ/4):", 190.0)); l3sr1.add_child(_l3_sb_len_slider); l3sr1.add_child(_l3_sb_len_lbl)
+	_l3_bench_box.add_child(l3sr1)
+
+	_l3_sb_stiff_slider = HSlider.new()
+	_l3_sb_stiff_slider.min_value = 0.65; _l3_sb_stiff_slider.max_value = 1.55; _l3_sb_stiff_slider.step = 0.05; _l3_sb_stiff_slider.value = 1.0
+	_l3_sb_stiff_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l3_sb_stiff_lbl = _mk_lbl("1.00×", 64.0)
+	var l3sr2: HBoxContainer = HBoxContainer.new()
+	l3sr2.add_child(_mk_lbl("Жёсткость лепестков:", 190.0)); l3sr2.add_child(_l3_sb_stiff_slider); l3sr2.add_child(_l3_sb_stiff_lbl)
+	_l3_bench_box.add_child(l3sr2)
+
+	_l3_sb_area_slider = HSlider.new()
+	_l3_sb_area_slider.min_value = 0.70; _l3_sb_area_slider.max_value = 1.40; _l3_sb_area_slider.step = 0.05; _l3_sb_area_slider.value = 1.0
+	_l3_sb_area_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l3_sb_area_lbl = _mk_lbl("1.00×", 64.0)
+	var l3sr3: HBoxContainer = HBoxContainer.new()
+	l3sr3.add_child(_mk_lbl("Сечение окна клапана:", 190.0)); l3sr3.add_child(_l3_sb_area_slider); l3sr3.add_child(_l3_sb_area_lbl)
+	_l3_bench_box.add_child(l3sr3)
+
+	var emit_l3_sb: Callable = func(_val: float) -> void:
+		_l3_sb_len_lbl.text = "%.2f м" % _l3_sb_len_slider.value
+		_l3_sb_stiff_lbl.text = "%.2f×" % _l3_sb_stiff_slider.value
+		_l3_sb_area_lbl.text = "%.2f×" % _l3_sb_area_slider.value
+		if not _syncing_ui:
+			valved_geometry_changed.emit(_l3_sb_len_slider.value, _l3_sb_stiff_slider.value, _l3_sb_area_slider.value)
+	_l3_sb_len_slider.value_changed.connect(emit_l3_sb)
+	_l3_sb_stiff_slider.value_changed.connect(emit_l3_sb)
+	_l3_sb_area_slider.value_changed.connect(emit_l3_sb)
+	v.add_child(_l3_bench_box)
 
 	var fr: HBoxContainer = HBoxContainer.new()
 	fr.add_child(_mk_lbl("Объём топлива:", 190.0))
@@ -1924,13 +2337,31 @@ func _rebuild_career_panel(ev: MissionEvaluator) -> void:
 		l2.modulate = COL_MINT if done2 else COL_TEXT
 		_career_vbox.add_child(l2)
 
+	var m3_hdr: Label = Label.new()
+	m3_hdr.text = "Миссии Уровня 3 — Клапанный ПуВРД (λ/4)"
+	m3_hdr.modulate = COL_AMBER
+	_career_vbox.add_child(m3_hdr)
+	var m3_defs: Array[Array] = [
+		[ValvedMissionEvaluator.M1_VALVED_RUN, "«Устойчивый пуск» — работа > 5 с"],
+		[ValvedMissionEvaluator.M2_COMPARE_VALVE, "«До и после замены» — сравнить изношенный и новый клапан"],
+		[ValvedMissionEvaluator.M3_SLOWMO_INSPECT, "«Разрез и осмотр» — разрез + замедление 1/10× + осмотр [E]"],
+		[ValvedMissionEvaluator.M4_FAILURE_THEORY, "«Отказ и сравнение» — поломка/коробление + урок L1/L2/L3"],
+	]
+	for md3: Array in m3_defs:
+		var l3: Label = Label.new()
+		var done3: bool = (_valved_ev_ref != null and _valved_ev_ref.completed_missions.has(str(md3[0])))
+		l3.text = ("%s  %s" % ["✓" if done3 else "○", str(md3[1])])
+		l3.modulate = COL_MINT if done3 else COL_TEXT
+		_career_vbox.add_child(l3)
+
 	var map_hdr: Label = Label.new()
 	map_hdr.text = "Дорожная карта карьеры"
 	map_hdr.modulate = COL_AMBER
 	_career_vbox.add_child(map_hdr)
 	var mastered: bool = ev.completed_missions.size() >= 3
 	var mastered2: bool = (_utube_ev_ref != null and _utube_ev_ref.is_level2_mastered())
-	for node_info: Dictionary in CareerData.get_career_nodes(mastered, mastered2):
+	var mastered3: bool = (_valved_ev_ref != null and _valved_ev_ref.is_level3_mastered())
+	for node_info: Dictionary in CareerData.get_career_nodes(mastered, mastered2, mastered3):
 		var nid: int = int(node_info.get("id", 0))
 		var is_open: bool = bool(node_info.get("unlocked", false))
 		var card: PanelContainer = PanelContainer.new()
@@ -1985,6 +2416,9 @@ func _rebuild_achievements(ev: MissionEvaluator) -> void:
 	for ad2: Dictionary in CareerData.get_utube_achievements_catalog():
 		var got2: bool = (_utube_ev_ref != null and _utube_ev_ref.achievements.has(str(ad2["id"])))
 		txt += ("%s [b]%s[/b] — %s\n" % ["[color=#3ce3b4]✓[/color]" if got2 else "○", str(ad2["title"]), str(ad2["desc"])])
+	for ad3: Dictionary in CareerData.get_valved_achievements_catalog():
+		var got3: bool = (_valved_ev_ref != null and _valved_ev_ref.achievements.has(str(ad3["id"])))
+		txt += ("%s [b]%s[/b] — %s\n" % ["[color=#3ce3b4]✓[/color]" if got3 else "○", str(ad3["title"]), str(ad3["desc"])])
 	_ach_text.text = txt
 
 

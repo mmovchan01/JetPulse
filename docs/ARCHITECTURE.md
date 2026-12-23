@@ -69,6 +69,14 @@ Before Stage 0 instructions arrived, initial Level 1 draft modules (`jam_jar_*.g
 - `scripts/visuals/flow_particle_system.gd` + `shaders/flow_particle.gdshader`: Single-draw-call `MultiMeshInstance3D` renderer driven directly by `FlowTracerField` and `ThermoOptics`.
 - `WorkshopBuilder.set_lights_on()` + `update_exposure_and_glow()`: Toggles all practical lights & emissive fixtures (`toggle_lights` action in `project.godot`), adapts manual exposure (`0.92 ↔ 1.42`), and drives glow/bloom strictly from `flame_luminance`.
 - `tests/test_stage35.gd` (wired into `tests/test_runner.gd`) and `scripts/tools/stage35_capture.gd` (10 required Forward+ PNGs, refuses `--headless`).
+
+## Stage 4 Module Additions (Level 3 — Valved Reed Pulsejet)
+- `data/valved_presets.json`: JSON v1 catalog with 4 reed-valve cassettes (`SPRING_STEEL_NEW`, pre-damaged `SPRING_STEEL_WORN`, `TITANIUM_ALLOY`, fragile `THIN_SHIM_FRAGILE`).
+- `scripts/sim/{valved_params,valved_state,valved_sim,valved_mission_evaluator}.gd`: Coupled 1-DOF reed oscillator + 18-cell `λ/4` staggered-grid solver, reverse flow/leakage/wear/fatigue/warp/fracture physics, 4-mission evaluator unlocking Level 4.
+- `shaders/valved_cutaway.gdshader` (no `arrow`/`chevron` strings) + `scripts/visuals/valved_visual.gd` (horizontal Argus/Dynajet-style stand, 4 individually articulated 3D reed petals inside slotted intake shroud, hairline crack decals, reverse `-X` blowback flame puff, clickable `inspect_valve` `StaticBody3D` + `Area3D`).
+- Minimal shared extensions: `FlowTracerField.step_level3`, `FlowParticleSystem.update_level3`, `TimeControl.advance_valved` / `get_display_valved_state`, `EngineAudioSynth.synthesize_valved` (metallic reed-seat clap + reverse-leak chuff + snap), `CareerData` (`Node 3 implemented=true`, `Node 4` unlocked by `level3_mastered`, L1 vs L2 vs L3 glossary), `SaveManager` JSON v3 (`valved_career`), `OscilloscopeWidget.is_valved_mode`, `PlayerController.focus_inspect_point`, `HudController` (Valve Inspection modal, Before/After compare strip, L3 bench controls), `MainApp` (4-part assembly + spare valve cassettes).
+- Verification: `tests/test_valved_sim.gd` (wired into `tests/test_runner.gd`) and `scripts/tools/stage4_capture.gd` (10 Forward+ PNGs covering L1/L2 regression + L3 states; refuses `--headless`).
+
    - *Mitigation*: Bind strictly via `physical_keycode`, keep `capture_screenshots.gd` runnable on target hardware, and never trust headless logs as proof of rendering.
 
 8. **Sandbox blind spot (Current Immediate Risk — High)**

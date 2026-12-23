@@ -5,7 +5,7 @@ extends RefCounted
 ## failure explanations, achievements, and engineering glossary (no DIY fabrication instructions).
 
 
-static func get_career_nodes(level1_mastered: bool, level2_mastered: bool = false) -> Array[Dictionary]:
+static func get_career_nodes(level1_mastered: bool, level2_mastered: bool = false, level3_mastered: bool = false) -> Array[Dictionary]:
 	return [
 		{
 			"id": 1,
@@ -32,24 +32,28 @@ static func get_career_nodes(level1_mastered: bool, level2_mastered: bool = fals
 		{
 			"id": 3,
 			"title": "3. Клапанный ПуВРД с лепестковым клапаном",
-			"subtitle": "Механический обратный клапан, FSI-колебания и усталость лепестков",
+			"subtitle": "Динамический лепестковый клапан (FSI + λ/4), обратная утечка, нагрев, износ, усталость и замена",
 			"unlocked": level2_mastered,
-			"implemented": false,
-			"status_ru": "ОТКРЫТО (СКОРО)" if level2_mastered else "ЗАБЛОКИРОВАНО",
+			"implemented": true,
+			"status_ru": "ВЫПОЛНЕНО" if level3_mastered else ("ДОСТУПНО" if level2_mastered else "ЗАБЛОКИРОВАНО"),
 			"requirement_ru": (
-				"Разблокировано завершением Уровня 2! Модуль Уровня 3 относится к следующему этапу разработки."
+				"Открыт: завершите 4 миссии клапанного ПуВРД (вкл. сравнение до/после замены и осмотр), чтобы разблокировать Уровень 4."
 				if level2_mastered
-				else "Требуется завершить все 4 миссии Уровня 2."
+				else "Требуется завершить все 4 миссии Уровня 2 (для тестов доступен переключатель [DEV] в меню Стенд)."
 			),
 		},
 		{
 			"id": 4,
 			"title": "4. Газовая турбина на базе турбокомпрессора",
 			"subtitle": "Редуцированный цикл Брайтона, карты компрессора/турбины, инерция ротора",
-			"unlocked": false,
+			"unlocked": level3_mastered,
 			"implemented": false,
-			"status_ru": "ЗАБЛОКИРОВАНО",
-			"requirement_ru": "Требуется завершить Уровень 3 (следующие этапы разработки).",
+			"status_ru": "ОТКРЫТО (СКОРО)" if level3_mastered else "ЗАБЛОКИРОВАНО",
+			"requirement_ru": (
+				"Разблокировано завершением Уровня 3! Модуль Уровня 4 относится к следующему этапу разработки."
+				if level3_mastered
+				else "Требуется завершить все 4 миссии Уровня 3."
+			),
 		},
 		{
 			"id": 5,
@@ -257,6 +261,10 @@ static func get_glossary_entries() -> Array[Dictionary]:
 			"term": "U-труба Локвуда–Хиллера (λ/2) против банки (Гельмгольц)",
 			"text": "В банке давление почти однородно по объёму, а частота задаётся «массой» газа в горле и «пружиной» полости. В U-образной бесклапанной трубе два открытых конца образуют узлы давления (ΔP≈0), а в изгибе формируется пучность ΔP — полуволновая стоячая волна (f ≈ c / (2·L_eff)). Обе струи направлены назад и складывают тягу. Модель является учебным 1D-приближением, а не точным инженерным расчётом.",
 		},
+		{
+			"term": "Клапанный ПуВРД (λ/4) против обоих бесклапанных (банка и U-труба)",
+			"text": "В отличие от банки (Гельмгольц, 1 горловина) и U-трубы (λ/2, два открытых конца, аэродинамический затвор), клапанный ПуВРД имеет механический лепестковый клапан. Он открывается при разрежении и захлопывается при вспышке, запирая передний торец. Образуется четвертьволновая труба (λ/4): пучность давления прямо у клапана, узел на сопле, выше давление и тяга. Плата за это — нагрев, износ посадки, обратная утечка газов, флаттер и усталостная поломка лепестков.",
+		},
 	]
 
 
@@ -346,4 +354,92 @@ static func get_utube_achievements_catalog() -> Array[Dictionary]:
 		{"id": "ach_l2_standing_wave", "title": "Очевидец стоячей волны", "desc": "Увидеть пучность и узлы λ/2 в разрезе U-трубы."},
 		{"id": "ach_l2_length_tuner", "title": "Акустический настройщик", "desc": "Получить сдвиг частоты ≥ 25 % сменой длины трубы."},
 		{"id": "ach_l2_dual_thrust", "title": "Два реактивных сопла", "desc": "Удержать суммарную тягу обоих концов ≥ 35 гс в течение 3 с."},
+	]
+
+
+static func get_valved_preset_short_ru(v_preset: int) -> String:
+	return str(ValvedParams.get_preset_entry(v_preset).get("short_ru", "—"))
+
+
+static func get_valved_preset_label_ru(v_preset: int) -> String:
+	return str(ValvedParams.get_preset_entry(v_preset).get("label_ru", "—"))
+
+
+static func get_valved_hazard_ru(v_preset: int) -> String:
+	return str(ValvedParams.get_preset_entry(v_preset).get("hazard_note_ru", ""))
+
+
+static func get_valved_mixture_label_ru(mix_state: int) -> String:
+	match mix_state:
+		ValvedState.MixtureState.EMPTY: return "Пусто"
+		ValvedState.MixtureState.TOO_LEAN: return "Слишком бедная"
+		ValvedState.MixtureState.IGNITABLE: return "Воспламеняемая"
+		ValvedState.MixtureState.OPTIMAL: return "Оптимальная"
+		ValvedState.MixtureState.TOO_RICH: return "Слишком богатая"
+		ValvedState.MixtureState.FLOODED: return "Залита"
+		_: return "—"
+
+
+static func get_valved_failure_text(reason: int) -> Dictionary:
+	match reason:
+		ValvedState.FailureReason.NOT_ASSEMBLED:
+			return {
+				"title": "Клапанный стенд не собран",
+				"body": "Перед запуском установите все 4 элемента: силовой стенд, лепестковый клапан, камеру с соплом и топливно-искровой коллектор.",
+			}
+		ValvedState.FailureReason.NO_FUEL:
+			return {
+				"title": "Топливо закончилось",
+				"body": "Резервуар пуст — выполните дозаправку в меню [Esc].",
+			}
+		ValvedState.FailureReason.LEAN_MISFIRE:
+			return {
+				"title": "Бедная смесь (φ < 0.60)",
+				"body": "Топлива недостаточно для вспышки. Увеличьте подачу до ~48–62 %.",
+			}
+		ValvedState.FailureReason.RICH_FLOOD:
+			return {
+				"title": "Залив камеры (φ > 2.25)",
+				"body": "Слишком богатая смесь душит горение и даёт копоть. Уменьшите подачу до ~48–62 %.",
+			}
+		ValvedState.FailureReason.FLAMEOUT:
+			return {
+				"title": "Срыв пламени / потеря захвата λ/4",
+				"body": "Амплитуда пульсаций давления у клапана упала ниже порога самоподдержания: клапан перестал синхронно запирать вспышки.",
+			}
+		ValvedState.FailureReason.VALVE_FATIGUE_FRACTURE:
+			return {
+				"title": "Усталостное разрушение лепестка",
+				"body": "Многократные удары и прогиб лепестков при высокой температуре превысили предел выносливости (кривая Басквина). Один из лепестков надломился и потерял посадку — возник сильный обратный выброс горячих газов во впуск. Осмотрите клапан [E] и замените кассету на новую.\n\nСравнение с бесклапанными (Уровни 1 и 2): у банки и U-трубы нет движущихся деталей, поэтому они не страдают от усталости клапана, но проигрывают в запирании давления.",
+			}
+		ValvedState.FailureReason.VALVE_OVERHEAT_WARP:
+			return {
+				"title": "Термическая деформация лепесткового клапана",
+				"body": "Обратная утечка горячих газов перегрела лепестки выше рабочей температуры материала — они покоробились и перестали герметично закрываться. В бесклапанных конструкциях (Уровни 1–2) греется только корпус/изгиб, здесь же самое уязвимое место — сам клапан!",
+			}
+		ValvedState.FailureReason.VALVE_STUCK_OR_BROKEN:
+			return {
+				"title": "Клапан повреждён или негерметичен",
+				"body": "Двигатель не может создать и запереть импульс давления в камере из-за разрушенного или сильно изношенного лепестка. Выполните осмотр [E] и замените кассету клапана.",
+			}
+		ValvedState.FailureReason.BODY_OVERHEAT:
+			return {
+				"title": "Перегрев камеры сгорания",
+				"body": "Температура стенки камеры превысила конструктивный предел металла.",
+			}
+		ValvedState.FailureReason.OVERPRESSURE:
+			return {
+				"title": "Избыточное давление у клапана",
+				"body": "Пиковый скачок давления у пучности λ/4 превысил заданный предел оболочки. Модель учебная, без чертежей и инструкций.",
+			}
+		_:
+			return {"title": "", "body": ""}
+
+
+static func get_valved_achievements_catalog() -> Array[Dictionary]:
+	return [
+		{"id": "ach_l3_first_valve", "title": "Механический затвор", "desc": "Удержать устойчивую работу клапанного ПуВРД > 5 с."},
+		{"id": "ach_l3_swap_proof", "title": "Сравнение до и после", "desc": "Заменить изношенный клапан и подтвердить рост тяги и снижение утечки."},
+		{"id": "ach_l3_slowmo_doctor", "title": "Диагност замедленного кадра", "desc": "Изучить работу и утечку клапана в разрезе при замедлении 1/10 или 1/100."},
+		{"id": "ach_l3_fatigue_lesson", "title": "Урок усталости металла", "desc": "Зафиксировать отказ лепесткового клапана и изучить отличие от Уровней 1 и 2."},
 	]

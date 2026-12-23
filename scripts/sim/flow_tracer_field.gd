@@ -285,6 +285,103 @@ func sample_world_pos_level2(idx: int, pts: Array[Vector3], radii: Array[float])
 	return p + side * (r_norm * maxf(0.005, rad - 0.0055)) + Vector3(0.0, 0.0, pos_z[idx])
 
 
+func step_level3(
+	dt_s: float,
+	u_profile: PackedFloat32Array,
+	t_profile: PackedFloat32Array,
+	p_profile: PackedFloat32Array,
+	valve_flow_m_s: float,
+	valve_open_frac: float,
+	reverse_puff: float,
+	mass_flow_kg_s: float,
+	running: bool
+) -> void:
+	# Centerline space: s in [-0.22..0.0] is the open intake cage in front of the reed valve;
+	# s in [0.0..1.0] is combustor barrel + tailpipe. Cold air enters s < 0 -> +X when valve opens;
+	# hot reverse leakage puffs shoot BACKWARD (+X -> s < 0) when combustion leaks past the reed!
+	var dt: float = clampf(dt_s, 0.0, 0.05)
+	if dt <= 0.0:
+		return
+
+	var abs_mdot: float = absf(mass_flow_kg_s)
+	var emit_rate: float = clampf(abs_mdot * 16000.0 + reverse_puff * 180.0, 0.0, float(max_particles) * 4.0)
+	if running and emit_rate < 65.0:
+		emit_rate = 65.0
+	_emit_accum += emit_rate * dt
+
+	var n_cells: int = u_profile.size()
+	while _emit_accum >= 1.0 and n_cells > 0:
+		_emit_accum -= 1.0
+		var idx: int = _alloc_slot()
+		var roll: float = _rng.randf()
+		if reverse_puff > 0.08 and roll < clampf(0.18 + 0.34 * reverse_puff, 0.0, 0.52):
+			# Hot reverse-leakage tracer escaping BACKWARD through reed valve into intake cage!
+			pos_x[idx] = _rng.randf_range(-0.02, 0.06)
+			pos_y[idx] = _rng.randf_range(-0.65, 0.65)
+			pos_z[idx] = 0.004 + _rng.randf_range(-0.006, 0.006)
+			vel_x[idx] = -maxf(12.0, absf(valve_flow_m_s) * 0.85)
+			temp_k[idx] = lerpf(850.0, 1500.0, clampf(reverse_puff, 0.0, 1.0))
+			mass_frac[idx] = 0.88
+			density[idx] = SimConstants.ATM_PRESSURE_PA / (SimConstants.R_AIR * temp_k[idx])
+		elif roll < 0.48 or valve_open_frac > 0.25:
+			# Cold intake air drawn through open reed petals into combustor
+			pos_x[idx] = _rng.randf_range(-0.18, 0.01)
+			pos_y[idx] = _rng.randf_range(-0.62, 0.62)
+			pos_z[idx] = 0.004 + _rng.randf_range(-0.006, 0.006)
+			vel_x[idx] = maxf(6.0, valve_flow_m_s * 0.85)
+			temp_k[idx] = SimConstants.AMBIENT_TEMP_K
+			mass_frac[idx] = 0.0
+			density[idx] = SimConstants.AMBIENT_DENSITY_KG_M3
+		else:
+			var s0: float = _rng.randf_range(0.08, 0.72)
+			var ci: int = clampi(int(s0 * float(n_cells)), 0, n_cells - 1)
+			pos_x[idx] = s0
+			pos_y[idx] = _rng.randf_range(-0.66, 0.66)
+			pos_z[idx] = 0.004 + _rng.randf_range(-0.006, 0.006)
+			vel_x[idx] = u_profile[ci] * 45.0
+			var tk0: float = SimConstants.AMBIENT_TEMP_K + t_profile[ci] * 920.0
+			temp_k[idx] = tk0
+			mass_frac[idx] = clampf(t_profile[ci], 0.0, 1.0)
+			density[idx] = (SimConstants.ATM_PRESSURE_PA + p_profile[ci] * 6200.0) / (SimConstants.R_AIR * maxf(tk0, 220.0))
+		vel_y[idx] = 0.0
+		vel_z[idx] = 0.0
+		age_s[idx] = 0.0
+		max_age_s[idx] = _rng.randf_range(0.20, 0.50)
+		alive[idx] = 1
+		total_emitted += 1
+
+	var cnt: int = 0
+	for i: int in range(max_particles):
+		if alive[i] == 0:
+			continue
+		age_s[i] += dt
+		if age_s[i] >= max_age_s[i]:
+			alive[i] = 0
+			continue
+		var s_val: float = pos_x[i]
+		var u_phys: float = valve_flow_m_s
+		if s_val >= 0.0 and n_cells > 0:
+			var ci: int = clampi(int(clampf(s_val, 0.0, 0.999) * float(n_cells)), 0, n_cells - 1)
+			u_phys = u_profile[ci] * 45.0
+		vel_x[i] = u_phys
+		pos_x[i] += (u_phys * 0.017) * dt
+		if pos_x[i] < -0.24 or pos_x[i] > 1.12:
+			alive[i] = 0
+			continue
+		if pos_x[i] >= 0.0 and pos_x[i] <= 1.0 and n_cells > 0:
+			var ci2: int = clampi(int(clampf(pos_x[i], 0.0, 0.999) * float(n_cells)), 0, n_cells - 1)
+			var tt: float = SimConstants.AMBIENT_TEMP_K + t_profile[ci2] * 920.0
+			temp_k[i] = lerpf(temp_k[i], tt, minf(1.0, dt * 6.5))
+			mass_frac[i] = lerpf(mass_frac[i], clampf(t_profile[ci2], 0.0, 1.0), minf(1.0, dt * 5.0))
+			var pp: float = SimConstants.ATM_PRESSURE_PA + p_profile[ci2] * 6200.0
+			density[i] = pp / (SimConstants.R_AIR * maxf(temp_k[i], 220.0))
+		else:
+			temp_k[i] = lerpf(temp_k[i], SimConstants.AMBIENT_TEMP_K, minf(1.0, dt * 3.0))
+			density[i] = lerpf(density[i], SimConstants.AMBIENT_DENSITY_KG_M3, minf(1.0, dt * 4.0))
+		cnt += 1
+	active_count = cnt
+
+
 func _alloc_slot() -> int:
 	# Prefer a dead slot; fall back to ring overwrite to stay strictly within budget
 	for _k: int in range(max_particles):

@@ -19,7 +19,11 @@ func _init(custom_path: String = DEFAULT_PATH) -> void:
 	save_path = custom_path
 
 
-func load_progress(evaluator: MissionEvaluator, utube_evaluator: UTubeMissionEvaluator = null) -> void:
+func load_progress(
+	evaluator: MissionEvaluator,
+	utube_evaluator: UTubeMissionEvaluator = null,
+	valved_evaluator: ValvedMissionEvaluator = null
+) -> void:
 	if not FileAccess.file_exists(save_path):
 		return
 	var file: FileAccess = FileAccess.open(save_path, FileAccess.READ)
@@ -35,6 +39,8 @@ func load_progress(evaluator: MissionEvaluator, utube_evaluator: UTubeMissionEva
 		evaluator.load_from_dict(data["career"])
 	if utube_evaluator != null and data.has("utube_career") and typeof(data["utube_career"]) == TYPE_DICTIONARY:
 		utube_evaluator.load_from_dict(data["utube_career"])
+	if valved_evaluator != null and data.has("valved_career") and typeof(data["valved_career"]) == TYPE_DICTIONARY:
+		valved_evaluator.load_from_dict(data["valved_career"])
 	quality_preset = clampi(int(data.get("quality_preset", 2)), 0, 2)
 	particle_density = clampi(int(data.get("particle_density", quality_preset)), 0, 2)
 	sdfgi_enabled = bool(data.get("sdfgi_enabled", false))
@@ -48,9 +54,13 @@ func load_progress(evaluator: MissionEvaluator, utube_evaluator: UTubeMissionEva
 				journal.append(item)
 
 
-func save_progress(evaluator: MissionEvaluator, utube_evaluator: UTubeMissionEvaluator = null) -> bool:
+func save_progress(
+	evaluator: MissionEvaluator,
+	utube_evaluator: UTubeMissionEvaluator = null,
+	valved_evaluator: ValvedMissionEvaluator = null
+) -> bool:
 	var payload: Dictionary = {
-		"version": 2,
+		"version": 3,
 		"quality_preset": quality_preset,
 		"particle_density": particle_density,
 		"sdfgi_enabled": sdfgi_enabled,
@@ -58,6 +68,7 @@ func save_progress(evaluator: MissionEvaluator, utube_evaluator: UTubeMissionEva
 		"total_runs": total_runs,
 		"career": evaluator.to_dict() if evaluator != null else {},
 		"utube_career": utube_evaluator.to_dict() if utube_evaluator != null else {},
+		"valved_career": valved_evaluator.to_dict() if valved_evaluator != null else {},
 		"journal": journal,
 	}
 	var file: FileAccess = FileAccess.open(save_path, FileAccess.WRITE)

@@ -440,15 +440,19 @@ func _try_pickup_or_place() -> void:
 func _toggle_inspect() -> void:
 	if is_inspecting:
 		is_inspecting = false
+		_inspect_anchor_node = _inspect_anchor_node
+		_inspect_override_active = false
 		inspect_state_changed.emit(false, "")
 		return
 	if held_part != null:
+		_inspect_override_active = false
 		_inspect_target_pos = held_part.global_position
 		_inspect_dist = 0.34
 		_inspect_target_dist = 0.34
 		is_inspecting = true
 		inspect_state_changed.emit(true, held_part.display_name_ru)
 	elif _inspect_anchor_node != null:
+		_inspect_override_active = false
 		_inspect_target_pos = _inspect_anchor_node.global_position + Vector3(0.0, 0.14, 0.0)
 		_inspect_dist = 0.44
 		_inspect_target_dist = 0.44
@@ -460,8 +464,33 @@ func _toggle_inspect() -> void:
 		inspect_state_changed.emit(true, "Стенд Уровня 1")
 
 
+var _inspect_override_active: bool = false
+
+
+func focus_inspect_point(world_pos: Vector3, label_ru: String, dist: float = 0.24) -> void:
+	_inspect_override_active = true
+	_inspect_target_pos = world_pos
+	_inspect_dist = dist
+	_inspect_target_dist = dist
+	_inspect_yaw = -0.52
+	_inspect_target_yaw = -0.52
+	_inspect_pitch = -0.10
+	_inspect_target_pitch = -0.10
+	is_inspecting = true
+	inspect_state_changed.emit(true, label_ru)
+
+
+func exit_inspect() -> void:
+	if is_inspecting:
+		is_inspecting = false
+		_inspect_override_active = false
+		inspect_state_changed.emit(false, "")
+
+
 func _update_inspect_camera(weight: float) -> void:
-	if held_part != null:
+	if _inspect_override_active:
+		pass
+	elif held_part != null:
 		_inspect_target_pos = held_part.global_position
 	elif _inspect_anchor_node != null:
 		_inspect_target_pos = _inspect_anchor_node.global_position + Vector3(0.0, 0.14, 0.0)

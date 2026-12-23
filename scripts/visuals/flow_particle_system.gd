@@ -137,8 +137,50 @@ func update_level2(
 		var spd: float = absf(field.vel_x[i])
 		var streak_len: float = clampf(0.008 + spd * 0.0007, 0.008, 0.028)
 		var streak_w: float = clampf(0.0020 + field.mass_frac[i] * 0.0018, 0.0020, 0.0040)
-		var basis: Basis = Basis(side * streak_w, tang * streak_len, Vector3.FORWARD * streak_w)
-		_mm.set_instance_transform(out_idx, Transform3D(basis, world_p))
+		out_idx += 1
+	_mm.visible_instance_count = out_idx
+
+
+func update_level3(
+	dt_s: float,
+	u_profile: PackedFloat32Array,
+	t_profile: PackedFloat32Array,
+	p_profile: PackedFloat32Array,
+	valve_flow_m_s: float,
+	valve_open_frac: float,
+	reverse_puff: float,
+	mass_flow_kg_s: float,
+	running: bool,
+	valve_x_m: float,
+	tail_x_m: float,
+	center_y_m: float,
+	comb_r_m: float,
+	tail_r_m: float,
+	lights_off: bool
+) -> void:
+	field.step_level3(dt_s, u_profile, t_profile, p_profile, valve_flow_m_s, valve_open_frac, reverse_puff, mass_flow_kg_s, running)
+	var out_idx: int = 0
+	var dark_boost: float = 1.65 if lights_off else 1.0
+	var span_x: float = maxf(0.15, tail_x_m - valve_x_m)
+	for i: int in range(field.max_particles):
+		if field.alive[i] == 0:
+			continue
+		var life_t: float = clampf(field.age_s[i] / maxf(field.max_age_s[i], 0.01), 0.0, 1.0)
+		var fade: float = sin(life_t * PI)
+		var tk: float = field.temp_k[i]
+		var col: Color = ThermoOptics.blackbody_rgb(tk)
+		var alpha: float = ThermoOptics.thermal_opacity(tk, field.density[i], field.mass_frac[i]) * fade
+		var s_val: float = field.pos_x[i]
+		var world_x: float = valve_x_m + s_val * span_x
+		var rad_here: float = comb_r_m if s_val < 0.24 else (lerpf(comb_r_m, tail_r_m, clampf((s_val - 0.24) / 0.16, 0.0, 1.0)) if s_val < 0.40 else tail_r_m)
+		var world_y: float = center_y_m + field.pos_y[i] * maxf(0.008, rad_here - 0.006)
+		var dir: Vector3 = Vector3.RIGHT if field.vel_x[i] >= 0.0 else Vector3.LEFT
+		var side: Vector3 = Vector3.UP
+		var spd: float = absf(field.vel_x[i])
+		var streak_len: float = clampf(0.008 + spd * 0.0007, 0.008, 0.028)
+		var streak_w: float = clampf(0.0020 + field.mass_frac[i] * 0.0018, 0.0020, 0.0040)
+		var basis: Basis = Basis(side * streak_w, dir * streak_len, Vector3.FORWARD * streak_w)
+		_mm.set_instance_transform(out_idx, Transform3D(basis, Vector3(world_x, world_y, field.pos_z[i])))
 		_mm.set_instance_color(out_idx, Color(col.r, col.g, col.b, alpha))
 		var hdr: float = clampf((tk - 520.0) / 1100.0, 0.0, 1.1) * dark_boost
 		_mm.set_instance_custom_data(out_idx, Color(hdr, field.density[i], field.mass_frac[i], alpha))

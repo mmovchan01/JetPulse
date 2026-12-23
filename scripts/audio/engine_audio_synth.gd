@@ -30,6 +30,10 @@ var _shatter_env: float = 0.0
 var _overheat_env: float = 0.0
 var _misfire_env: float = 0.0
 var _misfire_is_rich: bool = false
+var _last_valve_impact_cnt: int = 0
+var _last_valve_broken: bool = false
+var _reed_clap_env: float = 0.0
+var _reed_snap_env: float = 0.0
 
 
 func _ready() -> void:
@@ -253,6 +257,105 @@ func synthesize_utube(s: UTubeState, time_scale: float, paused: bool) -> void:
 			_misfire_env *= 0.9994
 		if _overheat_env > 0.001:
 			out += (_rng.randf_range(-0.35, 0.35) + sin(_phase * 0.5) * 0.30) * _overheat_env
+			_overheat_env *= 0.9995
+
+		out = clampf(out * mute_gain, -0.95, 0.95)
+		_playback.push_frame(Vector2(out, out))
+
+
+func reset_valved_counters(s: ValvedState) -> void:
+	_last_misfire_cnt = s.misfire_event_counter
+	_last_overheat_cnt = s.overheat_event_counter
+	_last_valve_impact_cnt = s.valve_impact_count
+	_last_valve_broken = s.valve_broken
+	_reed_clap_env = 0.0
+	_reed_snap_env = 0.0
+	_bp_y1 = 0.0; _bp_y2 = 0.0; _bp_x1 = 0.0; _bp_x2 = 0.0
+
+
+func synthesize_valved(s: ValvedState, time_scale: float, paused: bool) -> void:
+	if not _active or _playback == null:
+		return
+
+	if s.overheat_event_counter > _last_overheat_cnt:
+		_last_overheat_cnt = s.overheat_event_counter
+		_overheat_env = 0.95
+	if s.misfire_event_counter > _last_misfire_cnt:
+		_last_misfire_cnt = s.misfire_event_counter
+		_misfire_env = 0.85
+		_misfire_is_rich = s.equivalence_ratio > 2.15
+	if s.valve_impact_count > _last_valve_impact_cnt:
+		_last_valve_impact_cnt = s.valve_impact_count
+		_reed_clap_env = minf(1.0, 0.45 + 0.55 * s.valve_impact_norm)
+	if s.valve_broken and not _last_valve_broken:
+		_last_valve_broken = true
+		_reed_snap_env = 1.0
+	elif not s.valve_broken:
+		_last_valve_broken = false
+
+	var frames: int = _playback.get_frames_available()
+	if frames <= 0:
+		return
+
+	var mute_gain: float = 0.0 if paused else volume
+	var slow_pitch: float = clampf(time_scale, 0.16, 1.0)
+	if time_scale < 0.05:
+		mute_gain *= 0.30
+
+	# Brassy quarter-wave bark + metallic reed-seat clatter driven by actual valve FSI
+	var base_hz: float = s.pulse_freq_hz if s.pulse_freq_hz > 25.0 else s.theoretical_freq_hz
+	var freq: float = clampf(base_hz, 40.0, 320.0) * slow_pitch
+	var running_amp: float = clampf(s.combustion_intensity * 0.90, 0.0, 1.0) if s.running else 0.0
+	var leak_amt: float = clampf(s.reverse_leak_frac + s.reverse_puff_intensity * 0.4, 0.0, 1.0)
+	var spark_on: bool = s.igniter_active and not s.failed and s.assembly_complete
+
+	var res_hz: float = clampf(freq * 2.45, 110.0, 2900.0)
+	var omega: float = TAU * res_hz / MIX_RATE
+	var sn: float = sin(omega)
+	var cs: float = cos(omega)
+	var alpha: float = sn / (2.0 * 2.5)
+	var a0_inv: float = 1.0 / (1.0 + alpha)
+	var b0: float = alpha * a0_inv
+	var b2: float = -alpha * a0_inv
+	var a1: float = (-2.0 * cs) * a0_inv
+	var a2: float = (1.0 - alpha) * a0_inv
+
+	for _i: int in range(frames):
+		var out: float = 0.0
+		if running_amp > 0.005:
+			_phase = fposmod(_phase + TAU * freq / MIX_RATE, TAU)
+			var p1: float = sin(_phase)
+			var bark: float = pow(maxf(0.0, p1), 3.1) * 1.55 - 0.30 * maxf(0.0, -p1)
+			var harm3: float = 0.42 * sin(_phase * 3.0)
+			var harm5: float = 0.24 * sin(_phase * 5.0)
+			var white: float = _rng.randf_range(-1.0, 1.0)
+			_noise_lp = lerpf(_noise_lp, white, 0.28 + 0.14 * leak_amt)
+			var gate: float = 0.20 + 0.80 * pow(0.5 + 0.5 * p1, 2.0)
+			var leak_chuff: float = _noise_lp * 0.65 * leak_amt * (0.4 + 0.6 * maxf(0.0, -p1))
+			var exc: float = (bark + harm3 + harm5) * 0.26 + _noise_lp * 0.48 * gate + leak_chuff
+
+			var bp: float = b0 * exc + b2 * _bp_x2 - a1 * _bp_y1 - a2 * _bp_y2
+			_bp_x2 = _bp_x1; _bp_x1 = exc
+			_bp_y2 = _bp_y1; _bp_y1 = clampf(bp, -2.0, 2.0)
+			out += (exc * 0.26 + bp * 0.54) * running_amp
+
+		if _reed_clap_env > 0.002:
+			_crack_phase = fposmod(_crack_phase + TAU * 1680.0 * slow_pitch / MIX_RATE, TAU)
+			out += (sin(_crack_phase) * 0.38 + _rng.randf_range(-0.24, 0.24)) * _reed_clap_env * 0.55
+			_reed_clap_env *= 0.9945
+		if _reed_snap_env > 0.002:
+			_crack_phase = fposmod(_crack_phase + TAU * 3100.0 / MIX_RATE, TAU)
+			out += (sin(_crack_phase) * 0.60 + _rng.randf_range(-0.45, 0.45)) * _reed_snap_env
+			_reed_snap_env *= 0.9985
+		if spark_on and _rng.randf() < (18.0 / MIX_RATE):
+			out += _rng.randf_range(-0.30, 0.30)
+		if _misfire_env > 0.001:
+			var wn: float = _rng.randf_range(-1.0, 1.0)
+			_noise_lp = lerpf(_noise_lp, wn, 0.08)
+			out += _noise_lp * 0.48 * _misfire_env
+			_misfire_env *= 0.9994
+		if _overheat_env > 0.001:
+			out += (_rng.randf_range(-0.35, 0.35) + sin(_phase * 0.5) * 0.28) * _overheat_env
 			_overheat_env *= 0.9995
 
 		out = clampf(out * mute_gain, -0.95, 0.95)

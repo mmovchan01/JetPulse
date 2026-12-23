@@ -13,6 +13,8 @@ var wall_c_samples: PackedFloat32Array = PackedFloat32Array()
 var strobe_active: bool = false
 var strobe_phase_deg: float = 90.0
 var is_utube_mode: bool = false
+var is_valved_mode: bool = false
+var valve_open_samples: PackedFloat32Array = PackedFloat32Array()
 
 
 func _ready() -> void:
@@ -25,7 +27,8 @@ func update_waveforms(
 	thrust_data: PackedFloat32Array = PackedFloat32Array(),
 	wall_c_data: PackedFloat32Array = PackedFloat32Array(),
 	strobe_on: bool = false,
-	phase_deg: float = 90.0
+	phase_deg: float = 90.0,
+	valve_data: PackedFloat32Array = PackedFloat32Array()
 ) -> void:
 	dp_samples = dp_data
 	v_samples = v_data
@@ -33,6 +36,7 @@ func update_waveforms(
 	wall_c_samples = wall_c_data
 	strobe_active = strobe_on
 	strobe_phase_deg = phase_deg
+	valve_open_samples = valve_data
 	queue_redraw()
 
 
@@ -60,11 +64,11 @@ func _draw() -> void:
 		draw_line(Vector2(0.0, gy), Vector2(w, gy), col_r, 1.0)
 	draw_rect(Rect2(0.5, 0.5, w - 1.0, osc_h - 1.0), Color(1.0, 1.0, 1.0, 0.09), false, 1.0)
 
-	var dp_scale: float = 10000.0 if is_utube_mode else 2200.0
-	var v_scale: float = 45.0 if is_utube_mode else 60.0
-	var thr_scale: float = 140.0 if is_utube_mode else 30.0
-	var thr_goal: float = 35.0 if is_utube_mode else 5.0
-	var temp_scale: float = 920.0 if is_utube_mode else 520.0
+	var dp_scale: float = 10000.0 if (is_utube_mode or is_valved_mode) else 2200.0
+	var v_scale: float = 120.0 if is_valved_mode else (45.0 if is_utube_mode else 60.0)
+	var thr_scale: float = 160.0 if is_valved_mode else (140.0 if is_utube_mode else 30.0)
+	var thr_goal: float = 65.0 if is_valved_mode else (35.0 if is_utube_mode else 5.0)
+	var temp_scale: float = 680.0 if is_valved_mode else (920.0 if is_utube_mode else 520.0)
 
 	var mid_y: float = osc_h * 0.52
 	if dp_samples.size() >= 2:
@@ -87,6 +91,15 @@ func _draw() -> void:
 		draw_polyline(pts_v, Color(0.28, 0.80, 0.96, 0.20), 3.8, true)
 		draw_polyline(pts_v, Color(0.32, 0.84, 0.98, 0.92), 1.35, true)
 
+	if is_valved_mode and valve_open_samples.size() >= 2:
+		var pts_o: PackedVector2Array = PackedVector2Array()
+		pts_o.resize(valve_open_samples.size())
+		for k: int in range(valve_open_samples.size()):
+			var ox: float = float(k) / float(valve_open_samples.size() - 1) * w
+			var norm_o: float = clampf(valve_open_samples[k], 0.0, 1.0)
+			pts_o[k] = Vector2(ox, (osc_h - 10.0) - norm_o * (osc_h * 0.62))
+		draw_polyline(pts_o, Color(0.35, 0.96, 0.62, 0.92), 1.4, true)
+
 	if strobe_active:
 		var sx: float = clampf(strobe_phase_deg / 360.0, 0.0, 1.0) * w
 		draw_line(Vector2(sx, 0.0), Vector2(sx, osc_h), Color(0.98, 0.88, 0.30, 0.90), 1.5)
@@ -95,9 +108,11 @@ func _draw() -> void:
 			draw_string(font, Vector2(label_x, osc_h - 4.0), "%.0f°" % strobe_phase_deg, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.98, 0.88, 0.30, 0.96))
 
 	if font != null:
-		draw_rect(Rect2(3.0, 2.0, 128.0, 12.0), Color(0.032, 0.044, 0.055, 0.78), true)
-		draw_string(font, Vector2(6.0, 11.0), "ΔP изгиб ±10 кПа / u" if is_utube_mode else "Давление  +2,2 кПа / v", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.68, 0.76, 0.84, 0.92))
-		draw_string(font, Vector2(6.0, osc_h - 4.0), "−10 кПа" if is_utube_mode else "−2,2 кПа", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.62, 0.70, 0.78, 0.84))
+		draw_rect(Rect2(3.0, 2.0, 152.0 if is_valved_mode else 128.0, 12.0), Color(0.032, 0.044, 0.055, 0.78), true)
+		var top_lbl: String = "ΔP кл. ±10 кПа / u / клап." if is_valved_mode else ("ΔP изгиб ±10 кПа / u" if is_utube_mode else "Давление  +2,2 кПа / v")
+		var bot_lbl: String = "−10 кПа" if (is_utube_mode or is_valved_mode) else "−2,2 кПа"
+		draw_string(font, Vector2(6.0, 11.0), top_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.68, 0.76, 0.84, 0.92))
+		draw_string(font, Vector2(6.0, osc_h - 4.0), bot_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.62, 0.70, 0.78, 0.84))
 		draw_string(font, Vector2(w - 14.0, mid_y - 3.0), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.24, 0.89, 0.71, 0.82))
 
 	# --- Bottom: 12 s trend (thrust & wall temp) ---
@@ -135,7 +150,9 @@ func _draw() -> void:
 		draw_polyline(pts_w, Color(0.91, 0.33, 0.27, 0.92), 1.45, true)
 
 	if font != null:
-		draw_string(font, Vector2(6.0, tr_y + 11.0), "Тяга 140 гс / Изгиб 940 °C" if is_utube_mode else "Тяга 30 гс / Стенка 540 °C", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.68, 0.76, 0.84, 0.92))
+		var tr_lbl: String = "Тяга 160 гс / Клапан 700 °C" if is_valved_mode else ("Тяга 140 гс / Изгиб 940 °C" if is_utube_mode else "Тяга 30 гс / Стенка 540 °C")
+		var goal_lbl: String = "65 гс" if is_valved_mode else ("35 гс" if is_utube_mode else "5 гс")
+		draw_string(font, Vector2(6.0, tr_y + 11.0), tr_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.68, 0.76, 0.84, 0.92))
 		draw_string(font, Vector2(6.0, tr_y + tr_h - 3.0), "−12 с", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.62, 0.70, 0.78, 0.84))
 		draw_string(font, Vector2(w - 22.0, tr_y + tr_h - 3.0), "0 с", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.62, 0.70, 0.78, 0.84))
-		draw_string(font, Vector2(w - 34.0, target_5_y - 3.0), "35 гс" if is_utube_mode else "5 гс", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.24, 0.89, 0.71, 0.94))
+		draw_string(font, Vector2(w - 34.0, target_5_y - 3.0), goal_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.24, 0.89, 0.71, 0.94))

@@ -117,3 +117,19 @@
   - **Level 1 (`data/vessels.json`)**: `ALUMINUM_CAN` (`0.50 L`, `85 kPa`), `GLASS_JAR` (`1.20 L`, `45 kPa`, brittle `36 MPa`), `STEEL_CAN` (`1.80 L`, `110 kPa`), **`SMALL_TIN_CAN`** (`0.25 L`, `0.022 kg`, `763 K`, `65 kPa` — faster Hz & faster heating), and sandbox-only **`VIRTUAL_20L`** (`20.0 L`, `2.60 kg`, `1023 K`, **`18 kPa`** — dramatically lower Hz `~26–41 Hz`, ultra-slow thermal response, high peak pressure triggering **`OVERPRESSURE`** failure when fuel charge exceeds structural limit).
   - **Level 2 (`data/utube_vessels.json`)**: `STAINLESS_STEEL` (`1.15 m`), `MILD_STEEL` (`1.15 m`), `THIN_ALUMINUM` (`1.15 m`), **`SMALL_TIN_CAN`** (`0.78 m`, `0.17 kg`), and sandbox-only **`VIRTUAL_20L`** (`1.65 m`, `0.020 m³`, `2.90 kg`, `22 kPa`). Thermal heat-rate multiplier derives directly from `REF_THERMAL_MASS_J_K / (wall_mass_kg * wall_cp_j_kg_k)`.
 - **Explicit safety disclaimer:** Real large heated/pressurized vessels carry severe explosion hazard. The simulator provides **no** real-world build dimensions, instructions, or safety bypass guidance; `VIRTUAL_20L` is a purely virtual educational model showing how volume scales frequency, thermal inertia, and pressure risk.
+
+---
+
+## Stage 4 — Level 3: Valved Reed Pulsejet (`ValvedSim`, `data/valved_presets.json`)
+- **Coupled 1-DOF reed oscillator + 1D closed-open quarter-wave (`λ/4`) staggered-grid pipe** (`N=18`, `SUBSTEPS_PER_DT=4`, `DT=0.00025 s`, `GAMMA_HOT=1.36`, `FORCE_AREA_M2=0.00125`, `0.9 ms` first-order combustion lag `_q_ema`). **Zero predetermined valve sine frequency** — valve lift, velocity, seat impacts, bounce, and flutter emerge directly from `ΔP = -p[0]`, temperature-softened reed stiffness `k(T, wear)`, preload, viscous damping, and penalty contact (`k_contact = 6500 N/m`, `ζ_contact = 0.72`).
+- **Two-way flow coupling & permanent degradation:**
+  - Live orifice area `a_open = max(leak_area, a_max * (0.005 + 0.995 * lift_frac))`; `cd_eff = 0.78` forward intake (`+u[0]`), `0.56` reverse hot blowback (`-u[0]`).
+  - Combustion scaling `seal_eff = clamp(1 - leak_frac * 0.62, 0.16, 1.0)` — worn/warped/broken valves lose sealing, suffer blowback heating (`t_const = 5.2 s / heat_rate_mult`), and lose net forward thrust (`F_tail - F_reverse_loss`).
+  - Seat wear accumulates from closing impact speeds (`> 0.22 m/s`) and high-temperature oxidation (`> 0.74 * T_limit`); Basquin-like cyclic bending fatigue amplifies with temperature up to `4×` and triggers **`VALVE_FATIGUE_FRACTURE`** at `fatigue = 1.0` (`petal 0` visibly snaps shorter and permanently bent open) or **`VALVE_OVERHEAT_WARP`** at `seat_temp_limit_k`.
+  - Acoustic loss-of-lock guard stops unphysical steady flat burning (`p_valve_amp_pa < 95 Pa` when not igniting → `FLAMEOUT`).
+- **Verified Python mirror results (`scripts/sim/valved_sim.gd` exact + `data/valved_presets.json`):**
+  - `SPRING_STEEL_NEW` (`thr=0.54, 6.0 s`): `115.0 Hz`, `78.9 gf`, `0.9 %` leak, `p_valve/p_tail = 3602/346 Pa` (**10.4×** λ/4 antinode!), `Tv = 149.4 °C`, `wear = 1.7 %`, `fatigue = 2.1 %`, `impacts = 645`.
+  - `SPRING_STEEL_WORN` (`thr=0.54, 6.0 s`): `124.4 Hz`, `53.5 gf`, `9.7 %` leak (**10.8×** blowback!), `Tv = 199.5 °C`, `wear = 39.4 %`, `fatigue = 64.7 %`. Swapping `WORN → NEW`: **`+47.5 %` thrust**, **`−90.7 %` reverse leakage**.
+  - `TITANIUM_ALLOY` (`thr=0.54, 6.0 s`): `171.1 Hz`, `91.2 gf`, `0.7 %` leak, `Tv = 132.8 °C`, `fatigue = 0.6 %`.
+  - `THIN_SHIM_FRAGILE` (`thr=0.70, 9.0 s`): **`VALVE_FATIGUE_FRACTURE`** at `fatigue = 100.0 %`, `20.5 %` leak, `Tv = 231.9 °C`.
+- **Honest limitations:** Reduced-order 1D + 1-DOF educational model (no 3D modal FEM, vortex shedding, or multi-blade structural interference). Due to nonlinear reed-acoustic frequency locking and contact bounce, coupled operating frequency is **not strictly monotonic** in pipe length (`0.68..1.18 m`) or alloy mass compared to rigid-wall `c / (4·L_eff)` scaling. Subsonic exhaust → `show_shock_diamonds == false`.
