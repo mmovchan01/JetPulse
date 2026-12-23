@@ -473,6 +473,26 @@ func step_level4(
 	active_count = cnt
 
 
+func step_level5(
+	dt_s: float,
+	u_profile: PackedFloat32Array,
+	t_profile: PackedFloat32Array,
+	p_profile: PackedFloat32Array,
+	mdot_air_kg_s: float,
+	n_norm: float,
+	flame_lit: bool,
+	surge_intensity: float,
+	surge_phase: float,
+	crouch_factor: float
+) -> void:
+	# Inline single-axis turbojet: straight-through airflow from intake [-0.28..0.0]
+	# -> compressor [0.16..0.36] -> annular combustor [0.36..0.62] -> turbine/nozzle [0.62..1.30]
+	step_level4(
+		dt_s, u_profile, t_profile, p_profile, mdot_air_kg_s, n_norm,
+		flame_lit, surge_intensity, surge_phase, crouch_factor
+	)
+
+
 func _alloc_slot() -> int:
 	# Prefer a dead slot; fall back to ring overwrite to stay strictly within budget
 	for _k: int in range(max_particles):

@@ -64,3 +64,14 @@ Node 4 is now **implemented** (`implemented=true`, gated behind mastering Level 
 4. **`l4_surge_diag` — «Диагностика помпажа компрессора»**: вызвать неустойчивость компрессора (`RESTRICTED_SURGE_RIG` или дросселирование впуска) и подтвердить разбор/наблюдение.
 5. **`l4_safety_lesson` — «Пределы температуры и смазки»**: зафиксировать и разобрать хотя бы один причинный отказ (`HOT_START`, `OVERTEMP_TURBINE`, `LUBRICATION_FAILURE`, `BEARING_SEIZURE`, `LEAN_FLAMEOUT` или `RICH_FLAMEOUT`).
 - **4 Level 4 achievements**: «Чистый розжиг турбины», «Поток без клапанов», «Диагност помпажа», «Защита турбины и масла».
+
+---
+
+## Stage 6 — Level 5 Missions (Small Turbojet, Career Finale)
+Node 5 is now **implemented** (`implemented=true`, unlocked by mastering Level 4; `[DEV] Выбор уровня` permits direct testing). Persisted in `SaveManager` JSON **v5** (`turbojet_career`). Completing all 5 missions triggers the **Career Finale Summary Screen** (`show_career_finale_screen`) displaying real accumulated statistics across all 5 engines (21 total career missions, `SaveManager.total_runs`).
+1. **`l5_clean_cycle` — «Сборка, запуск и малый газ»**: собрать 5 узлов ТРД, раскрутить стартером, снять стоп-кран, дать искру и удержать устойчивый малый газ (`≥ 2.5 с`, `TIT < 780 °C`). Открывает **Песочницу ТРД** (площадь сопла, напор компрессора, инерция ротора).
+2. **`l5_transient_thrust` — «Приёмистость и измерение тяги»**: плавно перевести РУД с малого газа на высокий режим (`ΔRPM ≥ 40,000` и тяга `≥ 35 Н` на тензодатчике).
+3. **`l5_hot_start_recovery` — «Горячий пуск и восстановление»**: довести двигатель до моделируемого `HOT_START`, перекрыть топливо, охладить турбину продувкой стартером ниже `250 °C`, снять блокировку и чисто перезапустить ТРД.
+4. **`l5_limits_diag` — «Пределы ТРД: помпаж / перегрев / разнос»**: добиться реального срабатывания предела и подтвердить разбор.
+5. **`l5_shutdown_restart` — «Штатный останов и повторный пуск»**: на рабочем режиме (`> 60,000 RPM`) закрыть стоп-кран, дождаться выбега ниже `18,000 RPM` и чисто перезапустить двигатель выше `55,000 RPM`.
+- **5 Level 5 achievements**: «Чистый запуск ТРД», «Мастер приёмистости», «Хладнокровная продувка», «Аналитик пределов», «Полный цикл ТРД».

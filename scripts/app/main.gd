@@ -11,6 +11,7 @@ var stand_visual: JamJarVisual
 var utube_visual: UTubeVisual
 var valved_visual: ValvedVisual
 var turbine_visual: TurbineVisual
+var turbojet_visual: TurbojetVisual
 var audio_synth: EngineAudioSynth
 var hud: HudController
 
@@ -19,11 +20,13 @@ var sim: JamJarSim
 var utube_sim: UTubeSim
 var valved_sim: ValvedSim
 var turbine_sim: TurbineSim
+var turbojet_sim: TurbojetSim
 var time_control: TimeControl
 var evaluator: MissionEvaluator
 var utube_evaluator: UTubeMissionEvaluator
 var valved_evaluator: ValvedMissionEvaluator
 var turbine_evaluator: TurbineMissionEvaluator
+var turbojet_evaluator: TurbojetMissionEvaluator
 var save_manager: SaveManager
 
 var cutaway_enabled: bool = false
@@ -35,6 +38,7 @@ var _loose_parts: Array[LoosePart] = []
 var _utube_parts: Array[LoosePart] = []
 var _valved_parts: Array[LoosePart] = []
 var _turbine_parts: Array[LoosePart] = []
+var _turbojet_parts: Array[LoosePart] = []
 var _save_timer_s: float = 0.0
 
 
@@ -59,13 +63,18 @@ func _ready() -> void:
 	turbine_sim.params.oil_system_installed = false
 	turbine_sim.reset(true)
 
+	turbojet_sim = TurbojetSim.new(TurbojetParams.RigPreset.STANDARD_KJ80)
+	turbojet_sim.params.set_assembly(false, false, false, false, false)
+	turbojet_sim.reset(false)
+
 	time_control = TimeControl.new(SimConstants.DEFAULT_FIXED_DT_S)
 	evaluator = MissionEvaluator.new()
 	utube_evaluator = UTubeMissionEvaluator.new()
 	valved_evaluator = ValvedMissionEvaluator.new()
 	turbine_evaluator = TurbineMissionEvaluator.new()
+	turbojet_evaluator = TurbojetMissionEvaluator.new()
 	save_manager = SaveManager.new()
-	save_manager.load_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+	save_manager.load_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 
 	workshop = WorkshopBuilder.new()
 	add_child(workshop)
@@ -99,14 +108,22 @@ func _ready() -> void:
 	add_child(turbine_visual)
 	turbine_visual.set_particle_density(save_manager.particle_density)
 
+	turbojet_visual = TurbojetVisual.new()
+	turbojet_visual.position = Vector3(WorkshopBuilder.BENCH_POS.x, WorkshopBuilder.BENCH_TOP_Y, WorkshopBuilder.BENCH_POS.z)
+	turbojet_visual.visible = false
+	add_child(turbojet_visual)
+	turbojet_visual.set_particle_density(save_manager.particle_density)
+
 	_spawn_workbench_parts()
 	_spawn_utube_parts()
 	_spawn_valved_parts()
 	_spawn_turbine_parts()
+	_spawn_turbojet_parts()
 	_set_stand_collision_enabled(stand_visual, true)
 	_set_stand_collision_enabled(utube_visual, false)
 	_set_stand_collision_enabled(valved_visual, false)
 	_set_stand_collision_enabled(turbine_visual, false)
+	_set_stand_collision_enabled(turbojet_visual, false)
 
 	player = PlayerController.new()
 	player.position = Vector3(0.0, 0.05, -0.35)
@@ -186,7 +203,34 @@ func _process(delta: float) -> void:
 	if player.current_target_node != null and player.current_target_node.has_meta("interact_id"):
 		hov_id = str(player.current_target_node.get_meta("interact_id"))
 
-	if active_level == 4:
+	if active_level == 5:
+		var intake_wp5: Vector3 = turbojet_visual.global_position + Vector3(TurbojetVisual.INTAKE_X, TurbojetVisual.CENTER_Y, 0.0)
+		var dist_in5: float = player.camera.global_position.distance_to(intake_wp5)
+		turbojet_sim.state.intake_crouch_factor = clampf((0.95 - dist_in5) / 0.55, 0.0, 1.0) if player.is_crouching else 0.0
+		var steps5: int = time_control.advance_turbojet(turbojet_sim, delta)
+		var dt5: float = float(steps5) * 0.002
+		if dt5 > 0.0:
+			var new5: Array[String] = turbojet_evaluator.evaluate(turbojet_sim.state, cutaway_enabled)
+			for n5: String in new5:
+				hud.push_toast(n5)
+			var je5: Array[Dictionary] = turbojet_evaluator.pop_journal()
+			if not je5.is_empty():
+				save_manager.append_journal(je5)
+				save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
+			if turbojet_evaluator.is_level5_mastered() and not new5.is_empty():
+				hud.show_career_finale_screen(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator, save_manager)
+				player.set_input_locked(true)
+				time_control.paused = true
+		var ds5: TurbojetState = time_control.get_display_turbojet_state(turbojet_sim)
+		turbojet_visual.update_from_state(ds5, turbojet_sim.params, cutaway_enabled, dt5 if dt5 > 0.0 else 0.016 * time_control.get_time_scale())
+		workshop.update_exposure_and_glow(delta, ds5.combustion_intensity * 0.90 if ds5.flame_lit else 0.0)
+		audio_synth.synthesize_turbojet(turbojet_sim.state, time_control.get_time_scale(), time_control.paused)
+		hud.update_turbojet_hud(
+			ds5, turbojet_sim.params, evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator,
+			time_control, save_manager, player.current_prompt_ru, cutaway_enabled, lights_on,
+			_inspect_label_ru if _inspect_active else "", player.cursor_free
+		)
+	elif active_level == 4:
 		var intake_wp: Vector3 = turbine_visual.get_intake_world_pos()
 		var dist_in: float = player.camera.global_position.distance_to(intake_wp)
 		turbine_sim.state.intake_crouch_factor = clampf((0.95 - dist_in) / 0.55, 0.0, 1.0) if player.is_crouching else 0.0
@@ -199,7 +243,7 @@ func _process(delta: float) -> void:
 			var je4: Array[Dictionary] = turbine_evaluator.pop_journal()
 			if not je4.is_empty():
 				save_manager.append_journal(je4)
-				save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+				save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 			if turbine_evaluator.is_level4_mastered() and not new4.is_empty():
 				hud.show_level4_complete_screen(turbine_evaluator)
 				player.set_input_locked(true)
@@ -223,7 +267,7 @@ func _process(delta: float) -> void:
 			var ne3: Array[Dictionary] = valved_evaluator.drain_journal_entries()
 			if not ne3.is_empty():
 				save_manager.append_journal(ne3)
-				save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+				save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 			if valved_evaluator.consume_all_complete_flag():
 				hud.show_level3_complete_screen(valved_evaluator)
 				player.set_input_locked(true)
@@ -250,7 +294,7 @@ func _process(delta: float) -> void:
 			var ne2: Array[Dictionary] = utube_evaluator.drain_journal_entries()
 			if not ne2.is_empty():
 				save_manager.append_journal(ne2)
-				save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+				save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 			if utube_evaluator.consume_all_complete_flag():
 				hud.show_level2_complete_screen(utube_evaluator)
 				player.set_input_locked(true)
@@ -277,7 +321,7 @@ func _process(delta: float) -> void:
 			var new_entries: Array[Dictionary] = evaluator.drain_journal_entries()
 			if not new_entries.is_empty():
 				save_manager.append_journal(new_entries)
-				save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+				save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 			if evaluator.consume_all_complete_flag():
 				hud.show_mission_complete_screen(evaluator)
 				player.set_input_locked(true)
@@ -300,16 +344,16 @@ func _process(delta: float) -> void:
 	_save_timer_s += delta
 	if _save_timer_s >= 10.0:
 		_save_timer_s = 0.0
-		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 
 
 func _exit_tree() -> void:
 	if not skip_save_on_exit and save_manager != null and evaluator != null:
-		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 
 
 func switch_to_level(level_id: int) -> void:
-	var target: int = clampi(level_id, 1, 4)
+	var target: int = clampi(level_id, 1, 5)
 	active_level = target
 	cutaway_enabled = false
 	player.exit_inspect()
@@ -319,14 +363,17 @@ func switch_to_level(level_id: int) -> void:
 	var is_l2: bool = (target == 2)
 	var is_l3: bool = (target == 3)
 	var is_l4: bool = (target == 4)
+	var is_l5: bool = (target == 5)
 	stand_visual.visible = is_l1
 	utube_visual.visible = is_l2
 	valved_visual.visible = is_l3
 	turbine_visual.visible = is_l4
+	turbojet_visual.visible = is_l5
 	_set_stand_collision_enabled(stand_visual, is_l1)
 	_set_stand_collision_enabled(utube_visual, is_l2)
 	_set_stand_collision_enabled(valved_visual, is_l3)
 	_set_stand_collision_enabled(turbine_visual, is_l4)
+	_set_stand_collision_enabled(turbojet_visual, is_l5)
 	for lp: LoosePart in _loose_parts:
 		lp.visible = is_l1
 		lp.set_collision_layer_value(2, is_l1)
@@ -339,9 +386,16 @@ func switch_to_level(level_id: int) -> void:
 	for tp: LoosePart in _turbine_parts:
 		tp.visible = is_l4
 		tp.set_collision_layer_value(2, is_l4)
-	player.set_inspect_anchor(turbine_visual if is_l4 else (valved_visual if is_l3 else (utube_visual if is_l2 else stand_visual)))
+	for jp: LoosePart in _turbojet_parts:
+		jp.visible = is_l5
+		jp.set_collision_layer_value(2, is_l5)
+	player.set_inspect_anchor(turbojet_visual if is_l5 else (turbine_visual if is_l4 else (valved_visual if is_l3 else (utube_visual if is_l2 else stand_visual))))
 	hud.set_active_level(target)
-	if is_l4:
+	if is_l5:
+		audio_synth.reset_turbojet_counters(turbojet_sim.state)
+		turbojet_evaluator.reset_run_trackers(turbojet_sim.state)
+		hud.push_toast("Уровень 5: Малый ТРД (финал карьеры — без форсажа и фальшивых скачков Маха)")
+	elif is_l4:
 		audio_synth.reset_turbine_counters(turbine_sim.state)
 		turbine_evaluator.reset_run_trackers(turbine_sim.state)
 		hud.push_toast("Уровень 4: Газовая турбина на базе ТКР (непрерывный цикл Брайтона)")
@@ -504,6 +558,27 @@ func _spawn_turbine_parts() -> void:
 		_turbine_parts.append(part)
 
 
+func _spawn_turbojet_parts() -> void:
+	var specs: Array[Dictionary] = [
+		{"id": "tj_stand", "name": "Станина и тележка тяги ТРД", "role": "turbojet_stand", "x": -0.84, "col": Color(0.24, 0.27, 0.31)},
+		{"id": "tj_comp", "name": "Компрессор и воздухозаборник", "role": "turbojet_comp", "x": -0.68, "col": Color(0.22, 0.48, 0.74)},
+		{"id": "tj_comb", "name": "Кольцевая камера сгорания", "role": "turbojet_comb", "x": -0.52, "col": Color(0.56, 0.52, 0.48)},
+		{"id": "tj_turb", "name": "Осевая турбина", "role": "turbojet_turb", "x": 0.48, "col": Color(0.42, 0.34, 0.32)},
+		{"id": "tj_noz", "name": "Сужающееся сопло", "role": "turbojet_nozzle", "x": 0.64, "col": Color(0.30, 0.28, 0.32)},
+	]
+	for sp: Dictionary in specs:
+		var part: LoosePart = LoosePart.new()
+		var bm: BoxMesh = BoxMesh.new(); bm.size = Vector3(0.088, 0.068, 0.088)
+		var mat: StandardMaterial3D = StandardMaterial3D.new()
+		mat.albedo_color = sp["col"]; mat.metallic = 0.86; mat.roughness = 0.30
+		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(sp["x"]), WorkshopBuilder.BENCH_TOP_Y + 0.036, WorkshopBuilder.BENCH_POS.z + 0.22)
+		part.setup(str(sp["id"]), str(sp["name"]), str(sp["role"]), 0, bm, mat, pos, 0.072)
+		part.visible = false
+		part.set_collision_layer_value(2, false)
+		add_child(part)
+		_turbojet_parts.append(part)
+
+
 func _spawn_workbench_parts() -> void:
 	var norm_tex: ImageTexture = ProceduralTextures.make_brushed_metal_normal(128)
 	var scratch_tex: ImageTexture = ProceduralTextures.make_scratch_roughness(256)
@@ -589,6 +664,24 @@ func _spawn_workbench_parts() -> void:
 
 
 func _on_player_interact(interact_id: String) -> void:
+	if active_level == 5:
+		match interact_id:
+			"inspect_intake":
+				var iwp: Vector3 = turbojet_visual.global_position + Vector3(TurbojetVisual.INTAKE_X, TurbojetVisual.CENTER_Y, 0.0)
+				player.focus_inspect_point(iwp, "Впуск ТРД (присядьте для проверки потока)", 0.38)
+			"toggle_starter":
+				turbojet_sim.params.starter_active = not turbojet_sim.params.starter_active
+				hud.push_toast("Стартер / продувка ТРД: " + ("ВКЛ" if turbojet_sim.params.starter_active else "ВЫКЛ"))
+			"toggle_igniter":
+				turbojet_sim.params.igniter_active = not turbojet_sim.params.igniter_active
+				if turbojet_sim.params.igniter_active:
+					save_manager.total_runs += 1
+				hud.push_toast("Искра ТРД: " + ("ВКЛ" if turbojet_sim.params.igniter_active else "ВЫКЛ"))
+			"toggle_cutoff":
+				turbojet_sim.params.fuel_cutoff = not turbojet_sim.params.fuel_cutoff
+				hud.push_toast("Стоп-кран топлива ТРД: " + ("ЗАКРЫТ (отсечка)" if turbojet_sim.params.fuel_cutoff else "ОТКРЫТ"))
+		return
+
 	if active_level == 4:
 		match interact_id:
 			"inspect_intake":
@@ -703,6 +796,31 @@ func _on_part_swap(part: LoosePart) -> void:
 		if turbine_sim.state.failure_reason == TurbineState.FailureReason.NOT_ASSEMBLED and turbine_sim.params.is_assembled():
 			turbine_sim.reset_fault_only()
 		hud.push_toast("Установлена маслосистема и подшипники CHRA.")
+	elif part.role == "turbojet_stand":
+		turbojet_sim.params.stand_installed = true
+		if turbojet_sim.state.failure_reason == TurbojetState.FailureReason.NOT_ASSEMBLED and turbojet_sim.params.is_assembled():
+			turbojet_sim.reset(true)
+		hud.push_toast("Установлена станина и линейная тележка тяги ТРД.")
+	elif part.role == "turbojet_comp":
+		turbojet_sim.params.compressor_installed = true
+		if turbojet_sim.state.failure_reason == TurbojetState.FailureReason.NOT_ASSEMBLED and turbojet_sim.params.is_assembled():
+			turbojet_sim.reset(true)
+		hud.push_toast("Установлен компрессор (станции 1→2).")
+	elif part.role == "turbojet_comb":
+		turbojet_sim.params.combustor_installed = true
+		if turbojet_sim.state.failure_reason == TurbojetState.FailureReason.NOT_ASSEMBLED and turbojet_sim.params.is_assembled():
+			turbojet_sim.reset(true)
+		hud.push_toast("Установлена кольцевая камера сгорания (станции 2→3).")
+	elif part.role == "turbojet_turb":
+		turbojet_sim.params.turbine_installed = true
+		if turbojet_sim.state.failure_reason == TurbojetState.FailureReason.NOT_ASSEMBLED and turbojet_sim.params.is_assembled():
+			turbojet_sim.reset(true)
+		hud.push_toast("Установлена осевая турбина (станции 4→5).")
+	elif part.role == "turbojet_nozzle":
+		turbojet_sim.params.nozzle_installed = true
+		if turbojet_sim.state.failure_reason == TurbojetState.FailureReason.NOT_ASSEMBLED and turbojet_sim.params.is_assembled():
+			turbojet_sim.reset(true)
+		hud.push_toast("Установлено сужающееся сопло (станция 8).")
 
 
 func _replace_valved_cartridge(new_preset_id: int) -> void:
@@ -736,10 +854,21 @@ func set_lights_on(on: bool, snap_exposure: bool = false) -> void:
 		valved_visual.set_lights_off(not on)
 	if turbine_visual != null:
 		turbine_visual.set_lights_off(not on)
+	if turbojet_visual != null:
+		turbojet_visual.set_lights_off(not on)
 
 
 func _reset_experiment() -> void:
 	time_control.reset()
+	if active_level == 5:
+		turbojet_sim.reset(true)
+		turbojet_visual.reset_particles()
+		audio_synth.reset_turbojet_counters(turbojet_sim.state)
+		turbojet_evaluator.reset_run_trackers(turbojet_sim.state)
+		for jp: LoosePart in _turbojet_parts:
+			jp.reset_home()
+		hud.push_toast("Малый ТРД охлаждён, бак заправлен, аварии сброшены.")
+		return
 	if active_level == 4:
 		turbine_sim.reset_fault_only()
 		turbine_visual.reset_particles()
@@ -782,7 +911,9 @@ func _connect_hud_signals() -> void:
 	)
 	hud.reset_requested.connect(_reset_experiment)
 	hud.refuel_requested.connect(func() -> void:
-		if active_level == 4:
+		if active_level == 5:
+			turbojet_sim.state.fuel_remaining_kg = turbojet_sim.params.fuel_tank_kg
+		elif active_level == 4:
 			turbine_sim.state.fuel_remaining_kg = turbine_sim.params.fuel_tank_kg
 		elif active_level == 3:
 			valved_sim.refuel_only()
@@ -800,7 +931,9 @@ func _connect_hud_signals() -> void:
 		switch_to_level(lid)
 	)
 	hud.stand_toggled.connect(func(on: bool) -> void:
-		if active_level == 4:
+		if active_level == 5:
+			turbojet_sim.params.stand_installed = on
+		elif active_level == 4:
 			turbine_sim.params.stand_installed = on
 		elif active_level == 3:
 			valved_sim.set_assembly(on, valved_sim.state.valve_installed, valved_sim.state.tube_installed, valved_sim.state.manifold_installed)
@@ -810,7 +943,12 @@ func _connect_hud_signals() -> void:
 			sim.set_assembly(on, sim.state.vessel_installed, sim.state.lid_installed)
 	)
 	hud.assemble_all_requested.connect(func() -> void:
-		if active_level == 4:
+		if active_level == 5:
+			turbojet_sim.params.set_assembly(true, true, true, true, true)
+			turbojet_sim.reset(true)
+			turbojet_evaluator.reset_run_trackers(turbojet_sim.state)
+			hud.push_toast("ТРД собран (5 узлов): стартер → снять стоп-кран + искра + РУД 5 % → после 38k выкл. стартер!")
+		elif active_level == 4:
 			turbine_sim.params.stand_installed = true
 			turbine_sim.params.compressor_installed = true
 			turbine_sim.params.combustor_installed = true
@@ -857,13 +995,59 @@ func _connect_hud_signals() -> void:
 			hud.show_level4_complete_screen(turbine_evaluator)
 			player.set_input_locked(true)
 			time_control.paused = true
-		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 	)
 	hud.turbine_surge_acknowledged.connect(func() -> void:
 		var new_m: Array[String] = turbine_evaluator.acknowledge_surge_observation()
 		for nm: String in new_m:
 			hud.push_toast(nm)
-		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
+	)
+	hud.turbojet_preset_selected.connect(func(pid: int) -> void:
+		turbojet_sim.set_preset(pid)
+		audio_synth.reset_turbojet_counters(turbojet_sim.state)
+		turbojet_evaluator.reset_run_trackers(turbojet_sim.state)
+		hud.push_toast("Конфигурация ТРД: " + CareerData.get_turbojet_preset_short_ru(pid))
+	)
+	hud.turbojet_starter_toggled.connect(func(on: bool) -> void:
+		turbojet_sim.params.starter_active = on
+	)
+	hud.turbojet_cutoff_toggled.connect(func(cut: bool) -> void:
+		turbojet_sim.params.fuel_cutoff = cut
+	)
+	hud.turbojet_throttle_changed.connect(func(val: float) -> void:
+		turbojet_sim.params.throttle = val
+	)
+	hud.turbojet_intake_throttle_changed.connect(func(val: float) -> void:
+		turbojet_sim.params.intake_throttle = val
+	)
+	hud.turbojet_governor_toggled.connect(func(on: bool) -> void:
+		turbojet_sim.params.governor_enabled = on
+		hud.push_toast("Регулятор ECU ТРД: " + ("ВКЛ (защита RPM/TIT)" if on else "ВЫКЛ (риск перегрева/разноса!)"))
+	)
+	hud.turbojet_hot_start_clear_requested.connect(func() -> void:
+		if turbojet_sim.clear_hot_start_for_restart():
+			hud.push_toast("Блокировка горячего пуска снята! Можно выполнять чистый повторный запуск.")
+			turbojet_evaluator.reset_run_trackers(turbojet_sim.state)
+		else:
+			hud.push_toast("Сначала охладите турбину продувкой ниже 250 °C при закрытой отсечке.")
+	)
+	hud.turbojet_sandbox_changed.connect(func(active: bool, noz_a: float, pr_m: float, iner_m: float) -> void:
+		if turbojet_evaluator.is_sandbox_unlocked() or evaluator.completed_missions.size() >= 3:
+			turbojet_sim.params.sandbox_active = active
+			turbojet_sim.params.sandbox_nozzle_area_m2 = noz_a
+			turbojet_sim.params.sandbox_pr_mult = pr_m
+			turbojet_sim.params.sandbox_inertia_mult = iner_m
+	)
+	hud.turbojet_lesson_confirmed.connect(func() -> void:
+		var new_m5: Array[String] = turbojet_evaluator.acknowledge_failure(turbojet_sim.state.failure_reason)
+		for nm5: String in new_m5:
+			hud.push_toast(nm5)
+		if turbojet_evaluator.is_level5_mastered() and not new_m5.is_empty():
+			hud.show_career_finale_screen(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator, save_manager)
+			player.set_input_locked(true)
+			time_control.paused = true
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 	)
 	hud.valved_preset_selected.connect(func(pr: int) -> void:
 		_replace_valved_cartridge(pr)
@@ -891,7 +1075,7 @@ func _connect_hud_signals() -> void:
 			hud.show_level3_complete_screen(valved_evaluator)
 			player.set_input_locked(true)
 			time_control.paused = true
-		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 	)
 	hud.utube_material_selected.connect(func(mt: int) -> void:
 		utube_sim.set_material(mt, true)
@@ -913,7 +1097,7 @@ func _connect_hud_signals() -> void:
 			hud.show_level2_complete_screen(utube_evaluator)
 			player.set_input_locked(true)
 			time_control.paused = true
-		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 	)
 	hud.vessel_selected.connect(func(vt: int) -> void:
 		sim.set_vessel_type(vt, true)
@@ -927,7 +1111,9 @@ func _connect_hud_signals() -> void:
 		sim.set_fuel_charge_kg(kg)
 	)
 	hud.throttle_changed.connect(func(v: float) -> void:
-		if active_level == 4:
+		if active_level == 5:
+			turbojet_sim.params.throttle = v
+		elif active_level == 4:
 			turbine_sim.params.fuel_valve = v
 		elif active_level == 3:
 			valved_sim.set_throttle(v)
@@ -937,7 +1123,9 @@ func _connect_hud_signals() -> void:
 			sim.set_throttle(v)
 	)
 	hud.igniter_toggled.connect(func(on: bool) -> void:
-		if active_level == 4:
+		if active_level == 5:
+			turbojet_sim.params.igniter_active = on
+		elif active_level == 4:
 			turbine_sim.params.igniter_active = on
 		elif active_level == 3:
 			valved_sim.set_igniter_active(on)
@@ -960,7 +1148,8 @@ func _connect_hud_signals() -> void:
 		utube_visual.set_particle_density(pd)
 		valved_visual.set_particle_density(pd)
 		turbine_visual.set_particle_density(pd)
-		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+		turbojet_visual.set_particle_density(pd)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 	)
 	hud.slow_motion_selected.connect(func(idx: int) -> void: time_control.set_scale_index(idx))
 	hud.strobe_toggled.connect(func(on: bool) -> void: time_control.set_strobe_enabled(on))
@@ -976,17 +1165,18 @@ func _connect_hud_signals() -> void:
 		utube_visual.set_particle_density(q)
 		valved_visual.set_particle_density(q)
 		turbine_visual.set_particle_density(q)
-		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+		turbojet_visual.set_particle_density(q)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 	)
 	hud.sdfgi_toggled.connect(func(on: bool) -> void:
 		save_manager.sdfgi_enabled = on
 		workshop.set_sdfgi_enabled(on)
-		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 		hud.push_toast("SDFGI: " + ("ВКЛ" if on else "ВЫКЛ"))
 	)
 	hud.csv_export_requested.connect(func() -> void:
-		var csv_txt: String = turbine_sim.get_csv_text() if active_level == 4 else (valved_sim.get_csv_text() if active_level == 3 else (utube_sim.get_csv_text() if active_level == 2 else sim.get_csv_text()))
-		var rows_cnt: int = turbine_sim.get_csv_row_count() if active_level == 4 else (valved_sim.get_csv_row_count() if active_level == 3 else (utube_sim.get_csv_row_count() if active_level == 2 else sim.get_csv_row_count()))
+		var csv_txt: String = turbojet_sim.get_csv_text() if active_level == 5 else (turbine_sim.get_csv_text() if active_level == 4 else (valved_sim.get_csv_text() if active_level == 3 else (utube_sim.get_csv_text() if active_level == 2 else sim.get_csv_text())))
+		var rows_cnt: int = turbojet_sim.get_csv_row_count() if active_level == 5 else (turbine_sim.get_csv_row_count() if active_level == 4 else (valved_sim.get_csv_row_count() if active_level == 3 else (utube_sim.get_csv_row_count() if active_level == 2 else sim.get_csv_row_count())))
 		var path: String = save_manager.export_csv(csv_txt)
 		if path != "":
 			hud.push_toast("CSV сохранён (%d строк): %s" % [rows_cnt, path.get_file()])
@@ -1005,7 +1195,7 @@ func _connect_hud_signals() -> void:
 			hud.show_mission_complete_screen(evaluator)
 			player.set_input_locked(true)
 			time_control.paused = true
-		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 	)
 	hud.sandbox_start_requested.connect(func() -> void:
 		if evaluator.sandbox_unlocked:
@@ -1018,6 +1208,6 @@ func _connect_hud_signals() -> void:
 			hud.push_toast("Песочница Уровня 1 активна.")
 	)
 	hud.quit_requested.connect(func() -> void:
-		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 		get_tree().quit()
 	)

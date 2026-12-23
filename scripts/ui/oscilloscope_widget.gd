@@ -15,11 +15,13 @@ var strobe_phase_deg: float = 90.0
 var is_utube_mode: bool = false
 var is_valved_mode: bool = false
 var is_turbine_mode: bool = false
+var is_turbojet_mode: bool = false
 var valve_open_samples: PackedFloat32Array = PackedFloat32Array()
 var turbine_pr_samples: PackedFloat32Array = PackedFloat32Array()
 var turbine_tit_samples: PackedFloat32Array = PackedFloat32Array()
 var turbine_rpm_samples: PackedFloat32Array = PackedFloat32Array()
 var turbine_surge_active: bool = false
+var turbojet_thrust_samples: PackedFloat32Array = PackedFloat32Array()
 
 
 func _ready() -> void:
@@ -43,6 +45,21 @@ func update_turbine_waveforms(
 		turbine_pr_samples[i] = pr_data[src] if src < pr_data.size() else 0.0
 		turbine_tit_samples[i] = tit_data[src] if src < tit_data.size() else 0.0
 		turbine_rpm_samples[i] = rpm_data[src] if src < rpm_data.size() else 0.0
+	turbine_surge_active = surge_on
+	queue_redraw()
+
+
+func update_turbojet_waveforms(
+	rpm_norm_data: PackedFloat32Array,
+	pr_norm_data: PackedFloat32Array,
+	tit_norm_data: PackedFloat32Array,
+	thrust_norm_data: PackedFloat32Array,
+	surge_on: bool = false
+) -> void:
+	turbine_rpm_samples = rpm_norm_data
+	turbine_pr_samples = pr_norm_data
+	turbine_tit_samples = tit_norm_data
+	turbojet_thrust_samples = thrust_norm_data
 	turbine_surge_active = surge_on
 	queue_redraw()
 
@@ -78,6 +95,9 @@ func _draw() -> void:
 	var tr_h: float = h - tr_y
 	var font: Font = ThemeDB.fallback_font
 
+	if is_turbojet_mode:
+		_draw_turbojet_charts(w, osc_h, tr_y, tr_h, font)
+		return
 	if is_turbine_mode:
 		_draw_turbine_charts(w, osc_h, tr_y, tr_h, font)
 		return
@@ -230,3 +250,50 @@ func _draw_turbine_charts(w: float, osc_h: float, tr_y: float, tr_h: float, font
 		draw_polyline(pts_tit, Color(1.0, 0.54, 0.16, 0.96), 1.75, true)
 	if font != null:
 		draw_string(font, Vector2(6.0, tr_y + 12.0), "TIT T4 (°C) — 800° пуск / 950° пред.", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.95, 0.72, 0.45))
+
+
+func _draw_turbojet_charts(w: float, osc_h: float, tr_y: float, tr_h: float, font: Font) -> void:
+	# Top: RPM % (mint), PR (cyan), Thrust N (amber)
+	draw_rect(Rect2(0.0, 0.0, w, osc_h), Color(0.032, 0.044, 0.055, 0.94), true)
+	for g: int in range(1, 7):
+		draw_line(Vector2(w * float(g) / 6.0, 0.0), Vector2(w * float(g) / 6.0, osc_h), Color(1.0, 1.0, 1.0, 0.05), 1.0)
+	draw_rect(Rect2(0.5, 0.5, w - 1.0, osc_h - 1.0), Color(1.0, 0.35, 0.16, 0.70) if turbine_surge_active else Color(1.0, 1.0, 1.0, 0.09), false, 1.5 if turbine_surge_active else 1.0)
+	var ph_top: float = osc_h - 20.0
+	var bot_t: float = osc_h - 6.0
+	var redline_y: float = bot_t - (1.0 / 1.2) * ph_top
+	draw_line(Vector2(0.0, redline_y), Vector2(w, redline_y), Color(1.0, 0.25, 0.22, 0.48), 1.0)
+	if turbine_pr_samples.size() >= 2:
+		var pts_pr: PackedVector2Array = PackedVector2Array(); pts_pr.resize(turbine_pr_samples.size())
+		for i: int in range(turbine_pr_samples.size()):
+			pts_pr[i] = Vector2(float(i) / float(turbine_pr_samples.size() - 1) * w, bot_t - clampf(turbine_pr_samples[i], 0.0, 1.0) * ph_top)
+		draw_polyline(pts_pr, Color(0.28, 0.84, 0.98, 0.96), 1.6, true)
+	if turbine_rpm_samples.size() >= 2:
+		var pts_r: PackedVector2Array = PackedVector2Array(); pts_r.resize(turbine_rpm_samples.size())
+		for j: int in range(turbine_rpm_samples.size()):
+			pts_r[j] = Vector2(float(j) / float(turbine_rpm_samples.size() - 1) * w, bot_t - clampf(turbine_rpm_samples[j] / 1.2, 0.0, 1.0) * ph_top)
+		draw_polyline(pts_r, Color(0.24, 0.89, 0.71, 0.94), 1.65, true)
+	if turbojet_thrust_samples.size() >= 2:
+		var pts_f: PackedVector2Array = PackedVector2Array(); pts_f.resize(turbojet_thrust_samples.size())
+		for k: int in range(turbojet_thrust_samples.size()):
+			pts_f[k] = Vector2(float(k) / float(turbojet_thrust_samples.size() - 1) * w, bot_t - clampf(turbojet_thrust_samples[k], 0.0, 1.0) * ph_top)
+		draw_polyline(pts_f, Color(0.98, 0.72, 0.24, 0.95), 1.5, true)
+	if font != null:
+		var hdr: String = "ПОМПАЖ! RPM / PR / Тяга Н" if turbine_surge_active else "RPM (зел) / PR (син) / Тяга Н (янт)"
+		draw_string(font, Vector2(6.0, 12.0), hdr, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 0.42, 0.22) if turbine_surge_active else Color(0.68, 0.84, 0.92))
+
+	# Bottom: TIT T4 °C with 780 °C start limit & 960 °C sustained limit
+	draw_rect(Rect2(0.0, tr_y, w, tr_h), Color(0.032, 0.044, 0.055, 0.94), true)
+	draw_rect(Rect2(0.5, tr_y + 0.5, w - 1.0, tr_h - 1.0), Color(1.0, 1.0, 1.0, 0.09), false, 1.0)
+	var ph: float = tr_h - 18.0
+	var pb: float = tr_y + tr_h - 8.0
+	var lim780_y: float = pb - clampf(780.0 / 1200.0, 0.0, 1.0) * ph
+	var lim960_y: float = pb - clampf(960.0 / 1200.0, 0.0, 1.0) * ph
+	draw_line(Vector2(0.0, lim780_y), Vector2(w, lim780_y), Color(1.0, 0.82, 0.24, 0.55), 1.0)
+	draw_line(Vector2(0.0, lim960_y), Vector2(w, lim960_y), Color(1.0, 0.28, 0.22, 0.65), 1.0)
+	if turbine_tit_samples.size() >= 2:
+		var pts_tit: PackedVector2Array = PackedVector2Array(); pts_tit.resize(turbine_tit_samples.size())
+		for m: int in range(turbine_tit_samples.size()):
+			pts_tit[m] = Vector2(float(m) / float(turbine_tit_samples.size() - 1) * w, pb - clampf(turbine_tit_samples[m], 0.0, 1.0) * ph)
+		draw_polyline(pts_tit, Color(1.0, 0.52, 0.16, 0.96), 1.75, true)
+	if font != null:
+		draw_string(font, Vector2(6.0, tr_y + 12.0), "TIT T4 (°C) — 780° пуск / 960° пред.", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.95, 0.72, 0.45))

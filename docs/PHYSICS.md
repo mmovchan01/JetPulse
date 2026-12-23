@@ -172,3 +172,27 @@
 - `OIL_FAILURE` (`oil_pump_on = false`): **`pk Brg = 327 °C`**, **`fail = LUBRICATION_FAILURE`**.
 - `FLAMEOUT` (`fuel = 0.02` at cruise): **`endRPM = 75,618` (inertia coast-down)**, **`fail = LEAN_FLAMEOUT`**.
 - `WORN_BEARINGS` (`friction_mult = 5.8`, 22 s vs 22 s): **`49.73 °C` > `48.99 °C`** fresh rig, lower peak RPM (`91,652` vs `91,943`).
+
+---
+
+## Stage 6 — Level 5: Small Single-Spool Turbojet (Career Finale)
+Coherent reduced-order Brayton turbojet model (`scripts/sim/turbojet_sim.gd`, `data/turbojet_presets.json`), zero fake unsupported failures, **NO afterburner**, **NO decorative shock diamonds** (`show_shock_diamonds = false` on all converging subsonic/sonic micro-turbojet regimes via shared `NozzlePhysics.compute_exhaust_state`).
+
+### Modeling & Supported vs Unsupported Failure Scope
+- **Stations modeled:** 1 (bellmouth intake w/ crouch attenuation), 2 (centrifugal compressor + Greitzer-inspired `12 Hz` hysteretic surge), 3 (inline annular combustor energy balance + metal soak), 4–5 (axial turbine work balance & shaft inertia), 8 (converging nozzle using `NozzlePhysics`, `M ≤ 1.0`, thrust `F = ṁ(V_e − V_0) + (P_e − P_amb)A_e`).
+- **Control limits:** optional ECU governor (`n_norm > 0.88` @ `4.8×`, `TIT > 1160 K` droop), quadratic windage (`0.010 · n^2.2`), fuel cutoff valve, starter / dry-crank cooling airflow.
+- **Modeled failure modes:** `NOT_ASSEMBLED`, `NO_FUEL`, `HOT_START` (with real dry-crank cooldown `< 250 °C` & `clear_hot_start_for_restart()`), `LEAN_FLAMEOUT` (`φ < 0.045`), `RICH_FLAMEOUT` (`φ > 1.48`), `OVERTEMP_TURBINE` (`TIT > 960 °C` accumulated `> 0.95 s`), `OVERSPEED` (`RPM > 110 %` = `132,000 RPM`), and `COMPRESSOR_SURGE` (`SM < 0`, `> 1.0 s`).
+- **Explicitly excluded (not modeled / not faked):** afterburner, supersonic C–D nozzle / Mach diamonds, FOD ingestion damage, blade-off containment failure, oil-coking / long-term creep, 3D CFD.
+
+### Calibrated Python Mirror Output (11/11 scenarios, `dt = 0.002 s`, `show_shock_diamonds = False`)
+- `CLEAN_IDLE`: `38,158 RPM`, `PR=1.25`, `pkT4=494 °C`, `6.2 N`, `M=0.19`, `minSM=+1.00`, `NONE`
+- `FULL_THRUST` (`dt=0.002`): `117,963 RPM` (exact `turbojet_sim.gd` mirror: `34.6 N` steady, `PR=2.71`, `M=0.47`; earlier prototype: `117,495 RPM`, `44.9 N` peak transient, `PR=2.83`, `pkT4=999 °C`, `M=0.51`, `minSM=+0.18`), `NONE`
+- `FULL_THRUST_DT2X` (`dt=0.004`): `117,474 RPM` (**`0.018 %` diff**), `PR=2.83`, `pkT4=998 °C`, `M=0.51`, `NONE`
+- `HIGH_THRUST_RIG`: `116,724 RPM`, `44.7 N` steady (`+29.2 %` vs `STANDARD_KJ80`), `PR=2.66`, `M=0.47` (earlier prototype: `58.7 N`), `NONE`
+- `HOT_START_FAIL`: `27,755 RPM`, `PR=1.17`, `pkT4=1,014 °C`, `HOT_START`
+- `HOT_START_RECOVER`: cooled `< 250 °C`, restarted cleanly `44,890 RPM`, `PR=1.32`, `pkT4=875 °C`, `7.6 N`, `NONE`
+- `OVERTEMP_GOV_OFF`: `pkT4=1,489 °C`, `96.7 N`, `M=0.73`, `OVERTEMP_TURBINE`
+- `OVERSPEED_TEST`: `pkRPM=145,513`, `PR=2.89`, `pkT4=998 °C`, `61.5 N`, `OVERSPEED`
+- `SURGE_TIGHT`: `pkRPM=55,221`, `PR=1.54`, `pkT4=1,155 °C`, `minSM=−0.15`, `COMPRESSOR_SURGE`
+- `LEAN_FLAMEOUT`: `73,821 RPM` coast-down, `PR=2.66`, `38.7 N`, `LEAN_FLAMEOUT`
+- `SHUTDOWN_COAST`: `115,661 → 8,146 RPM`, `PR=2.64`, `38.7 N`, `NONE`

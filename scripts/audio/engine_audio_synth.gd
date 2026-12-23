@@ -436,3 +436,62 @@ func synthesize_turbine(s: TurbineState, time_scale: float, paused: bool) -> voi
 
 		out = clampf(out * mute_gain, -0.95, 0.95)
 		_playback.push_frame(Vector2(out, out))
+
+
+func reset_turbojet_counters(s: TurbojetState) -> void:
+	_last_turbine_surge_cnt = s.surge_events
+	_last_turbine_fail_cnt = s.fail_events
+	_surge_bark_env = 0.0
+	_turb_fail_env = 0.0
+	_turb_whine_phase = 0.0
+	_bp_y1 = 0.0; _bp_y2 = 0.0; _bp_x1 = 0.0; _bp_x2 = 0.0
+
+
+func synthesize_turbojet(s: TurbojetState, time_scale: float, paused: bool) -> void:
+	if not _active or _playback == null:
+		return
+	if s.surge_events > _last_turbine_surge_cnt:
+		_last_turbine_surge_cnt = s.surge_events
+		_surge_bark_env = 1.0
+	if s.fail_events > _last_turbine_fail_cnt:
+		_last_turbine_fail_cnt = s.fail_events
+		_turb_fail_env = 1.0
+	var frames: int = _playback.get_frames_available()
+	if frames <= 0:
+		return
+	var mute_gain: float = 0.0 if paused else volume
+	var slow_pitch: float = clampf(time_scale, 0.20, 1.0)
+	if time_scale < 0.05:
+		mute_gain *= 0.30
+	# Micro-turbojet signature: crisp compressor scream (360..4200 Hz) + high-velocity nozzle hiss/roar
+	var n_norm: float = clampf(s.n_norm, 0.0, 1.25)
+	var whine_hz: float = (360.0 + n_norm * 3600.0) * slow_pitch
+	var roar_amp: float = clampf(s.exhaust_mach * 0.95 + n_norm * 0.22, 0.0, 1.0) if (s.flame_lit or n_norm > 0.08) else 0.0
+	var whine_amp: float = clampf(n_norm * 0.30, 0.0, 0.34)
+	var starter_amp: float = 0.18 if s.starter_active else 0.0
+	var surge_amp: float = clampf(s.surge_intensity, 0.0, 1.0)
+	var lp_alpha: float = clampf(0.10 + s.exhaust_mach * 0.36, 0.10, 0.48)
+	for _i: int in range(frames):
+		var out: float = 0.0
+		var wn: float = _rng.randf_range(-1.0, 1.0)
+		_noise_lp = lerpf(_noise_lp, wn, lp_alpha)
+		if roar_amp > 0.005:
+			var surge_mod: float = 1.0 - 0.58 * surge_amp * maxf(0.0, sin(s.surge_phase_rad))
+			out += _noise_lp * roar_amp * 0.72 * surge_mod
+		if whine_amp > 0.005:
+			_turb_whine_phase = fposmod(_turb_whine_phase + TAU * whine_hz / MIX_RATE, TAU)
+			out += (sin(_turb_whine_phase) * 0.70 + 0.24 * sin(_turb_whine_phase * 2.0)) * whine_amp
+		if starter_amp > 0.005:
+			_phase = fposmod(_phase + TAU * (160.0 + n_norm * 480.0) * slow_pitch / MIX_RATE, TAU)
+			out += (sin(_phase) * 0.50 + 0.20 * sin(_phase * 3.0)) * starter_amp
+		if surge_amp > 0.08:
+			var bark: float = pow(maxf(0.0, sin(s.surge_phase_rad)), 2.4)
+			out += (_noise_lp * 0.92 + sin(_phase * 0.5) * 0.28) * bark * surge_amp * 0.68
+		if _surge_bark_env > 0.002:
+			out += _noise_lp * 0.55 * _surge_bark_env
+			_surge_bark_env *= 0.9990
+		if _turb_fail_env > 0.002:
+			out += (_rng.randf_range(-0.45, 0.45) + sin(_turb_whine_phase * 0.35) * 0.35) * _turb_fail_env
+			_turb_fail_env *= 0.9994
+		out = clampf(out * mute_gain, -0.95, 0.95)
+		_playback.push_frame(Vector2(out, out))

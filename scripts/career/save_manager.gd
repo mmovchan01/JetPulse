@@ -23,7 +23,8 @@ func load_progress(
 	evaluator: MissionEvaluator,
 	utube_evaluator: UTubeMissionEvaluator = null,
 	valved_evaluator: ValvedMissionEvaluator = null,
-	turbine_evaluator: TurbineMissionEvaluator = null
+	turbine_evaluator: TurbineMissionEvaluator = null,
+	turbojet_evaluator: TurbojetMissionEvaluator = null
 ) -> void:
 	if not FileAccess.file_exists(save_path):
 		return
@@ -44,6 +45,8 @@ func load_progress(
 		valved_evaluator.load_from_dict(data["valved_career"])
 	if turbine_evaluator != null and data.has("turbine_career") and typeof(data["turbine_career"]) == TYPE_DICTIONARY:
 		turbine_evaluator.load_from_dict(data["turbine_career"])
+	if turbojet_evaluator != null and data.has("turbojet_career") and typeof(data["turbojet_career"]) == TYPE_DICTIONARY:
+		turbojet_evaluator.load_from_dict(data["turbojet_career"])
 	quality_preset = clampi(int(data.get("quality_preset", 2)), 0, 2)
 	particle_density = clampi(int(data.get("particle_density", quality_preset)), 0, 2)
 	sdfgi_enabled = bool(data.get("sdfgi_enabled", false))
@@ -61,10 +64,11 @@ func save_progress(
 	evaluator: MissionEvaluator,
 	utube_evaluator: UTubeMissionEvaluator = null,
 	valved_evaluator: ValvedMissionEvaluator = null,
-	turbine_evaluator: TurbineMissionEvaluator = null
+	turbine_evaluator: TurbineMissionEvaluator = null,
+	turbojet_evaluator: TurbojetMissionEvaluator = null
 ) -> bool:
 	var payload: Dictionary = {
-		"version": 4,
+		"version": 5,
 		"quality_preset": quality_preset,
 		"particle_density": particle_density,
 		"sdfgi_enabled": sdfgi_enabled,
@@ -74,6 +78,7 @@ func save_progress(
 		"utube_career": utube_evaluator.to_dict() if utube_evaluator != null else {},
 		"valved_career": valved_evaluator.to_dict() if valved_evaluator != null else {},
 		"turbine_career": turbine_evaluator.to_dict() if turbine_evaluator != null else {},
+		"turbojet_career": turbojet_evaluator.to_dict() if turbojet_evaluator != null else {},
 		"journal": journal,
 	}
 	var file: FileAccess = FileAccess.open(save_path, FileAccess.WRITE)

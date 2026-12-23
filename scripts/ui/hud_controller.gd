@@ -50,6 +50,15 @@ signal turbine_intake_throttle_changed(val: float)
 signal turbine_load_demand_changed(val: float)
 signal turbine_lesson_confirmed
 signal turbine_surge_acknowledged
+signal turbojet_preset_selected(preset_id: int)
+signal turbojet_starter_toggled(active: bool)
+signal turbojet_cutoff_toggled(cut: bool)
+signal turbojet_throttle_changed(val: float)
+signal turbojet_intake_throttle_changed(val: float)
+signal turbojet_governor_toggled(on: bool)
+signal turbojet_hot_start_clear_requested
+signal turbojet_sandbox_changed(active: bool, noz_area: float, pr_mult: float, inertia_mult: float)
+signal turbojet_lesson_confirmed
 signal debrief_visibility_changed(visible: bool)
 signal sandbox_start_requested
 signal quit_requested
@@ -178,6 +187,25 @@ var _l4_load_lbl: Label
 var _l4_surge_ack_btn: Button
 var _l4_hint_lbl: Label
 var _turbine_ev_ref: TurbineMissionEvaluator = null
+var _turbojet_ev_ref: TurbojetMissionEvaluator = null
+var _l5_bench_box: VBoxContainer
+var _l5_preset_opt: OptionButton
+var _l5_starter_btn: CheckButton
+var _l5_cutoff_btn: CheckButton
+var _l5_gov_btn: CheckButton
+var _l5_thr_slider: HSlider
+var _l5_thr_lbl: Label
+var _l5_intake_slider: HSlider
+var _l5_intake_lbl: Label
+var _l5_clear_hot_btn: Button
+var _l5_sandbox_btn: CheckButton
+var _l5_noz_slider: HSlider
+var _l5_noz_lbl: Label
+var _l5_pr_slider: HSlider
+var _l5_pr_lbl: Label
+var _l5_iner_slider: HSlider
+var _l5_iner_lbl: Label
+var _l5_tutorial_lbl: Label
 var _m5_vbox: VBoxContainer
 var _m5_bar: ProgressBar
 var _m5_txt: Label
@@ -246,13 +274,16 @@ func _ready() -> void:
 
 
 func set_active_level(level_id: int) -> void:
-	active_level = clampi(level_id, 1, 4)
+	active_level = clampi(level_id, 1, 5)
 	if _osc != null:
 		_osc.is_utube_mode = (active_level == 2)
 		_osc.is_valved_mode = (active_level == 3)
 		_osc.is_turbine_mode = (active_level == 4)
+		_osc.is_turbojet_mode = (active_level == 5)
 	if _obj_eye_lbl != null:
-		if active_level == 4:
+		if active_level == 5:
+			_obj_eye_lbl.text = "УРОВЕНЬ 5 · МАЛЫЙ ТРД (ФИНАЛ)"
+		elif active_level == 4:
 			_obj_eye_lbl.text = "УРОВЕНЬ 4 · ГАЗОВАЯ ТУРБИНА"
 		elif active_level == 3:
 			_obj_eye_lbl.text = "УРОВЕНЬ 3 · КЛАПАННЫЙ ПуВРД"
@@ -263,7 +294,7 @@ func set_active_level(level_id: int) -> void:
 	if _m4_vbox != null:
 		_m4_vbox.visible = (active_level >= 2)
 	if _m5_vbox != null:
-		_m5_vbox.visible = (active_level == 4)
+		_m5_vbox.visible = (active_level >= 4)
 	if _compare_lbl != null:
 		_compare_lbl.visible = (active_level == 3)
 	if _l1_bench_box != null:
@@ -274,18 +305,26 @@ func set_active_level(level_id: int) -> void:
 		_l3_bench_box.visible = (active_level == 3)
 	if _l4_bench_box != null:
 		_l4_bench_box.visible = (active_level == 4)
+	if _l5_bench_box != null:
+		_l5_bench_box.visible = (active_level == 5)
 	if _kpi_press_lbl != null:
-		if active_level == 4:
+		if active_level == 5:
+			_kpi_press_lbl.text = "PR / Mach"
+		elif active_level == 4:
 			_kpi_press_lbl.text = "PR / Масло"
 		else:
 			_kpi_press_lbl.text = "ΔP кл. / Утечка" if active_level == 3 else ("ΔP изгиб" if active_level == 2 else "Давление")
 	if _kpi_wall_lbl != null:
-		if active_level == 4:
+		if active_level == 5:
+			_kpi_wall_lbl.text = "TIT / EGT °C"
+		elif active_level == 4:
 			_kpi_wall_lbl.text = "TIT / EGT °C"
 		else:
 			_kpi_wall_lbl.text = "Клапан / Уст." if active_level == 3 else ("Изгиб T°" if active_level == 2 else "Стенка")
 	if _osc_legend_lbl != null:
-		if active_level == 4:
+		if active_level == 5:
+			_osc_legend_lbl.text = "● RPM %   ● PR   ● Тяга Н   ● TIT (780°/960°)"
+		elif active_level == 4:
 			_osc_legend_lbl.text = "● PR P2/P1   ● RPM   ● TIT (800°/950°)"
 		elif active_level == 3:
 			_osc_legend_lbl.text = "● ΔP клап.   ● u   ● ход кл.   ● тяга   ● кл. °C"
@@ -294,11 +333,18 @@ func set_active_level(level_id: int) -> void:
 		else:
 			_osc_legend_lbl.text = "● ΔP   ● v   ● тяга   ● стенка °C"
 	if _asm_vessel_lbl != null:
-		_asm_vessel_lbl.text = "2–3. Компр./Кам." if active_level == 4 else ("2. Клапан" if active_level == 3 else ("2. U-труба" if active_level == 2 else "2. Сосуд"))
+		_asm_vessel_lbl.text = "2–3. Компр./Кам." if active_level >= 4 else ("2. Клапан" if active_level == 3 else ("2. U-труба" if active_level == 2 else "2. Сосуд"))
 	if _asm_lid_lbl != null:
-		_asm_lid_lbl.text = "4–5. Турб./Масло" if active_level == 4 else ("3–4. Труба/Колл." if active_level == 3 else ("3. Колл." if active_level == 2 else "3. Крышка"))
+		_asm_lid_lbl.text = "4–5. Турб./Сопло" if active_level == 5 else ("4–5. Турб./Масло" if active_level == 4 else ("3–4. Труба/Колл." if active_level == 3 else ("3. Колл." if active_level == 2 else "3. Крышка")))
 	if _m1_title != null:
-		if active_level == 4:
+		if active_level == 5:
+			_m1_title.text = "Запуск и малый газ"
+			_m2_title.text = "Приёмистость и тяга (≥35 Н)"
+			_m3_title.text = "Горячий пуск → рестарт"
+			_m4_title.text = "Пределы ТРД (разбор)"
+			if _m5_title != null:
+				_m5_title.text = "Останов и повторный пуск"
+		elif active_level == 4:
 			_m1_title.text = "Чистый пуск (< 800 °C)"
 			_m2_title.text = "Крейсер Брайтона (≥ 4 с)"
 			_m3_title.text = "Нагрузка и инерция вала"
@@ -438,9 +484,216 @@ func show_level4_complete_screen(ev4: TurbineMissionEvaluator) -> void:
 	_summary_body.text = (
 		"Вы выполнили все 5 миссий газовой турбины: чистый запуск (< 800 °C), крейсерский режим, "
 		+ "отклик на нагрузку, диагностику помпажа и разбор температур/смазки.\n\n"
-		+ "В отличие от импульсных ПуВРД (Уровни 1–3), здесь поток непрерывен, а пределы задают "
-		+ "компрессор, лопатки турбины (TIT), инерция ротора и масляная плёнка подшипников."
+		+ "Уровень 5 — Малый турбореактивный двигатель (ТРД, финал карьеры) разблокирован!"
 	)
+
+
+func show_career_finale_screen(
+	ev1: MissionEvaluator,
+	ev2: UTubeMissionEvaluator,
+	ev3: ValvedMissionEvaluator,
+	ev4: TurbineMissionEvaluator,
+	ev5: TurbojetMissionEvaluator,
+	save_mgr: SaveManager
+) -> void:
+	_summary_modal.visible = true
+	_summary_title.text = "КАРЬЕРА ЗАВЕРШЕНА — От банки к малому ТРД!"
+	var total_missions: int = (
+		ev1.completed_missions.size()
+		+ ev2.completed_missions.size()
+		+ ev3.completed_missions.size()
+		+ ev4.completed_missions.size()
+		+ ev5.completed_missions.size()
+	)
+	var total_ach: int = (
+		ev1.achievements.size()
+		+ ev2.achievements.size()
+		+ ev3.achievements.size()
+		+ ev4.unlocked_achievements.size()
+		+ ev5.unlocked_achievements.size()
+	)
+	_summary_thrust.text = "%.1f Н (%.2f кгс)" % [ev5.best_thrust_n, ev5.best_thrust_n / 9.80665]
+	_summary_freq.text = "%.0f об/мин" % ev5.best_rpm
+	_summary_temp.text = "M %.2f · PR %.2f" % [ev5.best_mach, ev5.best_pr]
+	_summary_body.text = (
+		"Поздравляем — вы прошли весь инженерный путь JetPulse от стеклянной банки до настоящего малого ТРД!\n\n"
+		+ "• Уровень 1 (Банка, Гельмгольц): %.1f гс | %.0f Гц | %.0f °C (%d/3 миссий)\n" % [ev1.best_thrust_gf, ev1.best_freq_hz, ev1.best_temp_c, ev1.completed_missions.size()]
+		+ "• Уровень 2 (U-труба λ/2): %.1f гс | %.0f Гц | сдвиг %.0f %% (%d/4 миссий)\n" % [ev2.best_thrust_gf, ev2.best_freq_hz, ev2.max_freq_shift_pct, ev2.completed_missions.size()]
+		+ "• Уровень 3 (Клапанный ПуВРД λ/4): %.1f гс | %.0f Гц (%d/4 миссий)\n" % [ev3.best_thrust_gf, ev3.best_freq_hz, ev3.completed_missions.size()]
+		+ "• Уровень 4 (Турбина Брайтона ТКР): %.0f гс / %.1f кВт | PR %.2f (%d/5 миссий)\n" % [ev4.best_thrust_gf, ev4.best_shaft_power_kw, ev4.best_pr, ev4.completed_missions.size()]
+		+ "• Уровень 5 (Малый ТРД): %.1f Н | %.0f об/мин | TIT пик %.0f °C | пусков: %d (%d/5 миссий)\n\n" % [ev5.best_thrust_n, ev5.best_rpm, ev5.best_tit_c, ev5.total_light_offs, ev5.completed_missions.size()]
+		+ "Итого: миссий %d/21 · достижений %d · запусков в журнале %d.\n" % [total_missions, total_ach, save_mgr.total_runs]
+		+ "Честная граница: редуцированные 0D/1D учебные модели без форсажа, фальшивых скачков Маха и неподдерживаемых отказов."
+	)
+
+
+func update_turbojet_hud(
+	s: TurbojetState,
+	p: TurbojetParams,
+	ev1: MissionEvaluator,
+	ev2: UTubeMissionEvaluator,
+	ev3: ValvedMissionEvaluator,
+	ev4: TurbineMissionEvaluator,
+	ev5: TurbojetMissionEvaluator,
+	tc: TimeControl,
+	save_mgr: SaveManager,
+	prompt_ru: String,
+	cutaway_on: bool,
+	lights_on: bool,
+	inspect_lbl: String,
+	cursor_free: bool
+) -> void:
+	_turbojet_ev_ref = ev5
+	_turbine_ev_ref = ev4
+	if _crosshair != null:
+		_crosshair.visible = not cursor_free and not _overlay.visible and not _welcome_open
+	if _prompt_pill != null:
+		_prompt_pill.visible = (prompt_ru != "" and not _overlay.visible and not _welcome_open)
+		_prompt_lbl.text = prompt_ru
+	if _dock_capture_chip != null:
+		_dock_capture_chip.visible = cursor_free
+	if _dock_cut_lbl != null:
+		_dock_cut_lbl.text = "C · Разрез: " + ("ВКЛ" if cutaway_on else "ВЫКЛ")
+		_dock_cut_lbl.modulate = COL_MINT if cutaway_on else COL_TEXT
+	if _dock_lights_lbl != null:
+		_dock_lights_lbl.text = "L · Свет: " + ("ВКЛ" if lights_on else "ВЫКЛ")
+		_dock_lights_lbl.modulate = COL_AMBER if not lights_on else COL_TEXT
+	if _dock_slow_lbl != null:
+		var sc: float = tc.get_time_scale()
+		_dock_slow_lbl.text = "T · Скорость: %s" % ("1/100" if sc < 0.05 else ("1/10" if sc < 0.5 else "1×"))
+	if _dock_strobe_lbl != null:
+		_dock_strobe_lbl.text = "G · Строб: " + ("ВКЛ" if tc.strobe_enabled else "ВЫКЛ")
+		_dock_strobe_lbl.modulate = COL_CYAN if tc.strobe_enabled else COL_TEXT
+	if _mode_pill != null:
+		var show_mode: bool = cutaway_on or tc.strobe_enabled or inspect_lbl != "" or s.intake_crouch_factor > 0.25
+		_mode_pill.visible = show_mode
+		if s.intake_crouch_factor > 0.25:
+			_mode_lbl.text = "Впуск (присед): Δпотока %+.3f кг/с" % s.intake_crouch_airflow_delta
+		elif inspect_lbl != "":
+			_mode_lbl.text = "Осмотр: " + inspect_lbl
+		elif cutaway_on:
+			_mode_lbl.text = "Разрез ТРД: 1 Впуск | 2 Компр. | 3 Камера | 4–5 Турб. | 8 Сопло"
+		else:
+			_mode_lbl.text = "Стробоскоп: %.0f°" % tc.strobe_phase_deg
+	if _legend_pill != null:
+		_legend_pill.visible = cutaway_on
+
+	_asm_stand_lbl.modulate = COL_MINT if p.stand_installed else COL_MUTED
+	_asm_vessel_lbl.modulate = COL_MINT if (p.compressor_installed and p.combustor_installed) else COL_MUTED
+	_asm_lid_lbl.modulate = COL_MINT if (p.turbine_installed and p.nozzle_installed) else COL_MUTED
+
+	var phase_ru: String = CareerData.get_turbojet_phase_label_ru(s.phase)
+	if not p.is_assembled():
+		_step_lbl.text = "Шаг 1: Соберите все 5 узлов ТРД в меню [Esc]"
+	elif s.failed and s.failure_reason == TurbojetState.FailureReason.HOT_START:
+		if s.t4_tit_k < p.hot_start_cool_limit_k:
+			_step_lbl.text = "Охлаждено (< 250 °C)! Откройте [Esc] → «Снять блокировку» и запустите заново"
+		else:
+			_step_lbl.text = "ГОРЯЧИЙ ПУСК: держите отсечку ВКЛ и продувайте стартером (TIT %.0f → 250 °C)" % (s.t4_tit_k - 273.15)
+	elif s.failed:
+		_step_lbl.text = "Аварийный останов: изучите разбор или нажмите [R] Сброс"
+	elif s.in_surge:
+		_step_lbl.text = "ПОМПАЖ (~12 Гц)! Откройте впуск или приберите РУД"
+	elif not s.flame_lit:
+		_step_lbl.text = "Пуск: стартер ВКЛ → снимите отсечку топлива → искра → РУД 0–10 %"
+	elif s.rpm < 38000.0:
+		_step_lbl.text = "Разгон: удерживайте стартер до 38k, держите TIT ≤ 780 °C"
+	elif s.starter_active:
+		_step_lbl.text = "Обороты > 38k — выключите стартер, стабилизируйте малый газ"
+	else:
+		_step_lbl.text = "%s · %.1f Н (%.2f кгс) · M=%.2f · запас SM %.0f %%" % [phase_ru, s.thrust_n, s.thrust_kgf, s.exhaust_mach, s.surge_margin * 100.0]
+
+	_m1_bar.max_value = 2.5
+	_m1_bar.value = 2.5 if ev5.completed_missions.has(TurbojetMissionEvaluator.M1_CLEAN_CYCLE) else clampf(s.idle_stable_s, 0.0, 2.5)
+	_m1_txt.text = "✓" if ev5.completed_missions.has(TurbojetMissionEvaluator.M1_CLEAN_CYCLE) else "%.1f/2.5 с" % s.idle_stable_s
+	_m2_bar.max_value = 40000.0
+	_m2_bar.value = 40000.0 if ev5.completed_missions.has(TurbojetMissionEvaluator.M2_TRANSIENT_THRUST) else clampf(s.transient_max_delta_rpm, 0.0, 40000.0)
+	_m2_txt.text = "✓" if ev5.completed_missions.has(TurbojetMissionEvaluator.M2_TRANSIENT_THRUST) else "%.0f Н" % s.peak_thrust_n
+	_m3_bar.max_value = 1.0
+	_m3_bar.value = 1.0 if ev5.completed_missions.has(TurbojetMissionEvaluator.M3_HOT_START_RECOVERY) else (0.65 if s.hot_start_cooled else (0.35 if s.hot_start_occurred else 0.0))
+	_m3_txt.text = "✓" if ev5.completed_missions.has(TurbojetMissionEvaluator.M3_HOT_START_RECOVERY) else ("охл." if s.hot_start_cooled else ("пуск!" if s.hot_start_occurred else "—"))
+	_m4_bar.max_value = 1.0
+	_m4_bar.value = 1.0 if ev5.completed_missions.has(TurbojetMissionEvaluator.M4_LIMITS_DIAG) else 0.0
+	_m4_txt.text = "✓" if ev5.completed_missions.has(TurbojetMissionEvaluator.M4_LIMITS_DIAG) else "—"
+	if _m5_bar != null:
+		_m5_bar.max_value = 1.0
+		_m5_bar.value = 1.0 if ev5.completed_missions.has(TurbojetMissionEvaluator.M5_SHUTDOWN_RESTART) else (0.6 if s.shutdown_cooled_below_18k else (0.3 if s.saw_shutdown_from_run else 0.0))
+		_m5_txt.text = "✓" if ev5.completed_missions.has(TurbojetMissionEvaluator.M5_SHUTDOWN_RESTART) else ("<18k" if s.shutdown_cooled_below_18k else "—")
+
+	_status_lbl.text = phase_ru
+	_status_dot.color = COL_CORAL if (s.failed or s.in_surge) else (COL_MINT if s.flame_lit else (COL_AMBER if s.starter_active else COL_MUTED))
+	_vessel_chip_lbl.text = "%s · %s" % [CareerData.get_turbojet_preset_short_ru(p.preset), "ECU ВКЛ" if p.governor_enabled else "ECU ВЫКЛ"]
+	_kpi_freq.text = "%.0f об/мин (%.0f%%)" % [s.rpm, s.n_norm * 100.0]
+	_kpi_thrust.text = "%.1f Н (%.2f кгс)" % [s.thrust_n, s.thrust_kgf]
+	_kpi_press.text = "PR %.2f · M %.2f" % [s.pressure_ratio, s.exhaust_mach]
+	_kpi_wall.text = "%.0f / %.0f °C" % [s.t4_tit_k - 273.15, s.t5_egt_k - 273.15]
+	_kpi_fuel.text = "%.0f г · %.2f г/с" % [s.fuel_remaining_kg * 1000.0, s.mdot_fuel_kg_s * 1000.0]
+	_kpi_soot.text = "SM %.0f%% · %s" % [s.surge_margin * 100.0, "Узк.сопл" if s.exhaust_choked else "Дозв."]
+
+	var phi_pos: float = clampf(s.equivalence_ratio / 1.2, 0.0, 1.0)
+	_mix_marker.anchor_left = phi_pos
+	_mix_marker.anchor_right = phi_pos
+	_mix_val_lbl.text = "φ %.2f · %s" % [s.equivalence_ratio, "ГОРИТ" if s.flame_lit else ("ОТСЕЧКА" if s.fuel_cutoff else "НЕТ ПЛАМЕНИ")]
+
+	if _osc != null:
+		var rn: PackedFloat32Array = PackedFloat32Array(); rn.resize(s.rpm_trace.size())
+		var pn: PackedFloat32Array = PackedFloat32Array(); pn.resize(s.pr_trace.size())
+		var tn: PackedFloat32Array = PackedFloat32Array(); tn.resize(s.tit_trace.size())
+		var fn_a: PackedFloat32Array = PackedFloat32Array(); fn_a.resize(s.thrust_trace.size())
+		for i: int in range(s.rpm_trace.size()):
+			rn[i] = s.rpm_trace[i] / maxf(1.0, p.max_rpm)
+			pn[i] = (s.pr_trace[i] - 1.0) / 2.6
+			tn[i] = s.tit_trace[i] / 1200.0
+			fn_a[i] = s.thrust_trace[i] / 100.0
+		_osc.update_turbojet_waveforms(rn, pn, tn, fn_a, s.in_surge)
+
+	if s.failed and s.failure_reason != TurbojetState.FailureReason.NONE:
+		if s.failure_reason != _debrief_dismissed_reason and not _debrief_panel.visible:
+			_last_failure_shown = s.failure_reason
+			var ft: Dictionary = CareerData.get_turbojet_failure_text(s.failure_reason)
+			_debrief_title.text = str(ft.get("title", "Аварийный останов ТРД"))
+			_debrief_body.text = str(ft.get("body", ""))
+			_debrief_panel.visible = true
+			debrief_visibility_changed.emit(true)
+
+	if _overlay.visible:
+		_syncing_ui = true
+		_dev_level_opt.selected = 4
+		_stand_btn.button_pressed = p.stand_installed
+		_l5_preset_opt.selected = _l5_preset_opt.get_item_index(p.preset)
+		_hazard_lbl.text = CareerData.get_turbojet_hazard_ru(p.preset)
+		_hazard_lbl.visible = not _hazard_lbl.text.is_empty()
+		_l5_starter_btn.button_pressed = p.starter_active
+		_l5_cutoff_btn.button_pressed = p.fuel_cutoff
+		_l5_gov_btn.button_pressed = p.governor_enabled
+		_l5_thr_slider.value = p.throttle
+		_l5_thr_lbl.text = "%.0f %%" % (p.throttle * 100.0)
+		_l5_intake_slider.value = p.intake_throttle
+		_l5_intake_lbl.text = "%.0f %%" % (p.intake_throttle * 100.0)
+		var can_clear_hot: bool = (s.failed and s.failure_reason == TurbojetState.FailureReason.HOT_START and s.t4_tit_k < p.hot_start_cool_limit_k)
+		_l5_clear_hot_btn.visible = (s.failed and s.failure_reason == TurbojetState.FailureReason.HOT_START)
+		_l5_clear_hot_btn.disabled = not can_clear_hot
+		_l5_clear_hot_btn.text = "Снять блокировку горячего пуска (готово!)" if can_clear_hot else "Охладите продувкой: TIT %.0f → <250 °C" % (s.t4_tit_k - 273.15)
+		var sb_open: bool = ev5.is_sandbox_unlocked() or ev1.completed_missions.size() >= 3
+		_l5_sandbox_btn.disabled = not sb_open
+		_l5_sandbox_btn.button_pressed = p.sandbox_active
+		_l5_noz_slider.editable = sb_open and p.sandbox_active
+		_l5_pr_slider.editable = sb_open and p.sandbox_active
+		_l5_iner_slider.editable = sb_open and p.sandbox_active
+		_l5_noz_slider.value = p.sandbox_nozzle_area_m2 * 10000.0
+		_l5_noz_lbl.text = "%.1f см²" % (p.sandbox_nozzle_area_m2 * 10000.0)
+		_l5_pr_slider.value = p.sandbox_pr_mult
+		_l5_pr_lbl.text = "%.2f×" % p.sandbox_pr_mult
+		_l5_iner_slider.value = p.sandbox_inertia_mult
+		_l5_iner_lbl.text = "%.2f×" % p.sandbox_inertia_mult
+		_igniter_btn.button_pressed = p.igniter_active
+		_cutaway_btn.button_pressed = cutaway_on
+		_lights_btn.button_pressed = lights_on
+		_strobe_btn.button_pressed = tc.strobe_enabled
+		_syncing_ui = false
+		_rebuild_career_panel(ev1)
+		_rebuild_journal(save_mgr)
+		_rebuild_achievements(ev1)
 
 
 func update_turbine_hud(
@@ -1680,6 +1933,8 @@ func _build_hud() -> void:
 			valved_lesson_confirmed.emit()
 		elif active_level == 4:
 			turbine_lesson_confirmed.emit()
+		elif active_level == 5:
+			turbojet_lesson_confirmed.emit()
 	)
 	dv.add_child(_debrief_ack_btn)
 	_debrief_panel.add_child(dv)
@@ -1879,8 +2134,8 @@ func _build_welcome_modal() -> void:
 	var stages: HBoxContainer = HBoxContainer.new()
 	stages.add_theme_constant_override("separation", 10)
 	stages.add_child(_make_stage_chip("Банка", "Пульсирующий · открыт", true))
-	stages.add_child(_make_stage_chip("Труба", "Локвуд–Хиллер · [DEV]/Ур.1", true))
-	stages.add_child(_make_stage_chip("Турбина", "Брайтон ТКР · [DEV]/Ур.3", true))
+	stages.add_child(_make_stage_chip("Труба", "Локвуд–Хиллер · Ур.2–3", true))
+	stages.add_child(_make_stage_chip("Турбина и ТРД", "Брайтон · Финал Ур.5", true))
 	vb.add_child(stages)
 
 	# 3 Visual Step Cards
@@ -2055,6 +2310,7 @@ func _build_bench_tab() -> Control:
 	_dev_level_opt.add_item("Уровень 2 — U-труба Локвуда–Хиллера", 1)
 	_dev_level_opt.add_item("Уровень 3 — Клапанный ПуВРД (λ/4)", 2)
 	_dev_level_opt.add_item("Уровень 4 — Газовая турбина (Брайтон)", 3)
+	_dev_level_opt.add_item("Уровень 5 — Малый ТРД (Финал карьеры)", 4)
 	_dev_level_opt.item_selected.connect(func(idx: int) -> void:
 		if not _syncing_ui:
 			level_switch_requested.emit(idx + 1)
@@ -2335,6 +2591,103 @@ func _build_bench_tab() -> Control:
 	_l4_hint_lbl.text = "Порядок пуска: 1) Собрать 5 узлов и маслонасос  2) Стартер (~1.5 с)  3) Искра + топливо 14–18 %  4) После ~38 000 об/мин выключите стартер и плавно добавьте топливо/нагрузку."
 	_l4_bench_box.add_child(_l4_hint_lbl)
 	v.add_child(_l4_bench_box)
+
+	# --- Level 5 Small Turbojet Bench + Sandbox Controls ---
+	_l5_bench_box = VBoxContainer.new()
+	_l5_bench_box.add_theme_constant_override("separation", 6)
+	_l5_bench_box.visible = false
+	_l5_preset_opt = OptionButton.new()
+	TurbojetParams.ensure_catalog_loaded()
+	for idx5: int in range(TurbojetParams.get_preset_count()):
+		var pe5: Dictionary = TurbojetParams.get_preset_entry(idx5)
+		_l5_preset_opt.add_item(str(pe5.get("label_ru", "ТРД")), int(pe5.get("enum_id", idx5)))
+	_l5_preset_opt.item_selected.connect(func(idx: int) -> void:
+		if not _syncing_ui: turbojet_preset_selected.emit(_l5_preset_opt.get_item_id(idx))
+	)
+	var l5p_r: HBoxContainer = HBoxContainer.new()
+	l5p_r.add_child(_mk_lbl("Конфигурация ТРД:", 190.0)); l5p_r.add_child(_l5_preset_opt)
+	_l5_bench_box.add_child(l5p_r)
+
+	var l5_sw_r: HBoxContainer = HBoxContainer.new()
+	_l5_starter_btn = CheckButton.new(); _l5_starter_btn.text = "Стартер / продувка"
+	_l5_starter_btn.toggled.connect(func(on: bool) -> void:
+		if not _syncing_ui: turbojet_starter_toggled.emit(on)
+	)
+	_l5_cutoff_btn = CheckButton.new(); _l5_cutoff_btn.text = "Стоп-кран (отсечка)"
+	_l5_cutoff_btn.toggled.connect(func(on: bool) -> void:
+		if not _syncing_ui: turbojet_cutoff_toggled.emit(on)
+	)
+	_l5_gov_btn = CheckButton.new(); _l5_gov_btn.text = "Регулятор ECU"
+	_l5_gov_btn.toggled.connect(func(on: bool) -> void:
+		if not _syncing_ui: turbojet_governor_toggled.emit(on)
+	)
+	l5_sw_r.add_child(_l5_starter_btn); l5_sw_r.add_child(_l5_cutoff_btn); l5_sw_r.add_child(_l5_gov_btn)
+	_l5_bench_box.add_child(l5_sw_r)
+
+	_l5_thr_slider = HSlider.new(); _l5_thr_slider.min_value = 0.0; _l5_thr_slider.max_value = 1.0; _l5_thr_slider.step = 0.01
+	_l5_thr_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l5_thr_lbl = _mk_lbl("0 %", 64.0)
+	_l5_thr_slider.value_changed.connect(func(val: float) -> void:
+		_l5_thr_lbl.text = "%.0f %%" % (val * 100.0)
+		if not _syncing_ui: turbojet_throttle_changed.emit(val)
+	)
+	var l5t_r: HBoxContainer = HBoxContainer.new()
+	l5t_r.add_child(_mk_lbl("РУД (тяга):", 190.0)); l5t_r.add_child(_l5_thr_slider); l5t_r.add_child(_l5_thr_lbl)
+	_l5_bench_box.add_child(l5t_r)
+
+	_l5_intake_slider = HSlider.new(); _l5_intake_slider.min_value = 0.30; _l5_intake_slider.max_value = 1.0; _l5_intake_slider.step = 0.02
+	_l5_intake_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l5_intake_lbl = _mk_lbl("100 %", 64.0)
+	_l5_intake_slider.value_changed.connect(func(val: float) -> void:
+		_l5_intake_lbl.text = "%.0f %%" % (val * 100.0)
+		if not _syncing_ui: turbojet_intake_throttle_changed.emit(val)
+	)
+	var l5i_r: HBoxContainer = HBoxContainer.new()
+	l5i_r.add_child(_mk_lbl("Заслонка впуска:", 190.0)); l5i_r.add_child(_l5_intake_slider); l5i_r.add_child(_l5_intake_lbl)
+	_l5_bench_box.add_child(l5i_r)
+
+	_l5_clear_hot_btn = Button.new()
+	_l5_clear_hot_btn.text = "Снять блокировку горячего пуска"
+	_style_button(_l5_clear_hot_btn, true)
+	_l5_clear_hot_btn.visible = false
+	_l5_clear_hot_btn.pressed.connect(func() -> void: turbojet_hot_start_clear_requested.emit())
+	_l5_bench_box.add_child(_l5_clear_hot_btn)
+
+	_l5_sandbox_btn = CheckButton.new(); _l5_sandbox_btn.text = "Песочница ТРД (геометрия / инерция)"
+	var _emit_l5_sb: Callable = func() -> void:
+		if not _syncing_ui:
+			turbojet_sandbox_changed.emit(_l5_sandbox_btn.button_pressed, _l5_noz_slider.value / 10000.0, _l5_pr_slider.value, _l5_iner_slider.value)
+	_l5_sandbox_btn.toggled.connect(func(_on: bool) -> void: _emit_l5_sb.call())
+	_l5_bench_box.add_child(_l5_sandbox_btn)
+
+	_l5_noz_slider = HSlider.new(); _l5_noz_slider.min_value = 12.0; _l5_noz_slider.max_value = 36.0; _l5_noz_slider.step = 0.5
+	_l5_noz_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _l5_noz_lbl = _mk_lbl("22.0 см²", 72.0)
+	_l5_noz_slider.value_changed.connect(func(val: float) -> void: _l5_noz_lbl.text = "%.1f см²" % val; _emit_l5_sb.call())
+	var l5n_r: HBoxContainer = HBoxContainer.new()
+	l5n_r.add_child(_mk_lbl("Площадь сопла:", 190.0)); l5n_r.add_child(_l5_noz_slider); l5n_r.add_child(_l5_noz_lbl)
+	_l5_bench_box.add_child(l5n_r)
+
+	_l5_pr_slider = HSlider.new(); _l5_pr_slider.min_value = 0.72; _l5_pr_slider.max_value = 1.32; _l5_pr_slider.step = 0.02
+	_l5_pr_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _l5_pr_lbl = _mk_lbl("1.00×", 72.0)
+	_l5_pr_slider.value_changed.connect(func(val: float) -> void: _l5_pr_lbl.text = "%.2f×" % val; _emit_l5_sb.call())
+	var l5pr_r: HBoxContainer = HBoxContainer.new()
+	l5pr_r.add_child(_mk_lbl("Напор компрессора:", 190.0)); l5pr_r.add_child(_l5_pr_slider); l5pr_r.add_child(_l5_pr_lbl)
+	_l5_bench_box.add_child(l5pr_r)
+
+	_l5_iner_slider = HSlider.new(); _l5_iner_slider.min_value = 0.60; _l5_iner_slider.max_value = 2.20; _l5_iner_slider.step = 0.05
+	_l5_iner_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _l5_iner_lbl = _mk_lbl("1.00×", 72.0)
+	_l5_iner_slider.value_changed.connect(func(val: float) -> void: _l5_iner_lbl.text = "%.2f×" % val; _emit_l5_sb.call())
+	var l5in_r: HBoxContainer = HBoxContainer.new()
+	l5in_r.add_child(_mk_lbl("Инерция ротора:", 190.0)); l5in_r.add_child(_l5_iner_slider); l5in_r.add_child(_l5_iner_lbl)
+	_l5_bench_box.add_child(l5in_r)
+
+	_l5_tutorial_lbl = Label.new()
+	_l5_tutorial_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_l5_tutorial_lbl.add_theme_font_size_override("font_size", 11)
+	_l5_tutorial_lbl.modulate = COL_MUTED
+	_l5_tutorial_lbl.text = "Цикл ТРД: 1) Собрать 5 модулей  2) Стартер (~1.6 с)  3) Снять стоп-кран + Искра + РУД ~5 %  4) После 38k выключить стартер (малый газ)  5) Плавно открыть РУД → наблюдать приёмистость и тягу на тензодатчике  6) Закрыть стоп-кран → выбег → перезапуск. При горячем пуске: отсечка ВКЛ → продувка стартером до <250 °C → снять блокировку."
+	_l5_bench_box.add_child(_l5_tutorial_lbl)
+	v.add_child(_l5_bench_box)
 
 	var fr: HBoxContainer = HBoxContainer.new()
 	fr.add_child(_mk_lbl("Объём топлива:", 190.0))
@@ -2683,6 +3036,17 @@ func _rebuild_career_panel(ev: MissionEvaluator) -> void:
 		l4.modulate = COL_MINT if done4 else COL_TEXT
 		_career_vbox.add_child(l4)
 
+	var m5_hdr: Label = Label.new()
+	m5_hdr.text = "Миссии Уровня 5 — Малый ТРД (Финал карьеры)"
+	m5_hdr.modulate = COL_AMBER
+	_career_vbox.add_child(m5_hdr)
+	for md5: Dictionary in CareerData.get_turbojet_missions():
+		var l5: Label = Label.new()
+		var done5: bool = (_turbojet_ev_ref != null and _turbojet_ev_ref.completed_missions.has(str(md5.get("id", ""))))
+		l5.text = ("%s  «%s»" % ["✓" if done5 else "○", str(md5.get("title", ""))])
+		l5.modulate = COL_MINT if done5 else COL_TEXT
+		_career_vbox.add_child(l5)
+
 	var map_hdr: Label = Label.new()
 	map_hdr.text = "Дорожная карта карьеры"
 	map_hdr.modulate = COL_AMBER
@@ -2691,7 +3055,8 @@ func _rebuild_career_panel(ev: MissionEvaluator) -> void:
 	var mastered2: bool = (_utube_ev_ref != null and _utube_ev_ref.is_level2_mastered())
 	var mastered3: bool = (_valved_ev_ref != null and _valved_ev_ref.is_level3_mastered())
 	var mastered4: bool = (_turbine_ev_ref != null and _turbine_ev_ref.is_level4_mastered())
-	for node_info: Dictionary in CareerData.get_career_nodes(mastered, mastered2, mastered3, mastered4):
+	var mastered5: bool = (_turbojet_ev_ref != null and _turbojet_ev_ref.is_level5_mastered())
+	for node_info: Dictionary in CareerData.get_career_nodes(mastered, mastered2, mastered3, mastered4, mastered5):
 		var nid: int = int(node_info.get("id", 0))
 		var is_open: bool = bool(node_info.get("unlocked", false))
 		var card: PanelContainer = PanelContainer.new()
@@ -2752,6 +3117,9 @@ func _rebuild_achievements(ev: MissionEvaluator) -> void:
 	for ad4: Dictionary in CareerData.get_turbine_achievements_catalog():
 		var got4: bool = (_turbine_ev_ref != null and _turbine_ev_ref.unlocked_achievements.has(str(ad4["id"])))
 		txt += ("%s [b]%s[/b] — %s\n" % ["[color=#3ce3b4]✓[/color]" if got4 else "○", str(ad4["title"]), str(ad4["desc"])])
+	for ad5: Dictionary in CareerData.get_turbojet_achievements_catalog():
+		var got5: bool = (_turbojet_ev_ref != null and _turbojet_ev_ref.unlocked_achievements.has(str(ad5["id"])))
+		txt += ("%s [b]%s[/b] — %s\n" % ["[color=#3ce3b4]✓[/color]" if got5 else "○", str(ad5["title"]), str(ad5["desc"])])
 	_ach_text.text = txt
 
 
