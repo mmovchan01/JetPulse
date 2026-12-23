@@ -292,7 +292,7 @@ func _build_pendant_lamp() -> void:
 	shade_in_mat.emission_energy_multiplier = 1.5
 	shade_in_mat.cull_mode = BaseMaterial3D.CULL_FRONT
 
-	var lamp_pos: Vector3 = Vector3(BENCH_POS.x - 0.15, 2.26, BENCH_POS.z + 0.16)
+	var lamp_pos: Vector3 = Vector3(BENCH_POS.x - 0.15, 2.40, BENCH_POS.z + 0.16)
 	var cord: MeshInstance3D = MeshInstance3D.new()
 	var cm: CylinderMesh = CylinderMesh.new()
 	cm.top_radius = 0.007
@@ -499,18 +499,18 @@ func _build_pegboard_and_tools() -> void:
 	_add_seg(Vector3(0.66, 1.525, -2.345), Vector3(0.695, 1.515, -2.345), 0.008, chrome_mat)
 	_add_seg(Vector3(0.695, 1.515, -2.345), Vector3(0.715, 1.488, -2.345), 0.007, chrome_mat)
 
-	# Multi-winding coil of copper tubing/wire (6 loops) hanging cleanly from a steel wall hook
+	# Multi-winding coil of copper tubing/wire (6 loops) hanging cleanly on the kraft pegboard
 	var copper_mat: StandardMaterial3D = _make_metal_mat(Color(0.84, 0.44, 0.20), 0.92, 0.28)
-	_add_cyl_mesh("CoilHook", 0.008, 0.055, Vector3(-1.46, 1.675, -2.365), chrome_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	_add_cyl_mesh("CoilHook", 0.008, 0.045, Vector3(-0.44, 1.775, -2.352), chrome_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	for ci: int in range(6):
 		var coil: MeshInstance3D = MeshInstance3D.new()
 		var ct: TorusMesh = TorusMesh.new()
-		ct.inner_radius = 0.092 + float(ci % 3) * 0.006
-		ct.outer_radius = 0.104 + float(ci % 3) * 0.006
+		ct.inner_radius = 0.088 + float(ci % 3) * 0.005
+		ct.outer_radius = 0.099 + float(ci % 3) * 0.005
 		coil.mesh = ct
 		coil.material_override = copper_mat
 		coil.rotation_degrees = Vector3(90.0, float((ci % 3) - 1) * 3.0, 0.0)
-		coil.position = Vector3(-1.46 + float(ci - 2) * 0.004, 1.56 - float(ci % 2) * 0.006, -2.356 + float(ci) * 0.005)
+		coil.position = Vector3(-0.44 + float(ci - 2) * 0.003, 1.66 - float(ci % 2) * 0.005, -2.340 + float(ci) * 0.004)
 		add_child(coil)
 
 

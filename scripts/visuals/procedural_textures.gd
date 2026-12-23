@@ -386,16 +386,16 @@ static func make_ceramic_tile_pbr(size: int = 256, seed_val: int = 515) -> Dicti
 			var dx: float = u - 0.5
 			var dy: float = v - 0.5
 			var r_dist: float = sqrt(dx * dx + dy * dy)
-			var scorch: float = maxf(0.0, 1.0 - r_dist * 2.2) * 0.14
-			var cr: float = 0.76 + (n - 0.5) * 0.10 - scorch
-			var cg: float = 0.74 + (n - 0.5) * 0.09 - scorch * 1.1
-			var cb: float = 0.69 + (n - 0.5) * 0.08 - scorch * 1.2
-			# Subtle mineral speckles
+			var scorch: float = maxf(0.0, 1.0 - r_dist * 2.2) * 0.12
+			var cr: float = 0.39 + (n - 0.5) * 0.09 - scorch
+			var cg: float = 0.40 + (n - 0.5) * 0.09 - scorch * 1.05
+			var cb: float = 0.41 + (n - 0.5) * 0.09 - scorch * 1.1
+			# Subtle slate mineral speckles
 			var h: float = _hash2(x, y, seed_val + 83)
 			if h > 0.985:
-				cr *= 0.64; cg *= 0.56; cb *= 0.44
+				cr *= 0.58; cg *= 0.56; cb *= 0.52
 			elif h > 0.965:
-				cr *= 0.80; cg *= 0.76; cb *= 0.68
+				cr *= 0.78; cg *= 0.77; cb *= 0.74
 			# Subtle glazed edge bevel darken
 			var edge: float = minf(minf(u, 1.0 - u), minf(v, 1.0 - v))
 			var bevel: float = clampf(edge / 0.035, 0.72, 1.0)

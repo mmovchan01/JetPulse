@@ -43,11 +43,21 @@ void vertex() {
 }
 
 void fragment() {
+	bool is_cut_edge = false;
+	if (u_cutaway > 0.5) {
+		if (v_local_pos.z > 0.002) {
+			discard;
+		}
+		if (v_local_pos.z > -0.0038) {
+			is_cut_edge = true;
+		}
+	}
+
 	vec3 n = normalize(NORMAL);
 	vec3 v = normalize(VIEW);
 	float ndv = clamp(abs(dot(n, v)), 0.0, 1.0);
-	float fresnel = pow(1.0 - ndv, 2.8);
-	float rim_sharp = pow(1.0 - ndv, 5.2);
+	float fresnel = pow(1.0 - ndv, 3.0);
+	float rim_sharp = pow(1.0 - ndv, 5.5);
 
 	// Procedural Voronoi thermal-shock crack lines (crisp bright refractive seams)
 	vec2 cyl_uv = vec2(atan(v_local_pos.x, v_local_pos.z) / 6.283185 + 0.5, v_local_pos.y * 5.2);
@@ -88,17 +98,21 @@ void fragment() {
 	thermal_emission += stress_col * crack_mask * stress_vis * 0.75;
 	thermal_emission += vec3(0.85, 0.93, 1.0) * crack_mask * 0.18;
 
-	// Clear window through center so combustion pulses shine vividly while rim catches crisp reflections
-	float base_alpha = mix(0.08, 0.48, fresnel);
-	base_alpha = mix(base_alpha, 0.06, u_cutaway * 0.72);
-	float final_alpha = clamp(base_alpha + soot_amt * 0.44 + crack_mask * 0.68 + grad_band * 0.10, 0.05, 0.92);
+	// Clear window through center so combustion pulses & diffuser stay razor-sharp (zero white blowout!)
+	float base_alpha = mix(0.032, 0.30, fresnel);
+	float final_alpha = clamp(base_alpha + soot_amt * 0.36 + crack_mask * 0.68 + grad_band * 0.08, 0.025, 0.88);
+	if (is_cut_edge) {
+		glass_col = vec3(0.45, 0.88, 0.96);
+		final_alpha = 0.82;
+		thermal_emission = vec3(0.18, 0.50, 0.65);
+	}
 
 	ALBEDO = glass_col;
 	ALPHA = final_alpha;
 	ROUGHNESS = clamp(0.045 + soot_amt * 0.80 + crack_mask * 0.40, 0.04, 0.95);
 	METALLIC = 0.04;
-	SPECULAR = 0.55;
-	CLEARCOAT = 0.65;
-	CLEARCOAT_ROUGHNESS = 0.06;
+	SPECULAR = 0.42;
+	CLEARCOAT = 0.40;
+	CLEARCOAT_ROUGHNESS = 0.07;
 	EMISSION = thermal_emission;
 }

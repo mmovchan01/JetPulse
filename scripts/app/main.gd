@@ -185,14 +185,29 @@ func _spawn_workbench_parts() -> void:
 			mat.metallic = 0.86
 			mat.roughness = 0.30 if preset_v == JamJarParams.VesselType.ALUMINUM_CAN else 0.42
 			mat.roughness_texture = scratch_tex
-			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mat.cull_mode = BaseMaterial3D.CULL_BACK
 			mat.normal_enabled = true
 			mat.normal_texture = norm_tex
 			mat.normal_scale = 0.10
 		var vh: float = float(vs["h"])
 		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(vs["x"]), WorkshopBuilder.BENCH_TOP_Y + vh * 0.5 + 0.002, WorkshopBuilder.BENCH_POS.z + 0.08)
 		part.setup(str(vs["id"]), str(vs["name"]), "vessel", preset_v, vm, mat, pos, vh)
-		if a < 1.0:
+		if a >= 1.0:
+			# Bare brushed raw-metal inner lining so spare cans have real metallic texture inside (never painted stripes or hollow void!)
+			var inner_mi: MeshInstance3D = MeshInstance3D.new()
+			inner_mi.mesh = JamJarVisual.build_vessel_inner_mesh(preset_v, float(vs["r"]), vh)
+			var in_mat: StandardMaterial3D = StandardMaterial3D.new()
+			in_mat.albedo_color = Color(0.56, 0.58, 0.62) if preset_v == JamJarParams.VesselType.ALUMINUM_CAN else Color(0.32, 0.30, 0.28)
+			in_mat.metallic = 0.88
+			in_mat.roughness = 0.46
+			in_mat.roughness_texture = scratch_tex
+			in_mat.normal_enabled = true
+			in_mat.normal_texture = norm_tex
+			in_mat.normal_scale = 0.14
+			in_mat.cull_mode = BaseMaterial3D.CULL_BACK
+			inner_mi.material_override = in_mat
+			part.add_child(inner_mi)
+		else:
 			for ch: Node in part.get_children():
 				if ch is MeshInstance3D:
 					(ch as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

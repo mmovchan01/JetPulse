@@ -102,8 +102,8 @@ void fragment() {
 	}
 
 	float soot_dim = mix(1.0, 0.54, u_soot * 0.62);
-	float a = clamp(u_intensity * mask * soot_dim * (u_is_exhaust > 0.5 ? 0.92 : 0.80), 0.0, 0.82);
+	float a = clamp(u_intensity * mask * soot_dim * (u_is_exhaust > 0.5 ? 0.78 : 0.60), 0.0, 0.64);
 
-	ALBEDO = base_col * (0.82 + 0.42 * wave + 0.16 * turb);
+	ALBEDO = base_col * (0.72 + 0.30 * wave + 0.14 * turb);
 	ALPHA = a;
 }

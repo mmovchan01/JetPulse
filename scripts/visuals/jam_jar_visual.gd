@@ -538,10 +538,10 @@ func _build_flames_and_cutaway() -> void:
 
 	cutaway_mesh = MeshInstance3D.new()
 	var plane: QuadMesh = QuadMesh.new()
-	plane.size = Vector2(0.118, 0.235)
+	plane.size = Vector2(0.106, 0.162)
 	cutaway_mesh.mesh = plane
 	cutaway_mesh.material_override = _cutaway_mat
-	cutaway_mesh.position = Vector3(0.0, 0.025, 0.0)
+	cutaway_mesh.position = Vector3(0.0, 0.002, 0.001)
 	vessel_root.add_child(cutaway_mesh)
 
 	# Place flame light slightly in front of jar so inverse-square falloff never blasts glass white
@@ -759,7 +759,7 @@ func _build_controls_props() -> void:
 	dial_mi.position = Vector3(-0.26, 0.038, 0.0996)
 	add_child(dial_mi)
 
-	# Diegetic crisp bench plaques placed cleanly outside the cast-iron stand base (zero overlap!)
+	# Diegetic crisp bench plaques placed completely in front of the ceramic tile (z = 0.17) — zero clipping!
 	lbl_spark = Label3D.new()
 	lbl_spark.text = "ИСКРА"
 	lbl_spark.font_size = 18
@@ -767,7 +767,7 @@ func _build_controls_props() -> void:
 	lbl_spark.modulate = Color(0.95, 0.68, 0.28)
 	lbl_spark.outline_modulate = Color(0.03, 0.03, 0.04)
 	lbl_spark.outline_size = 5
-	lbl_spark.position = Vector3(-0.285, 0.018, 0.175)
+	lbl_spark.position = Vector3(-0.24, 0.018, 0.220)
 	lbl_spark.rotation_degrees = Vector3(-65.0, 0.0, 0.0)
 	add_child(lbl_spark)
 
@@ -778,7 +778,7 @@ func _build_controls_props() -> void:
 	lbl_stand.modulate = Color(0.95, 0.68, 0.28)
 	lbl_stand.outline_modulate = Color(0.03, 0.03, 0.04)
 	lbl_stand.outline_size = 5
-	lbl_stand.position = Vector3(0.0, 0.018, 0.215)
+	lbl_stand.position = Vector3(0.0, 0.018, 0.236)
 	lbl_stand.rotation_degrees = Vector3(-65.0, 0.0, 0.0)
 	add_child(lbl_stand)
 
@@ -789,7 +789,7 @@ func _build_controls_props() -> void:
 	lbl_fuel.modulate = Color(0.95, 0.68, 0.28)
 	lbl_fuel.outline_modulate = Color(0.03, 0.03, 0.04)
 	lbl_fuel.outline_size = 5
-	lbl_fuel.position = Vector3(0.245, 0.018, 0.175)
+	lbl_fuel.position = Vector3(0.24, 0.018, 0.220)
 	lbl_fuel.rotation_degrees = Vector3(-65.0, 0.0, 0.0)
 	add_child(lbl_fuel)
 
@@ -972,8 +972,8 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 		var lean_mix: float = clampf(1.0 - (s.equivalence_ratio - 0.55) / 1.4, 0.0, 1.0)
 		var pulse_wave: float = pow(0.5 + 0.5 * sin(s.cycle_phase_rad), 2.0)
 		flame_light.light_color = Color(0.42, 0.78, 1.0).lerp(Color(1.0, 0.56, 0.16), 1.0 - lean_mix)
-		var vis_mult: float = 1.0 if (is_glass or cutaway_enabled) else 0.32
-		flame_light.light_energy = intens * (0.06 + 0.22 * pulse_wave) * vis_mult
+		var vis_mult: float = 1.0 if (is_glass or cutaway_enabled) else 0.30
+		flame_light.light_energy = intens * (0.04 + 0.11 * pulse_wave) * vis_mult
 	else:
 		flame_light.light_energy = lerpf(flame_light.light_energy, 0.0, 0.25)
 
@@ -1077,9 +1077,30 @@ static func build_vessel_mesh(vessel_type: int, outer_r: float, height: float) -
 			return _build_ribbed_steel_can_mesh(outer_r * 0.96, height)
 
 
-static func _build_threaded_jar_mesh(outer_r: float, height: float) -> ArrayMesh:
-	# Molded soda-lime jar silhouette with rounded punt base, curved shoulder & neck thread rings
+static func build_vessel_inner_mesh(vessel_type: int, outer_r: float, height: float) -> ArrayMesh:
+	# Textured bare-metal inner lining + bottom floor for spare cans (sits cleanly 1.2 mm inside the inner wall!)
 	var h0: float = -height * 0.5
+	var h1: float = height * 0.5
+	var r_in: float = outer_r - 0.0052
+	if vessel_type == JamJarParams.VesselType.ALUMINUM_CAN:
+		r_in = outer_r * 0.94 - 0.0040
+	elif vessel_type == JamJarParams.VesselType.STEEL_CAN:
+		r_in = outer_r * 0.96 * 0.945 - 0.0046
+	var r_neck: float = r_in * 0.88 if vessel_type == JamJarParams.VesselType.ALUMINUM_CAN else r_in * 0.97
+	var profile: Array[Vector2] = [
+		Vector2(r_neck, h1 - 0.008),
+		Vector2(r_in, h1 - 0.022),
+		Vector2(r_in, h0 + 0.013),
+		Vector2(r_in * 0.88, h0 + 0.011),
+		Vector2(0.0, h0 + 0.012),
+	]
+	return _lathe_profile(profile, 36)
+
+
+static func _build_threaded_jar_mesh(outer_r: float, height: float) -> ArrayMesh:
+	# Solid double-walled soda-lime jar: outer punt/shoulder/thread rings + rounded lip + inner wall & floor
+	var h0: float = -height * 0.5
+	var t: float = 0.0038
 	var profile: Array[Vector2] = [
 		Vector2(0.0, h0 + 0.006),
 		Vector2(outer_r * 0.72, h0),
@@ -1093,13 +1114,21 @@ static func _build_threaded_jar_mesh(outer_r: float, height: float) -> ArrayMesh
 		Vector2(outer_r * 0.77, height * 0.455),
 		Vector2(outer_r * 0.82, height * 0.475),
 		Vector2(outer_r * 0.78, height * 0.50),
+		Vector2(outer_r * 0.78 - t, height * 0.50),
+		Vector2(outer_r * 0.77 - t, height * 0.39),
+		Vector2(outer_r * 0.95 - t, height * 0.29),
+		Vector2(outer_r - t, height * 0.15),
+		Vector2(outer_r - t, h0 + 0.022),
+		Vector2(outer_r * 0.86 - t, h0 + 0.011),
+		Vector2(0.0, h0 + 0.012),
 	]
 	return _lathe_profile(profile, 56)
 
 
 static func _build_aluminum_can_mesh(outer_r: float, height: float) -> ArrayMesh:
-	# Classic necked aluminum can with rolled bottom chime & double-seamed top rim
+	# Solid double-walled necked aluminum can with rolled bottom chime, double-seamed lip & inner wall
 	var h0: float = -height * 0.5
+	var t: float = 0.0028
 	var profile: Array[Vector2] = [
 		Vector2(0.0, h0 + 0.008),
 		Vector2(outer_r * 0.78, h0),
@@ -1111,15 +1140,21 @@ static func _build_aluminum_can_mesh(outer_r: float, height: float) -> ArrayMesh
 		Vector2(outer_r * 0.86, height * 0.48),
 		Vector2(outer_r * 0.92, height * 0.50),
 		Vector2(outer_r * 0.84, height * 0.50),
+		Vector2(outer_r * 0.83, height * 0.48),
+		Vector2(outer_r - t, height * 0.34),
+		Vector2(outer_r - t, h0 + 0.024),
+		Vector2(outer_r * 0.82, h0 + 0.012),
+		Vector2(0.0, h0 + 0.013),
 	]
-	return _lathe_profile(profile, 40)
+	return _lathe_profile(profile, 44)
 
 
 static func _build_ribbed_steel_can_mesh(outer_r: float, height: float) -> ArrayMesh:
-	# Heavy corrugated tin/steel canister with rolled beads & stiffening ribs
+	# Solid double-walled corrugated tin/steel canister with rolled beads, stiffening ribs & inner wall
 	var h0: float = -height * 0.5
 	var h1: float = height * 0.5
 	var rib_in: float = outer_r * 0.945
+	var t: float = 0.0034
 	var profile: Array[Vector2] = [
 		Vector2(0.0, h0),
 		Vector2(outer_r * 0.96, h0),
@@ -1136,8 +1171,13 @@ static func _build_ribbed_steel_can_mesh(outer_r: float, height: float) -> Array
 		Vector2(outer_r * 0.97, h1 - 0.014),
 		Vector2(outer_r * 1.03, h1 - 0.005),
 		Vector2(outer_r * 0.94, h1),
+		Vector2(outer_r * 0.94 - t, h1 - 0.008),
+		Vector2(rib_in - t, h1 - 0.020),
+		Vector2(rib_in - t, h0 + 0.014),
+		Vector2(outer_r * 0.86, h0 + 0.008),
+		Vector2(0.0, h0 + 0.009),
 	]
-	return _lathe_profile(profile, 40)
+	return _lathe_profile(profile, 44)
 
 
 static func build_flanged_lid_mesh(inner_r: float, outer_r: float, height: float) -> ArrayMesh:
