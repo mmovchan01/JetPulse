@@ -53,18 +53,18 @@ void fragment() {
 	float n2 = noise(vec2(v_uv.x * 13.0 + 3.1, v_uv.y * 17.0 - u_phase * 1.7));
 	float turb = mix(n1, n2, 0.42);
 
-	// Equivalence-ratio flame palette (rich sapphire-cyan core + deep amber edge, blend_mix = zero whiteout!):
-	vec3 lean_col = vec3(0.14, 0.44, 0.96);
-	vec3 opt_core = vec3(0.24, 0.72, 1.0);
-	vec3 opt_mid = vec3(0.10, 0.50, 0.92);
-	vec3 opt_outer = vec3(0.98, 0.40, 0.04);
-	vec3 rich_col = vec3(0.88, 0.18, 0.02);
+	// Electric sapphire-violet ethanol core with warm amber soot edge (matches reference, zero whiteout!):
+	vec3 lean_col = vec3(0.16, 0.34, 0.98);
+	vec3 opt_core = vec3(0.42, 0.62, 1.0);
+	vec3 opt_mid = vec3(0.18, 0.30, 0.96);
+	vec3 opt_outer = vec3(0.58, 0.28, 0.96);
+	vec3 rich_col = vec3(0.92, 0.36, 0.08);
 
 	float radial = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
 	vec3 base_col = mix(lean_col, opt_mid, smoothstep(0.55, 1.05, u_phi));
-	base_col = mix(base_col, opt_outer, smoothstep(0.18, 0.78, turb + (1.0 - radial) * 0.35) * smoothstep(0.65, 1.35, u_phi));
-	base_col = mix(base_col, opt_core, pow(radial, 2.2) * smoothstep(0.72, 1.35, u_phi) * 0.65);
-	base_col = mix(base_col, rich_col, smoothstep(1.30, 2.55, u_phi));
+	base_col = mix(base_col, opt_outer, smoothstep(0.18, 0.78, turb + (1.0 - radial) * 0.35) * 0.68);
+	base_col = mix(base_col, opt_core, pow(radial, 2.2) * 0.65);
+	base_col = mix(base_col, rich_col, smoothstep(1.18, 2.35, u_phi));
 
 	float mask = 1.0;
 	if (u_is_exhaust > 0.5) {

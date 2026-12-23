@@ -32,6 +32,10 @@ var fuel_bottle_liquid: MeshInstance3D
 var valve_wheel: Node3D
 var ignition_switch_led: MeshInstance3D
 var diffuser_cone_mesh: MeshInstance3D
+var diffuser_group: Node3D
+var jar_label_mesh: MeshInstance3D
+var jar_drops_mesh: MeshInstance3D
+var soot_ring_mesh: MeshInstance3D
 var ghost_vessel_mesh: MeshInstance3D
 var ghost_lid_mesh: MeshInstance3D
 var lbl_stand: Label3D
@@ -47,6 +51,7 @@ var _cutaway_mat: ShaderMaterial
 var _spark_mat: StandardMaterial3D
 var _led_mat: StandardMaterial3D
 var _brushed_norm: ImageTexture
+var _scratch_rough: ImageTexture
 var _active_geo_sig: String = ""
 var _last_shatter_counter: int = 0
 var _shard_rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -55,6 +60,7 @@ var _shard_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 func _ready() -> void:
 	_shard_rng.seed = 4201
 	_brushed_norm = ProceduralTextures.make_brushed_metal_normal(128)
+	_scratch_rough = ProceduralTextures.make_scratch_roughness(256)
 	_init_materials()
 	_build_stand()
 	_build_vessel_assembly()
@@ -111,6 +117,7 @@ func _make_metal(col: Color, metallic: float, rough: float) -> StandardMaterial3
 	m.albedo_color = col
 	m.metallic = metallic
 	m.roughness = rough
+	m.roughness_texture = _scratch_rough
 	m.normal_enabled = true
 	m.normal_texture = _brushed_norm
 	m.normal_scale = 0.22
@@ -124,6 +131,36 @@ func _build_stand() -> void:
 	var rubber_mat: StandardMaterial3D = StandardMaterial3D.new()
 	rubber_mat.albedo_color = Color(0.07, 0.07, 0.08)
 	rubber_mat.roughness = 0.88
+
+	# Off-white heat-resistant speckled ceramic square tile + soft contact shadow beneath the stand
+	var tile_pbr: Dictionary = ProceduralTextures.make_ceramic_tile_pbr(256)
+	var tile_mat: StandardMaterial3D = StandardMaterial3D.new()
+	tile_mat.albedo_texture = tile_pbr["albedo"]
+	tile_mat.normal_enabled = true
+	tile_mat.normal_texture = tile_pbr["normal"]
+	tile_mat.normal_scale = 0.35
+	tile_mat.roughness = 0.62
+	var tile_mi: MeshInstance3D = MeshInstance3D.new()
+	var tlm: BoxMesh = BoxMesh.new()
+	tlm.size = Vector3(0.42, 0.014, 0.34)
+	tile_mi.mesh = tlm
+	tile_mi.material_override = tile_mat
+	tile_mi.position = Vector3(0.0, 0.007, 0.0)
+	add_child(tile_mi)
+
+	var sh_mat: StandardMaterial3D = StandardMaterial3D.new()
+	sh_mat.albedo_texture = ProceduralTextures.make_contact_shadow_texture(128)
+	sh_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sh_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	sh_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var csh: MeshInstance3D = MeshInstance3D.new()
+	var cqm: QuadMesh = QuadMesh.new()
+	cqm.size = Vector2(0.19, 0.19)
+	csh.mesh = cqm
+	csh.material_override = sh_mat
+	csh.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	csh.position = Vector3(0.0, 0.037, 0.0)
+	add_child(csh)
 
 	# Heavy beveled cast-iron base plate with 4 rubber feet and 4 corner hex bolts
 	var base: MeshInstance3D = MeshInstance3D.new()
@@ -281,18 +318,92 @@ func _build_vessel_assembly() -> void:
 	throat_mesh.material_override = _lid_metal_mat
 	vessel_root.add_child(throat_mesh)
 
-	# Internal copper conical diffuser baffle suspended inside jar (visible through glass / cutaway!)
+	# Internal copper conical diffuser baffle + 4 copper wire struts hooking over jar rim!
+	diffuser_group = Node3D.new()
+	vessel_root.add_child(diffuser_group)
+	var copper_diff_mat: StandardMaterial3D = _make_metal(Color(0.84, 0.44, 0.22), 0.92, 0.28)
+	copper_diff_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	diffuser_cone_mesh = MeshInstance3D.new()
 	var dfm: CylinderMesh = CylinderMesh.new()
 	dfm.top_radius = 0.015
-	dfm.bottom_radius = 0.032
+	dfm.bottom_radius = 0.033
 	dfm.height = 0.032
-	dfm.radial_segments = 24
+	dfm.radial_segments = 32
 	dfm.cap_bottom = false
 	diffuser_cone_mesh.mesh = dfm
-	diffuser_cone_mesh.material_override = _make_metal(Color(0.84, 0.44, 0.22), 0.90, 0.30)
-	diffuser_cone_mesh.position = Vector3(0.0, 0.044, 0.0)
-	vessel_root.add_child(diffuser_cone_mesh)
+	diffuser_cone_mesh.material_override = copper_diff_mat
+	diffuser_cone_mesh.position = Vector3(0.0, 0.038, 0.0)
+	diffuser_group.add_child(diffuser_cone_mesh)
+	for wi: int in range(4):
+		var wa: float = float(wi) * PI * 0.5 + 0.65
+		var ca: float = cos(wa)
+		var sa: float = sin(wa)
+		_add_pipe_between(diffuser_group, Vector3(ca * 0.017, 0.052, sa * 0.017), Vector3(ca * 0.042, 0.078, sa * 0.042), 0.0012, copper_diff_mat)
+		_add_pipe_between(diffuser_group, Vector3(ca * 0.042, 0.078, sa * 0.042), Vector3(ca * 0.050, 0.078, sa * 0.050), 0.0012, copper_diff_mat)
+
+	# Side-angled vintage paper jam label (doesn't obstruct flame view!) + subtle condensation droplets
+	var jl_mat: StandardMaterial3D = StandardMaterial3D.new()
+	jl_mat.albedo_texture = ProceduralTextures.make_jam_label_texture(128, 96)
+	jl_mat.roughness = 0.84
+	jar_label_mesh = MeshInstance3D.new()
+	var jlm: CylinderMesh = CylinderMesh.new()
+	jlm.top_radius = 0.0595; jlm.bottom_radius = 0.0595; jlm.height = 0.056; jlm.radial_segments = 24
+	jar_label_mesh.mesh = jlm
+	jar_label_mesh.material_override = jl_mat
+	jar_label_mesh.position = Vector3(0.0, -0.018, 0.0)
+	# Trim to curved patch on left-rear side via tiny plane-curved surface using scale/rotation hack or ArrayMesh:
+	var jst: SurfaceTool = SurfaceTool.new()
+	jst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for si: int in range(12):
+		var a0: float = -2.45 + float(si) / 12.0 * 1.45
+		var a1: float = -2.45 + float(si + 1) / 12.0 * 1.45
+		var u0: float = float(si) / 12.0
+		var u1: float = float(si + 1) / 12.0
+		var p00: Vector3 = Vector3(cos(a0) * 0.0595, -0.028, sin(a0) * 0.0595)
+		var p10: Vector3 = Vector3(cos(a1) * 0.0595, -0.028, sin(a1) * 0.0595)
+		var p01: Vector3 = Vector3(cos(a0) * 0.0595, 0.028, sin(a0) * 0.0595)
+		var p11: Vector3 = Vector3(cos(a1) * 0.0595, 0.028, sin(a1) * 0.0595)
+		jst.set_uv(Vector2(u0, 1.0)); jst.add_vertex(p00)
+		jst.set_uv(Vector2(u1, 1.0)); jst.add_vertex(p10)
+		jst.set_uv(Vector2(u1, 0.0)); jst.add_vertex(p11)
+		jst.set_uv(Vector2(u0, 1.0)); jst.add_vertex(p00)
+		jst.set_uv(Vector2(u1, 0.0)); jst.add_vertex(p11)
+		jst.set_uv(Vector2(u0, 0.0)); jst.add_vertex(p01)
+	jst.generate_normals()
+	jar_label_mesh.mesh = jst.commit()
+	vessel_root.add_child(jar_label_mesh)
+
+	var dr_mat: StandardMaterial3D = StandardMaterial3D.new()
+	dr_mat.albedo_color = Color(0.86, 0.94, 1.0, 0.22)
+	dr_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dr_mat.roughness = 0.06
+	dr_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	dr_mat.albedo_texture = ProceduralTextures.make_droplet_texture(128)
+	jar_drops_mesh = MeshInstance3D.new()
+	var drm: CylinderMesh = CylinderMesh.new()
+	drm.top_radius = 0.0535; drm.bottom_radius = 0.0535; drm.height = 0.105; drm.radial_segments = 32
+	drm.cap_top = false; drm.cap_bottom = false
+	jar_drops_mesh.mesh = drm
+	jar_drops_mesh.material_override = dr_mat
+	jar_drops_mesh.position = Vector3(0.0, -0.008, 0.0)
+	jar_drops_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	vessel_root.add_child(jar_drops_mesh)
+
+	# Soot halo decal around exhaust hole on lid top
+	var sr_mat: StandardMaterial3D = StandardMaterial3D.new()
+	sr_mat.albedo_texture = ProceduralTextures.make_contact_shadow_texture(128)
+	sr_mat.albedo_color = Color(0.06, 0.05, 0.04, 0.55)
+	sr_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sr_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	sr_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	soot_ring_mesh = MeshInstance3D.new()
+	var srm: QuadMesh = QuadMesh.new()
+	srm.size = Vector2(0.068, 0.068)
+	soot_ring_mesh.mesh = srm
+	soot_ring_mesh.material_override = sr_mat
+	soot_ring_mesh.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	soot_ring_mesh.position = Vector3(0.0, 0.098, 0.0)
+	vessel_root.add_child(soot_ring_mesh)
 
 	# Translucent amber assembly ghost silhouettes (make stand self-explanatory before parts are installed!)
 	var ghost_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -768,7 +879,10 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 	metal_vessel_mesh.visible = s.vessel_installed and not is_glass
 	lid_mesh.visible = s.lid_installed
 	throat_mesh.visible = s.lid_installed
-	diffuser_cone_mesh.visible = s.lid_installed and s.vessel_installed and (is_glass or cutaway_enabled) and not s.shattered
+	diffuser_group.visible = s.lid_installed and s.vessel_installed and (is_glass or cutaway_enabled) and not s.shattered
+	jar_label_mesh.visible = s.vessel_installed and is_glass and not s.shattered
+	jar_drops_mesh.visible = s.vessel_installed and is_glass and not s.shattered
+	soot_ring_mesh.visible = s.lid_installed and not s.shattered and s.soot_level > 0.08
 	ghost_vessel_mesh.visible = not s.vessel_installed and not s.shattered
 	ghost_lid_mesh.visible = s.vessel_installed and not s.lid_installed and not s.shattered
 	lbl_stand.text = "ГОТОВ" if s.assembly_complete else "СОБЕРИТЕ"
@@ -789,6 +903,7 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 	else:
 		lid_mesh.position = Vector3(0.0, h_ref * 0.46, 0.0)
 		lid_mesh.rotation_degrees = Vector3.ZERO
+		soot_ring_mesh.position = Vector3(0.0, h_ref * 0.46 + 0.0285, 0.0)
 		throat_mesh.position = Vector3(0.0, h_ref * 0.46 + 0.022, 0.0)
 		throat_mesh.rotation_degrees = Vector3.ZERO
 		electrodes_group.visible = s.vessel_installed and s.lid_installed
@@ -948,7 +1063,7 @@ static func _build_threaded_jar_mesh(outer_r: float, height: float) -> ArrayMesh
 		Vector2(outer_r * 0.82, height * 0.475),
 		Vector2(outer_r * 0.78, height * 0.50),
 	]
-	return _lathe_profile(profile, 40)
+	return _lathe_profile(profile, 56)
 
 
 static func _build_aluminum_can_mesh(outer_r: float, height: float) -> ArrayMesh:
@@ -995,19 +1110,50 @@ static func _build_ribbed_steel_can_mesh(outer_r: float, height: float) -> Array
 
 
 static func build_flanged_lid_mesh(inner_r: float, outer_r: float, height: float) -> ArrayMesh:
-	# Stepped hollow cap with knurled outer lip and raised hex/weld boss at neck base
+	# 120-segment vertical crimped golden-brass twist lid with rolled lip & stepped dome boss
 	var profile: Array[Vector2] = [
 		Vector2(inner_r, 0.0),
-		Vector2(outer_r * 1.04, 0.0),
-		Vector2(outer_r * 1.04, height * 0.35),
-		Vector2(outer_r * 0.96, height * 0.52),
-		Vector2(outer_r * 0.96, height * 0.78),
-		Vector2(inner_r + 0.012, height * 0.85),
-		Vector2(inner_r + 0.012, height),
+		Vector2(outer_r * 1.045, 0.0),
+		Vector2(outer_r * 1.045, height * 0.44),
+		Vector2(outer_r * 0.97, height * 0.56),
+		Vector2(outer_r * 0.97, height * 0.78),
+		Vector2(inner_r + 0.011, height * 0.86),
+		Vector2(inner_r + 0.011, height),
 		Vector2(inner_r, height),
 		Vector2(inner_r, 0.0),
 	]
-	return _lathe_profile(profile, 36)
+	var segments: int = 120
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i: int in range(profile.size() - 1):
+		var p0: Vector2 = profile[i]
+		var p1: Vector2 = profile[i + 1]
+		var is_skirt0: bool = (i == 1)
+		var v0: float = float(i) / float(profile.size() - 1)
+		var v1: float = float(i + 1) / float(profile.size() - 1)
+		for s: int in range(segments):
+			var a0: float = float(s) / float(segments) * TAU
+			var a1: float = float(s + 1) / float(segments) * TAU
+			var k0: float = (1.0 + (0.022 if sin(a0 * 60.0) > 0.15 else 0.0)) if is_skirt0 else 1.0
+			var k1: float = (1.0 + (0.022 if sin(a1 * 60.0) > 0.15 else 0.0)) if is_skirt0 else 1.0
+			var r00: float = p0.x * (k0 if i == 1 else 1.0)
+			var r10: float = p0.x * (k1 if i == 1 else 1.0)
+			var r01: float = p1.x * (k0 if i == 1 else 1.0)
+			var r11: float = p1.x * (k1 if i == 1 else 1.0)
+			var c00: Vector3 = Vector3(cos(a0) * r00, p0.y, sin(a0) * r00)
+			var c10: Vector3 = Vector3(cos(a1) * r10, p0.y, sin(a1) * r10)
+			var c01: Vector3 = Vector3(cos(a0) * r01, p1.y, sin(a0) * r01)
+			var c11: Vector3 = Vector3(cos(a1) * r11, p1.y, sin(a1) * r11)
+			var u0: float = float(s) / float(segments)
+			var u1: float = float(s + 1) / float(segments)
+			st.set_uv(Vector2(u0, v0)); st.add_vertex(c00)
+			st.set_uv(Vector2(u1, v0)); st.add_vertex(c10)
+			st.set_uv(Vector2(u1, v1)); st.add_vertex(c11)
+			st.set_uv(Vector2(u0, v0)); st.add_vertex(c00)
+			st.set_uv(Vector2(u1, v1)); st.add_vertex(c11)
+			st.set_uv(Vector2(u0, v1)); st.add_vertex(c01)
+	st.generate_normals()
+	return st.commit()
 
 
 static func _build_flared_throat_mesh(inner_r: float, outer_r: float, height: float) -> ArrayMesh:

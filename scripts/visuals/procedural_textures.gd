@@ -71,44 +71,58 @@ static func _gray_to_tex(vals: PackedFloat32Array, size: int) -> ImageTexture:
 
 
 static func make_wood_pbr(size: int = 256, seed_val: int = 101) -> Dictionary:
+	# Warm honey-walnut 4-plank butcher block with warp rings, knots, dark gaps & oil sheen
 	var alb: PackedByteArray = PackedByteArray()
 	alb.resize(size * size * 3)
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(size * size)
 	var roughs: PackedFloat32Array = PackedFloat32Array()
 	roughs.resize(size * size)
+	var knots: Array[Vector3] = [
+		Vector3(size * 0.23, size * 0.14, 10.0),
+		Vector3(size * 0.72, size * 0.39, 12.0),
+		Vector3(size * 0.44, size * 0.67, 9.0),
+		Vector3(size * 0.85, size * 0.88, 11.0),
+	]
+	var plank_h: float = float(size) / 4.0
 	var p_idx: int = 0
 	for y: int in range(size):
-		var plank_h: int = size / 6
-		var plank_id: int = int(y / plank_h)
-		var local_y: int = y % plank_h
-		var seam: float = 0.25 if (local_y == 0 or local_y == plank_h - 1) else (0.72 if (local_y == 1 or local_y == plank_h - 2) else 1.0)
-		var plank_tint: float = 0.86 + _hash2(plank_id, 3, seed_val) * 0.28
+		var plank_id: int = clampi(int(float(y) / plank_h), 0, 3)
+		var local_y: float = fmod(float(y), plank_h)
+		var gap: float = clampf(absf(local_y - 1.5) / 2.6, 0.0, 1.0)
+		var gap_dark: float = 0.28 + 0.72 * gap
+		var plank_tint: float = 0.84 + _hash2(plank_id, 3, seed_val) * 0.28
 		var v: float = float(y) / float(size)
 		for x: int in range(size):
 			var u: float = float(x) / float(size)
-			var warp: float = _fbm(u, v, 4, seed_val + plank_id * 11)
-			var rings: float = sin((v * 22.0 + warp * 5.2 + float(plank_id) * 1.7) * TAU) * 0.5 + 0.5
-			var streak: float = _value_noise(u * 6.0 + float(plank_id), v * 64.0, 64, seed_val + 9)
-			var grit: float = _hash2(x, y, seed_val + 53) * 0.08
-			var g: float = clampf(rings * 0.55 + streak * 0.35 + grit, 0.0, 1.0)
-			# Subtle workbench wear/oil patch darkening
-			var wear: float = _fbm(u, v, 3, seed_val + 77)
-			var oil: float = lerpf(0.70, 1.06, wear)
-			var r: float = lerpf(0.22, 0.44, g) * plank_tint * seam * oil
-			var gr: float = lerpf(0.12, 0.25, g) * plank_tint * seam * oil
-			var b: float = lerpf(0.06, 0.12, g) * plank_tint * seam * oil
+			var warp: float = _fbm(u + float(plank_id) * 0.37, v * 2.2, 4, seed_val + plank_id * 11) * 18.0
+			var knot_d: float = 0.0
+			for kn: Vector3 in knots:
+				var dx_k: float = (float(x) - kn.x) / 2.5
+				var dy_k: float = float(y) - kn.y
+				var d: float = sqrt(dx_k * dx_k + dy_k * dy_k)
+				if d < kn.z * 3.8:
+					warp += exp(-d / kn.z) * 16.0 * signf(dy_k)
+					if d < kn.z:
+						knot_d = maxf(knot_d, 1.0 - d / kn.z)
+			var ring: float = pow(0.5 + 0.5 * sin((float(y) + warp) * 0.36), 4.5)
+			var fine: float = (_value_noise(u * 22.0 + float(plank_id), v * 64.0, 64, seed_val + 9) - 0.5) * 0.16
+			var stain: float = maxf(0.0, _fbm(u, v, 3, seed_val + 77) - 0.52) * 1.8
+			var wval: float = plank_tint * (1.0 - ring * 0.30 + fine) * (1.0 - stain * 0.38) * (1.0 - knot_d * 0.52) * gap_dark
+			var r: float = clampf(0.52 * wval, 0.08, 0.68)
+			var gr: float = clampf(0.32 * wval, 0.05, 0.44)
+			var b: float = clampf(0.18 * wval, 0.03, 0.26)
 			var idx3: int = p_idx * 3
 			alb[idx3] = clampi(int(r * 255.0), 0, 255)
 			alb[idx3 + 1] = clampi(int(gr * 255.0), 0, 255)
 			alb[idx3 + 2] = clampi(int(b * 255.0), 0, 255)
-			heights[p_idx] = (g * 0.65 + 0.35) * seam
-			roughs[p_idx] = clampf(lerpf(0.56, 0.88, 1.0 - g * 0.50) * (0.88 if wear < 0.42 else 1.04), 0.46, 0.94)
+			heights[p_idx] = clampf(ring * 0.25 + fine * 0.35 + gap * 0.85, 0.0, 1.0)
+			roughs[p_idx] = clampf(0.58 + ring * 0.22 - stain * 0.26, 0.36, 0.90)
 			p_idx += 1
 	var alb_img: Image = Image.create_from_data(size, size, false, Image.FORMAT_RGB8, alb)
 	return {
 		"albedo": ImageTexture.create_from_image(alb_img),
-		"normal": _height_to_normal_tex(heights, size, 3.2),
+		"normal": _height_to_normal_tex(heights, size, 3.6),
 		"roughness": _gray_to_tex(roughs, size),
 	}
 
@@ -287,7 +301,7 @@ static func make_brick_pbr(size: int = 256, seed_val: int = 404) -> Dictionary:
 
 
 static func make_pegboard_pbr(size: int = 128) -> Dictionary:
-	# Warm dark walnut-brown masonite pegboard (matches references!)
+	# Tactile kraft-tan masonite pegboard (#9c7a52) with sunlit lower-rim bevel around dark recessed holes
 	var alb: PackedByteArray = PackedByteArray()
 	alb.resize(size * size * 3)
 	var heights: PackedFloat32Array = PackedFloat32Array()
@@ -298,29 +312,205 @@ static func make_pegboard_pbr(size: int = 128) -> Dictionary:
 			var gx: int = (x % 16) - 8
 			var gy: int = (y % 16) - 8
 			var d2: int = gx * gx + gy * gy
+			var d2_rim: int = gx * gx + (gy - 1) * (gy - 1)
 			var idx3: int = p_idx * 3
-			if d2 <= 4:
-				alb[idx3] = 14
-				alb[idx3 + 1] = 10
+			if d2 <= 5:
+				alb[idx3] = 16
+				alb[idx3 + 1] = 11
 				alb[idx3 + 2] = 8
-				heights[p_idx] = 0.05
+				heights[p_idx] = 0.04
+			elif d2_rim <= 9 and gy >= 0:
+				alb[idx3] = 168
+				alb[idx3 + 1] = 136
+				alb[idx3 + 2] = 98
+				heights[p_idx] = 0.98
 			elif d2 <= 9:
-				alb[idx3] = 44
-				alb[idx3 + 1] = 30
-				alb[idx3 + 2] = 20
-				heights[p_idx] = 0.52
+				alb[idx3] = 74
+				alb[idx3 + 1] = 56
+				alb[idx3 + 2] = 38
+				heights[p_idx] = 0.55
 			else:
-				var speck: int = int((_hash2(x, y, 701) - 0.5) * 16.0)
-				alb[idx3] = clampi(76 + speck, 52, 102)
-				alb[idx3 + 1] = clampi(52 + speck, 34, 76)
-				alb[idx3 + 2] = clampi(34 + speck, 20, 56)
-				heights[p_idx] = 0.90
+				var speck: int = int((_hash2(x, y, 701) - 0.5) * 20.0)
+				alb[idx3] = clampi(142 + speck, 108, 174)
+				alb[idx3 + 1] = clampi(108 + speck, 78, 138)
+				alb[idx3 + 2] = clampi(72 + speck, 50, 98)
+				heights[p_idx] = 0.88 + float(speck) * 0.003
 			p_idx += 1
 	var alb_img: Image = Image.create_from_data(size, size, false, Image.FORMAT_RGB8, alb)
 	return {
 		"albedo": ImageTexture.create_from_image(alb_img),
-		"normal": _height_to_normal_tex(heights, size, 4.6),
+		"normal": _height_to_normal_tex(heights, size, 5.0),
 	}
+
+
+static func make_scratch_roughness(size: int = 256, seed_val: int = 444) -> ImageTexture:
+	# Anisotropic micro-scratches & oily smudges — kills flat CGI look on steel/brass/aluminum!
+	var vals: PackedFloat32Array = PackedFloat32Array()
+	vals.resize(size * size)
+	for y: int in range(size):
+		var v: float = float(y) / float(size)
+		for x: int in range(size):
+			var u: float = float(x) / float(size)
+			var smudge: float = _fbm(u, v, 4, seed_val)
+			vals[y * size + x] = clampf(lerpf(0.32, 0.72, smudge), 0.16, 0.92)
+	# Fine directional streaks
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = seed_val + 19
+	for _i: int in range(380):
+		var px: float = rng.randf() * float(size)
+		var py: float = rng.randf() * float(size)
+		var ang: float = rng.randf_range(-0.22, 0.22) + (1.5708 if rng.randf() < 0.22 else 0.0)
+		var ln: int = rng.randi_range(6, 36)
+		var val: float = 0.78 if rng.randf() < 0.6 else 0.20
+		var dx: float = cos(ang)
+		var dy: float = sin(ang)
+		for s: int in range(ln):
+			var ix: int = posmod(int(px + dx * float(s)), size)
+			var iy: int = posmod(int(py + dy * float(s)), size)
+			vals[iy * size + ix] = lerpf(vals[iy * size + ix], val, 0.55)
+	return _gray_to_tex(vals, size)
+
+
+static func make_ceramic_tile_pbr(size: int = 256, seed_val: int = 515) -> Dictionary:
+	# Off-white heat-resistant speckled ceramic square tile under the jam jar (reference hero detail!)
+	var alb: PackedByteArray = PackedByteArray()
+	alb.resize(size * size * 3)
+	var heights: PackedFloat32Array = PackedFloat32Array()
+	heights.resize(size * size)
+	var p_idx: int = 0
+	for y: int in range(size):
+		var v: float = float(y) / float(size)
+		for x: int in range(size):
+			var u: float = float(x) / float(size)
+			var n: float = _fbm(u, v, 5, seed_val)
+			var dx: float = u - 0.5
+			var dy: float = v - 0.5
+			var r_dist: float = sqrt(dx * dx + dy * dy)
+			var scorch: float = maxf(0.0, 1.0 - r_dist * 2.2) * 0.14
+			var cr: float = 0.76 + (n - 0.5) * 0.10 - scorch
+			var cg: float = 0.74 + (n - 0.5) * 0.09 - scorch * 1.1
+			var cb: float = 0.69 + (n - 0.5) * 0.08 - scorch * 1.2
+			# Subtle mineral speckles
+			var h: float = _hash2(x, y, seed_val + 83)
+			if h > 0.985:
+				cr *= 0.64; cg *= 0.56; cb *= 0.44
+			elif h > 0.965:
+				cr *= 0.80; cg *= 0.76; cb *= 0.68
+			# Subtle glazed edge bevel darken
+			var edge: float = minf(minf(u, 1.0 - u), minf(v, 1.0 - v))
+			var bevel: float = clampf(edge / 0.035, 0.72, 1.0)
+			var idx3: int = p_idx * 3
+			alb[idx3] = clampi(int(cr * bevel * 255.0), 0, 255)
+			alb[idx3 + 1] = clampi(int(cg * bevel * 255.0), 0, 255)
+			alb[idx3 + 2] = clampi(int(cb * bevel * 255.0), 0, 255)
+			heights[p_idx] = 0.5 + (n - 0.5) * 0.15 + bevel * 0.4
+			p_idx += 1
+	var alb_img: Image = Image.create_from_data(size, size, false, Image.FORMAT_RGB8, alb)
+	return {
+		"albedo": ImageTexture.create_from_image(alb_img),
+		"normal": _height_to_normal_tex(heights, size, 1.8),
+	}
+
+
+static func make_contact_shadow_texture(size: int = 128) -> ImageTexture:
+	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var half: float = float(size) * 0.5
+	for y: int in range(size):
+		for x: int in range(size):
+			var dx: float = (float(x) - half) / half
+			var dy: float = (float(y) - half) / half
+			var r: float = sqrt(dx * dx + dy * dy)
+			var a: float = clampf(1.0 - smoothstep_f(0.18, 0.98, r), 0.0, 1.0) * 0.68
+			img.set_pixel(x, y, Color(0.0, 0.0, 0.0, a))
+	return ImageTexture.create_from_image(img)
+
+
+static func smoothstep_f(e0: float, e1: float, x: float) -> float:
+	var t: float = clampf((x - e0) / maxf(e1 - e0, 0.0001), 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
+
+
+static func make_ruler_texture(w: int = 512, h: int = 48) -> ImageTexture:
+	var img: Image = Image.create(w, h, false, Image.FORMAT_RGB8)
+	for y: int in range(h):
+		for x: int in range(w):
+			var c: Color = Color(0.86, 0.68, 0.22)
+			var cm_pos: float = float(x) / float(w) * 30.0
+			var frac: float = absf(cm_pos - roundf(cm_pos))
+			if frac < 0.045:
+				var cm_i: int = int(roundf(cm_pos))
+				var tick_h: int = 24 if (cm_i % 10 == 0) else (16 if (cm_i % 5 == 0) else 10)
+				if y < tick_h:
+					c = Color(0.10, 0.09, 0.07)
+			if y == 0 or y == h - 1:
+				c = Color(0.56, 0.42, 0.12)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
+static func make_notebook_texture(w: int = 192, h: int = 256) -> ImageTexture:
+	var img: Image = Image.create(w, h, false, Image.FORMAT_RGB8)
+	for y: int in range(h):
+		for x: int in range(w):
+			var grain: float = (_hash2(x, y, 717) - 0.5) * 0.03
+			var c: Color = Color(0.90 + grain, 0.87 + grain, 0.80 + grain)
+			if y > 26 and (y % 14 == 0):
+				c = Color(0.58, 0.70, 0.82)
+			# Margin red line
+			if x == 22:
+				c = Color(0.76, 0.36, 0.32)
+			# Hand-drawn blue ink jam-jar sketch near bottom
+			if x >= 60 and x <= 132 and (abs(y - 140) <= 1 or abs(y - 224) <= 1):
+				c = Color(0.14, 0.24, 0.52)
+			if y >= 140 and y <= 224 and (abs(x - 60) <= 1 or abs(x - 132) <= 1):
+				c = Color(0.14, 0.24, 0.52)
+			if y >= 132 and y <= 140 and x >= 68 and x <= 124 and (abs(y - 132) <= 1 or abs(x - 68) <= 1 or abs(x - 124) <= 1):
+				c = Color(0.14, 0.24, 0.52)
+			# Ink note bars
+			if (y >= 46 and y <= 49 and x >= 30 and x <= 152 and (x % 7 < 4)) or (y >= 74 and y <= 77 and x >= 30 and x <= 162 and (x % 6 < 4)) or (y >= 102 and y <= 105 and x >= 30 and x <= 138 and (x % 8 < 5)):
+				c = Color(0.16, 0.26, 0.54)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
+static func make_jam_label_texture(w: int = 128, h: int = 96) -> ImageTexture:
+	var img: Image = Image.create(w, h, false, Image.FORMAT_RGB8)
+	for y: int in range(h):
+		for x: int in range(w):
+			var c: Color = Color(0.88, 0.84, 0.75)
+			if x < 5 or x >= w - 5 or y < 5 or y >= h - 5:
+				c = Color(0.56, 0.16, 0.14)
+			elif x < 9 or x >= w - 9 or y < 9 or y >= h - 9:
+				c = Color(0.84, 0.66, 0.26)
+			# Red berry emblem center
+			var dx: float = float(x) - float(w) * 0.5
+			var dy: float = float(y) - float(h) * 0.45
+			if dx * dx + dy * dy < 160.0:
+				c = Color(0.68, 0.14, 0.14)
+			elif y > 68 and y < 74 and x > 22 and x < w - 22 and (x % 8 < 5):
+				c = Color(0.22, 0.18, 0.14)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
+static func make_droplet_texture(size: int = 128) -> ImageTexture:
+	# Condensation alpha speckle map for inside glass jar wall
+	var img: Image = Image.create(size, size, false, Image.FORMAT_L8)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 889
+	for _i: int in range(420):
+		var cx: int = rng.randi_range(0, size - 1)
+		var cy: int = rng.randi_range(0, size - 1)
+		var r: int = rng.randi_range(1, 3)
+		for dy: int in range(-r, r + 1):
+			for dx: int in range(-r, r + 1):
+				var d2: float = float(dx * dx + dy * dy) / float(r * r + 1)
+				if d2 < 1.0:
+					var ix: int = posmod(cx + dx, size)
+					var iy: int = posmod(cy + dy, size)
+					var lum: float = (1.0 - d2) * 0.85
+					img.set_pixel(ix, iy, Color(lum, lum, lum))
+	return ImageTexture.create_from_image(img)
 
 
 static func make_green_mat_texture(size: int = 256) -> ImageTexture:

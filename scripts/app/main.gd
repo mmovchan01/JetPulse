@@ -153,6 +153,7 @@ func _exit_tree() -> void:
 
 func _spawn_workbench_parts() -> void:
 	var norm_tex: ImageTexture = ProceduralTextures.make_brushed_metal_normal(128)
+	var scratch_tex: ImageTexture = ProceduralTextures.make_scratch_roughness(256)
 	# 3 detailed interchangeable vessels on left side of bench (actual hero lathe meshes!)
 	var vessel_specs: Array[Dictionary] = [
 		{"id": "v_al", "name": "Алюминиевая банка (0.5 л)", "preset": JamJarParams.VesselType.ALUMINUM_CAN, "x": -0.84, "r": 0.044, "h": 0.130, "col": Color(0.82, 0.85, 0.89), "accent": Color(0.18, 0.44, 0.72), "alpha": 1.0},
@@ -180,6 +181,7 @@ func _spawn_workbench_parts() -> void:
 			mat.albedo_texture = ProceduralTextures.make_can_band_texture(c, vs["accent"])
 			mat.metallic = 0.86
 			mat.roughness = 0.30 if preset_v == JamJarParams.VesselType.ALUMINUM_CAN else 0.42
+			mat.roughness_texture = scratch_tex
 			mat.normal_enabled = true
 			mat.normal_texture = norm_tex
 			mat.normal_scale = 0.10
@@ -206,7 +208,8 @@ func _spawn_workbench_parts() -> void:
 		var mat: StandardMaterial3D = StandardMaterial3D.new()
 		mat.albedo_color = spec["col"]
 		mat.metallic = 0.86
-		mat.roughness = 0.36
+		mat.roughness = 0.34
+		mat.roughness_texture = scratch_tex
 		mat.normal_enabled = true
 		mat.normal_texture = norm_tex
 		mat.normal_scale = 0.12

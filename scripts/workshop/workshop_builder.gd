@@ -21,9 +21,11 @@ var desk_spot: SpotLight3D
 var world_env: WorldEnvironment
 var env_resource: Environment
 var reflection_probe: ReflectionProbe
+var _scratch_rough: ImageTexture
 
 
 func build_workshop() -> void:
+	_scratch_rough = ProceduralTextures.make_scratch_roughness(256)
 	_build_environment()
 	_build_room_shell()
 	_build_architecture_details()
@@ -173,7 +175,7 @@ func _build_room_shell() -> void:
 
 	_add_static_box("Floor", Vector3(6.8, 0.2, 6.0), Vector3(0.0, -0.1, 0.1), floor_mat)
 	_add_static_box("Ceiling", Vector3(6.8, 0.2, 6.0), Vector3(0.0, 3.2, 0.1), ceil_mat)
-	_add_static_box("WallBack", Vector3(6.8, 3.4, 0.2), Vector3(0.0, 1.55, -2.5), wall_mat)
+	_add_static_box("WallBack", Vector3(6.8, 3.4, 0.2), Vector3(0.0, 1.55, -2.5), brick_mat)
 	_add_static_box("WallFront", Vector3(6.8, 3.4, 0.2), Vector3(0.0, 1.55, 2.8), wall_mat)
 	_add_static_box("WallLeft", Vector3(0.2, 3.4, 6.0), Vector3(-3.3, 1.55, 0.1), wall_mat)
 	_add_static_box("WallRight", Vector3(0.2, 3.4, 6.0), Vector3(3.3, 1.55, 0.1), brick_mat)
@@ -430,34 +432,62 @@ func _build_pegboard_and_tools() -> void:
 	_add_box_mesh("PegL", Vector3(0.032, 0.96, 0.038), Vector3(-1.04, 1.56, -2.37), frame_mat)
 	_add_box_mesh("PegR", Vector3(0.032, 0.96, 0.038), Vector3(0.88, 1.56, -2.37), frame_mat)
 
-	# Contoured combination wrenches on steel peg hooks (left side)
-	for i: int in range(6):
-		var wx: float = -0.88 + float(i) * 0.072
-		var wh: float = 0.29 - float(i) * 0.026
-		var wy: float = 1.72 - float(i) * 0.013
-		_add_cyl_mesh("WrenchPeg_%d" % i, 0.004, 0.028, Vector3(wx, wy + wh * 0.5 + 0.01, -2.356), chrome_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	# Contoured combination wrenches on steel peg hooks (left side) w/ real U-jaw + hollow ring end!
+	for i: int in range(5):
+		var wx: float = -0.88 + float(i) * 0.074
+		var wh: float = 0.28 - float(i) * 0.024
+		var wy: float = 1.72 - float(i) * 0.012
+		_add_cyl_mesh("WrenchPeg_%d" % i, 0.004, 0.030, Vector3(wx, wy + wh * 0.5 + 0.010, -2.356), chrome_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
 		_add_box_mesh("WrenchShaft_%d" % i, Vector3(0.015, wh, 0.007), Vector3(wx, wy, -2.346), chrome_mat)
-		_add_cyl_mesh("WrenchRing_%d" % i, 0.019 - float(i) * 0.001, 0.009, Vector3(wx, wy + wh * 0.5, -2.346), chrome_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		var ring_e: MeshInstance3D = MeshInstance3D.new()
+		var rtm: TorusMesh = TorusMesh.new(); rtm.inner_radius = 0.010; rtm.outer_radius = 0.019 - float(i) * 0.001
+		ring_e.mesh = rtm; ring_e.material_override = chrome_mat
+		ring_e.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		ring_e.position = Vector3(wx, wy + wh * 0.5, -2.346)
+		add_child(ring_e)
 		_add_box_mesh("WrenchJawL_%d" % i, Vector3(0.008, 0.026, 0.008), Vector3(wx - 0.010, wy - wh * 0.5 - 0.008, -2.346), chrome_mat)
 		_add_box_mesh("WrenchJawR_%d" % i, Vector3(0.008, 0.026, 0.008), Vector3(wx + 0.010, wy - wh * 0.5 - 0.008, -2.346), chrome_mat)
 
-	# Tubular bow hacksaw with curved ergonomic handle
-	_add_seg(Vector3(-0.85, 1.41, -2.345), Vector3(-0.50, 1.41, -2.345), 0.006, chrome_mat)
-	_add_seg(Vector3(-0.50, 1.41, -2.345), Vector3(-0.50, 1.31, -2.345), 0.006, chrome_mat)
-	_add_box_mesh("HacksawBlade", Vector3(0.35, 0.009, 0.003), Vector3(-0.675, 1.31, -2.345), chrome_mat)
-	_add_seg(Vector3(-0.85, 1.41, -2.345), Vector3(-0.89, 1.29, -2.345), 0.014, red_handle)
-	_add_seg(Vector3(-0.85, 1.31, -2.345), Vector3(-0.89, 1.29, -2.345), 0.009, red_handle)
+	# Yellow beveled tape measure on pegboard
+	_add_cyl_mesh("TapeHook", 0.004, 0.030, Vector3(-0.08, 1.88, -2.356), chrome_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	_add_box_mesh("TapeBody", Vector3(0.078, 0.072, 0.034), Vector3(-0.08, 1.83, -2.344), yellow_handle)
+	_add_cyl_mesh("TapeHub", 0.025, 0.038, Vector3(-0.08, 1.83, -2.344), frame_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
 
-	# Screwdriver rack (center-right) with rounded handles & bolster ferrules
+	# Wood hand saw with 26 real triangular teeth + curved oak handle
+	var saw_st: SurfaceTool = SurfaceTool.new()
+	saw_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ti: int in range(26):
+		var x0: float = float(ti) * 0.0135
+		var xm: float = x0 + 0.0067
+		var x1: float = x0 + 0.0135
+		var top_y: float = lerpf(0.068, 0.028, float(ti) / 26.0)
+		saw_st.add_vertex(Vector3(x0, 0.0, 0.0)); saw_st.add_vertex(Vector3(x1, 0.0, 0.0)); saw_st.add_vertex(Vector3(x1, top_y, 0.0))
+		saw_st.add_vertex(Vector3(x0, 0.0, 0.0)); saw_st.add_vertex(Vector3(x1, top_y, 0.0)); saw_st.add_vertex(Vector3(x0, top_y, 0.0))
+		saw_st.add_vertex(Vector3(x0, 0.0, 0.0)); saw_st.add_vertex(Vector3(xm, -0.008, 0.0)); saw_st.add_vertex(Vector3(x1, 0.0, 0.0))
+	saw_st.generate_normals()
+	var saw_mi: MeshInstance3D = MeshInstance3D.new()
+	saw_mi.mesh = saw_st.commit()
+	var saw_mat: StandardMaterial3D = chrome_mat.duplicate() as StandardMaterial3D
+	saw_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	saw_mi.material_override = saw_mat
+	saw_mi.position = Vector3(-0.84, 1.30, -2.346)
+	add_child(saw_mi)
+	_add_box_mesh("SawHandleTop", Vector3(0.092, 0.024, 0.022), Vector3(-0.88, 1.38, -2.346), frame_mat)
+	_add_box_mesh("SawHandleBot", Vector3(0.092, 0.022, 0.022), Vector3(-0.88, 1.30, -2.346), frame_mat)
+	_add_box_mesh("SawHandleBack", Vector3(0.024, 0.10, 0.022), Vector3(-0.92, 1.34, -2.346), frame_mat)
+
+	# Screwdriver rack (center-right) with rounded fluted handles & bolster ferrules
 	_add_box_mesh("SDRack", Vector3(0.42, 0.022, 0.044), Vector3(0.24, 1.74, -2.345), frame_mat)
+	var sd_cols: Array[Color] = [Color(0.84, 0.62, 0.14), Color(0.68, 0.16, 0.12), Color(0.14, 0.36, 0.60), Color(0.18, 0.48, 0.28), Color(0.68, 0.16, 0.12)]
 	for j: int in range(5):
 		var sx: float = 0.08 + float(j) * 0.078
-		var hmat: StandardMaterial3D = red_handle if (j % 2 == 0) else yellow_handle
-		_add_cyl_mesh("SDHandle_%d" % j, 0.013, 0.095, Vector3(sx, 1.78, -2.340), hmat)
+		var hmat: StandardMaterial3D = StandardMaterial3D.new()
+		hmat.albedo_color = sd_cols[j]; hmat.roughness = 0.38
+		_add_cyl_mesh("SDHandle_%d" % j, 0.014, 0.092, Vector3(sx, 1.78, -2.340), hmat)
 		_add_cyl_mesh("SDBolster_%d" % j, 0.010, 0.014, Vector3(sx, 1.73, -2.340), chrome_mat)
-		_add_cyl_mesh("SDShaft_%d" % j, 0.0035, 0.15, Vector3(sx, 1.65, -2.340), chrome_mat)
+		_add_cyl_mesh("SDShaft_%d" % j, 0.0035, 0.14 - float(j) * 0.008, Vector3(sx, 1.65, -2.340), chrome_mat)
 
-	# Crossed steel pliers with curved dipped handles + claw hammer
+	# Crossed steel pliers with curved dipped handles + curved claw hammer
 	_add_seg(Vector3(0.16, 1.24, -2.345), Vector3(0.20, 1.39, -2.345), 0.007, red_handle)
 	_add_seg(Vector3(0.24, 1.24, -2.345), Vector3(0.20, 1.39, -2.345), 0.007, red_handle)
 	_add_cyl_mesh("PliersPivot", 0.011, 0.012, Vector3(0.20, 1.39, -2.345), chrome_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
@@ -466,42 +496,95 @@ func _build_pegboard_and_tools() -> void:
 	_add_cyl_mesh("HammerShaft", 0.013, 0.28, Vector3(0.62, 1.38, -2.345), frame_mat)
 	_add_box_mesh("HammerHead", Vector3(0.088, 0.032, 0.030), Vector3(0.62, 1.52, -2.345), chrome_mat)
 	_add_cyl_mesh("HammerFace", 0.018, 0.022, Vector3(0.57, 1.52, -2.345), chrome_mat).rotation_degrees = Vector3(0.0, 0.0, 90.0)
+	_add_seg(Vector3(0.66, 1.525, -2.345), Vector3(0.695, 1.515, -2.345), 0.008, chrome_mat)
+	_add_seg(Vector3(0.695, 1.515, -2.345), Vector3(0.715, 1.488, -2.345), 0.007, chrome_mat)
 
-	# Multi-winding coil of copper tubing/wire hanging cleanly from a steel wall hook
+	# Multi-winding coil of copper tubing/wire (6 loops) hanging cleanly from a steel wall hook
 	var copper_mat: StandardMaterial3D = _make_metal_mat(Color(0.84, 0.44, 0.20), 0.92, 0.28)
 	_add_cyl_mesh("CoilHook", 0.008, 0.055, Vector3(-1.46, 1.675, -2.365), chrome_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	for ci: int in range(3):
+	for ci: int in range(6):
 		var coil: MeshInstance3D = MeshInstance3D.new()
 		var ct: TorusMesh = TorusMesh.new()
-		ct.inner_radius = 0.095 + float(ci) * 0.009
-		ct.outer_radius = 0.111 + float(ci) * 0.009
+		ct.inner_radius = 0.092 + float(ci % 3) * 0.006
+		ct.outer_radius = 0.104 + float(ci % 3) * 0.006
 		coil.mesh = ct
 		coil.material_override = copper_mat
-		coil.rotation_degrees = Vector3(90.0, float(ci - 1) * 3.0, 0.0)
-		coil.position = Vector3(-1.46 + float(ci - 1) * 0.006, 1.56 - float(ci) * 0.004, -2.355 + float(ci) * 0.008)
+		coil.rotation_degrees = Vector3(90.0, float((ci % 3) - 1) * 3.0, 0.0)
+		coil.position = Vector3(-1.46 + float(ci - 2) * 0.004, 1.56 - float(ci % 2) * 0.006, -2.356 + float(ci) * 0.005)
 		add_child(coil)
 
 
 func _build_overhead_shelf() -> void:
-	# Warm timber shelf directly above pegboard stocked with tins, cans & jars
+	# Stocked 2-tier workshop shelf: glass screw jars w/ MultiMesh screws, labeled paint tins, «МЕТИЗЫ» box & oil can
 	var wood_pbr: Dictionary = ProceduralTextures.make_wood_pbr(256, 109)
 	var wood_mat: StandardMaterial3D = StandardMaterial3D.new()
-	wood_mat.albedo_texture = wood_pbr["albedo"]
-	wood_mat.roughness = 0.80
-	var iron_mat: StandardMaterial3D = _make_metal_mat(Color(0.14, 0.15, 0.16), 0.85, 0.45)
+	wood_mat.albedo_texture = wood_pbr["albedo"]; wood_mat.roughness = 0.78
+	var iron_mat: StandardMaterial3D = _make_metal_mat(Color(0.16, 0.17, 0.18), 0.85, 0.46)
+	var steel_mat: StandardMaterial3D = _make_metal_mat(Color(0.70, 0.72, 0.76), 0.92, 0.30)
+	var brass_lid: StandardMaterial3D = _make_metal_mat(Color(0.78, 0.62, 0.28), 0.88, 0.32)
+	var copper_mat: StandardMaterial3D = _make_metal_mat(Color(0.80, 0.46, 0.22), 0.92, 0.30)
 
-	_add_box_mesh("WallShelf", Vector3(2.02, 0.038, 0.26), Vector3(-0.08, 2.24, -2.26), wood_mat)
-	_add_box_mesh("ShelfBracketL", Vector3(0.025, 0.16, 0.22), Vector3(-0.92, 2.16, -2.28), iron_mat)
-	_add_box_mesh("ShelfBracketR", Vector3(0.025, 0.16, 0.22), Vector3(0.76, 2.16, -2.28), iron_mat)
+	_add_box_mesh("WallShelf", Vector3(2.02, 0.036, 0.26), Vector3(-0.08, 2.24, -2.26), wood_mat)
+	for bx: float in [-0.90, 0.74]:
+		_add_seg(Vector3(bx, 2.22, -2.16), Vector3(bx, 2.08, -2.38), 0.008, iron_mat)
+		_add_seg(Vector3(bx, 2.22, -2.38), Vector3(bx, 2.07, -2.38), 0.008, iron_mat)
 
-	var tin_cols: Array[Color] = [
-		Color(0.68, 0.70, 0.72), Color(0.62, 0.18, 0.14), Color(0.20, 0.34, 0.28),
-		Color(0.56, 0.38, 0.20), Color(0.72, 0.42, 0.14), Color(0.54, 0.56, 0.58),
+	# 3 clear glass screw jars filled with tiny MultiMesh steel/copper screws
+	var jar_gl: StandardMaterial3D = StandardMaterial3D.new()
+	jar_gl.albedo_color = Color(0.80, 0.92, 0.90, 0.26)
+	jar_gl.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	jar_gl.roughness = 0.06; jar_gl.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var s_rng: RandomNumberGenerator = RandomNumberGenerator.new(); s_rng.seed = 313
+	for ji: int in range(3):
+		var jx: float = -0.82 + float(ji) * 0.14
+		var sc_mm: MultiMesh = MultiMesh.new(); sc_mm.transform_format = MultiMesh.TRANSFORM_3D; sc_mm.instance_count = 36
+		var sc_c: CylinderMesh = CylinderMesh.new(); sc_c.top_radius = 0.0025; sc_c.bottom_radius = 0.0012; sc_c.height = 0.022
+		sc_c.material = copper_mat if ji == 1 else steel_mat
+		sc_mm.mesh = sc_c
+		for si: int in range(36):
+			var ang: float = s_rng.randf() * TAU
+			var rr: float = sqrt(s_rng.randf()) * 0.028
+			var p: Vector3 = Vector3(jx + cos(ang) * rr, 2.275 + s_rng.randf() * 0.045, -2.25 + sin(ang) * rr)
+			var b: Basis = Basis.from_euler(Vector3(s_rng.randf_range(-1.4, 1.4), 0.0, s_rng.randf_range(-1.4, 1.4)))
+			sc_mm.set_instance_transform(si, Transform3D(b, p))
+		var sc_node: MultiMeshInstance3D = MultiMeshInstance3D.new(); sc_node.multimesh = sc_mm; add_child(sc_node)
+		_add_cyl_mesh("ScrewJar_%d" % ji, 0.042, 0.115, Vector3(jx, 2.318, -2.25), jar_gl)
+		_add_cyl_mesh("ScrewLid_%d" % ji, 0.039, 0.018, Vector3(jx, 2.382, -2.25), brass_lid)
+
+	# 3 labeled tin paint cans («ЭМАЛЬ», «ГРУНТ», «КРАСКА») with rolled rim beads
+	var p_specs: Array[Dictionary] = [
+		{"x": -0.32, "col": Color(0.18, 0.42, 0.64), "lbl": "ЭМАЛЬ"},
+		{"x": -0.14, "col": Color(0.60, 0.22, 0.18), "lbl": "ГРУНТ"},
+		{"x": 0.04, "col": Color(0.28, 0.48, 0.20), "lbl": "КРАСКА"},
 	]
-	for i: int in range(tin_cols.size()):
-		var tm: StandardMaterial3D = _make_metal_mat(tin_cols[i], 0.55 if i % 2 == 1 else 0.88, 0.42)
-		var h: float = 0.15 + float(i % 3) * 0.045
-		_add_cyl_mesh("ShelfTin_%d" % i, 0.052, h, Vector3(-0.80 + float(i) * 0.28, 2.26 + h * 0.5, -2.25), tm)
+	for ps: Dictionary in p_specs:
+		var px: float = float(ps["x"])
+		_add_cyl_mesh("PaintCan", 0.056, 0.125, Vector3(px, 2.322, -2.25), steel_mat)
+		var lmat: StandardMaterial3D = StandardMaterial3D.new()
+		lmat.albedo_texture = ProceduralTextures.make_reagent_label_texture(ps["col"]); lmat.roughness = 0.72
+		var lbl_c: MeshInstance3D = _add_cyl_mesh("PaintLbl", 0.057, 0.088, Vector3(px, 2.322, -2.25), lmat)
+		lbl_c.material_override = lmat
+		_add_plaque_text(str(ps["lbl"]), Vector3(px, 2.322, -2.19), Vector3.ZERO, Color(0.12, 0.12, 0.14), 16)
+		for ry: float in [2.264, 2.382]:
+			var rm: MeshInstance3D = MeshInstance3D.new()
+			var rtm: TorusMesh = TorusMesh.new(); rtm.inner_radius = 0.054; rtm.outer_radius = 0.058
+			rm.mesh = rtm; rm.material_override = steel_mat
+			rm.rotation_degrees = Vector3(90.0, 0.0, 0.0); rm.position = Vector3(px, ry, -2.25)
+			add_child(rm)
+
+	# «МЕТИЗЫ» cardboard box + green oil can
+	var cb_mat: StandardMaterial3D = StandardMaterial3D.new(); cb_mat.albedo_color = Color(0.62, 0.46, 0.28); cb_mat.roughness = 0.90
+	_add_box_mesh("MetizBox", Vector3(0.28, 0.12, 0.16), Vector3(0.36, 2.32, -2.25), cb_mat)
+	var tag_m: StandardMaterial3D = StandardMaterial3D.new(); tag_m.albedo_color = Color(0.92, 0.88, 0.78); tag_m.roughness = 0.78
+	var tag: MeshInstance3D = MeshInstance3D.new(); var tqm: QuadMesh = QuadMesh.new(); tqm.size = Vector2(0.15, 0.06)
+	tag.mesh = tqm; tag.material_override = tag_m; tag.position = Vector3(0.36, 2.32, -2.168); add_child(tag)
+	_add_plaque_text("МЕТИЗЫ", Vector3(0.36, 2.32, -2.166), Vector3.ZERO, Color(0.12, 0.12, 0.14), 18)
+
+	var oil_mat: StandardMaterial3D = _make_metal_mat(Color(0.18, 0.48, 0.28), 0.48, 0.34)
+	_add_cyl_mesh("OilCanBase", 0.042, 0.095, Vector3(0.66, 2.307, -2.25), oil_mat)
+	var spout: MeshInstance3D = MeshInstance3D.new()
+	var spm: CylinderMesh = CylinderMesh.new(); spm.top_radius = 0.005; spm.bottom_radius = 0.036; spm.height = 0.10
+	spout.mesh = spm; spout.material_override = oil_mat; spout.position = Vector3(0.66, 2.40, -2.25); add_child(spout)
 
 
 func _build_blueprint_and_calendar() -> void:
@@ -539,37 +622,85 @@ func _build_blueprint_and_calendar() -> void:
 
 
 func _build_workshop_story_props() -> void:
-	# 1. Red industrial gas cylinder beside left leg of workbench
-	var red_cyl: StandardMaterial3D = _make_metal_mat(Color(0.58, 0.14, 0.12), 0.38, 0.48)
+	# 1. Red industrial «ОП-4 ОГНЕТУШИТЕЛЬ» wall-mounted right of workbench + gas cylinder left
+	var red_cyl: StandardMaterial3D = _make_metal_mat(Color(0.62, 0.12, 0.10), 0.36, 0.42)
+	var black_mat: StandardMaterial3D = _make_metal_mat(Color(0.09, 0.09, 0.10), 0.30, 0.62)
 	var brass_mat: StandardMaterial3D = _make_metal_mat(Color(0.82, 0.62, 0.24), 0.92, 0.28)
 	_add_cyl_mesh("GasCylinder", 0.125, 0.72, Vector3(-1.42, 0.36, -1.62), red_cyl)
 	var dome: MeshInstance3D = MeshInstance3D.new()
 	var sm: SphereMesh = SphereMesh.new()
-	sm.radius = 0.125
-	sm.height = 0.16
-	dome.mesh = sm
-	dome.material_override = red_cyl
+	sm.radius = 0.125; sm.height = 0.16
+	dome.mesh = sm; dome.material_override = red_cyl
 	dome.position = Vector3(-1.42, 0.72, -1.62)
 	add_child(dome)
 	_add_cyl_mesh("GasValve", 0.025, 0.09, Vector3(-1.42, 0.83, -1.62), brass_mat)
 
-	# 2. Detailed cast-iron bench vise (swivel base, anvil horn, hardened jaw plates, T-bar leadscrew)
-	var vise_blue: StandardMaterial3D = _make_metal_mat(Color(0.14, 0.24, 0.44), 0.45, 0.46)
-	var steel_mat: StandardMaterial3D = _make_metal_mat(Color(0.68, 0.70, 0.72), 0.92, 0.26)
+	# «ОП-4» powder fire extinguisher beside bench right
+	var ex: float = 1.48; var ey: float = 1.04; var ez: float = -2.26
+	_add_cyl_mesh("ExtBody", 0.074, 0.34, Vector3(ex, ey, ez), red_cyl)
+	var edome: MeshInstance3D = MeshInstance3D.new()
+	var esm: SphereMesh = SphereMesh.new()
+	esm.radius = 0.074; esm.height = 0.10
+	edome.mesh = esm; edome.material_override = red_cyl
+	edome.position = Vector3(ex, ey + 0.17, ez)
+	add_child(edome)
+	_add_cyl_mesh("ExtNeck", 0.022, 0.055, Vector3(ex, ey + 0.22, ez), black_mat)
+	_add_box_mesh("ExtLeverTop", Vector3(0.10, 0.012, 0.022), Vector3(ex + 0.032, ey + 0.258, ez), black_mat)
+	_add_box_mesh("ExtLeverBot", Vector3(0.085, 0.010, 0.018), Vector3(ex + 0.028, ey + 0.236, ez), black_mat)
+	_add_seg(Vector3(ex - 0.022, ey + 0.22, ez), Vector3(ex - 0.095, ey + 0.20, ez + 0.02), 0.009, black_mat)
+	_add_seg(Vector3(ex - 0.095, ey + 0.20, ez + 0.02), Vector3(ex - 0.105, ey - 0.02, ez + 0.05), 0.009, black_mat)
+	_add_cyl_mesh("ExtNozzle", 0.014, 0.060, Vector3(ex - 0.105, ey - 0.05, ez + 0.05), black_mat)
+	_add_box_mesh("ExtBracket", Vector3(0.165, 0.026, 0.016), Vector3(ex, ey + 0.04, ez - 0.076), black_mat)
+	var ex_lbl_mat: StandardMaterial3D = StandardMaterial3D.new()
+	ex_lbl_mat.albedo_color = Color(0.92, 0.90, 0.85); ex_lbl_mat.roughness = 0.72
+	var ex_lbl: MeshInstance3D = MeshInstance3D.new()
+	var elm: QuadMesh = QuadMesh.new(); elm.size = Vector2(0.095, 0.13)
+	ex_lbl.mesh = elm; ex_lbl.material_override = ex_lbl_mat
+	ex_lbl.position = Vector3(ex, ey + 0.01, ez + 0.076)
+	add_child(ex_lbl)
+	_add_plaque_text("ОП-4\nОГНЕТУШИТЕЛЬ", Vector3(ex, ey + 0.02, ez + 0.078), Vector3.ZERO, Color(0.70, 0.12, 0.10), 18)
+
+	# 2. Detailed contoured cast-iron bench vise (swivel base, anvil, jaw plates, 10-ring acme screw, T-bar balls)
+	var vise_blue: StandardMaterial3D = _make_metal_mat(Color(0.16, 0.28, 0.46), 0.45, 0.44)
+	var steel_mat: StandardMaterial3D = _make_metal_mat(Color(0.70, 0.72, 0.75), 0.92, 0.26)
 	var vx: float = BENCH_POS.x - 1.06
 	var vz: float = BENCH_POS.z + 0.30
-	_add_cyl_mesh("ViseSwivelBase", 0.088, 0.022, Vector3(vx, BENCH_TOP_Y + 0.011, vz), vise_blue)
-	_add_box_mesh("ViseBody", Vector3(0.105, 0.056, 0.155), Vector3(vx, BENCH_TOP_Y + 0.048, vz), vise_blue)
-	_add_box_mesh("ViseAnvil", Vector3(0.068, 0.024, 0.058), Vector3(vx, BENCH_TOP_Y + 0.082, vz - 0.052), steel_mat)
-	_add_box_mesh("ViseJawB", Vector3(0.115, 0.072, 0.032), Vector3(vx, BENCH_TOP_Y + 0.092, vz - 0.014), vise_blue)
-	_add_box_mesh("ViseJawF", Vector3(0.115, 0.072, 0.028), Vector3(vx, BENCH_TOP_Y + 0.092, vz + 0.058), vise_blue)
-	_add_box_mesh("VisePlateB", Vector3(0.118, 0.022, 0.009), Vector3(vx, BENCH_TOP_Y + 0.112, vz + 0.003), steel_mat)
-	_add_box_mesh("VisePlateF", Vector3(0.118, 0.022, 0.009), Vector3(vx, BENCH_TOP_Y + 0.112, vz + 0.044), steel_mat)
-	_add_cyl_mesh("ViseScrew", 0.013, 0.18, Vector3(vx, BENCH_TOP_Y + 0.052, vz + 0.115), steel_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	_add_cyl_mesh("ViseKnob", 0.018, 0.028, Vector3(vx, BENCH_TOP_Y + 0.052, vz + 0.195), steel_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	_add_cyl_mesh("ViseHandleBar", 0.0055, 0.16, Vector3(vx, BENCH_TOP_Y + 0.052, vz + 0.195), steel_mat).rotation_degrees = Vector3(0.0, 0.0, 90.0)
+	_add_cyl_mesh("ViseSwivelBase", 0.088, 0.026, Vector3(vx, BENCH_TOP_Y + 0.013, vz), vise_blue)
+	_add_box_mesh("ViseBody", Vector3(0.105, 0.056, 0.155), Vector3(vx, BENCH_TOP_Y + 0.050, vz), vise_blue)
+	_add_box_mesh("ViseAnvil", Vector3(0.068, 0.024, 0.058), Vector3(vx, BENCH_TOP_Y + 0.084, vz - 0.052), steel_mat)
+	_add_box_mesh("ViseJawB", Vector3(0.115, 0.076, 0.032), Vector3(vx, BENCH_TOP_Y + 0.094, vz - 0.014), vise_blue)
+	_add_box_mesh("ViseJawF", Vector3(0.115, 0.076, 0.028), Vector3(vx, BENCH_TOP_Y + 0.094, vz + 0.058), vise_blue)
+	_add_box_mesh("VisePlateB", Vector3(0.118, 0.024, 0.009), Vector3(vx, BENCH_TOP_Y + 0.116, vz + 0.003), steel_mat)
+	_add_box_mesh("VisePlateF", Vector3(0.118, 0.024, 0.009), Vector3(vx, BENCH_TOP_Y + 0.116, vz + 0.044), steel_mat)
+	_add_cyl_mesh("ViseScrew", 0.013, 0.18, Vector3(vx, BENCH_TOP_Y + 0.054, vz + 0.115), steel_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	for ti: int in range(10):
+		var tr: MeshInstance3D = MeshInstance3D.new()
+		var ttm: TorusMesh = TorusMesh.new(); ttm.inner_radius = 0.0125; ttm.outer_radius = 0.0155
+		tr.mesh = ttm; tr.material_override = black_mat
+		tr.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		tr.position = Vector3(vx, BENCH_TOP_Y + 0.054, vz + 0.068 + float(ti) * 0.0085)
+		add_child(tr)
+	_add_cyl_mesh("ViseKnob", 0.020, 0.028, Vector3(vx, BENCH_TOP_Y + 0.054, vz + 0.195), vise_blue).rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	_add_cyl_mesh("ViseHandleBar", 0.0055, 0.16, Vector3(vx, BENCH_TOP_Y + 0.054, vz + 0.195), steel_mat).rotation_degrees = Vector3(0.0, 0.0, 90.0)
+	for sx: float in [-0.082, 0.082]:
+		var vb: MeshInstance3D = MeshInstance3D.new()
+		var vbs: SphereMesh = SphereMesh.new(); vbs.radius = 0.010; vbs.height = 0.020
+		vb.mesh = vbs; vb.material_override = steel_mat
+		vb.position = Vector3(vx + sx, BENCH_TOP_Y + 0.054, vz + 0.195)
+		add_child(vb)
 
-	# 3. Stamped metal fuel jerrycan with top grip bars, diagonal ribs, spout & brass cap
+	# 3. Olive-green stamped steel jerrycan on floor right side + red mini bench can
+	var olive_mat: StandardMaterial3D = _make_metal_mat(Color(0.28, 0.36, 0.18), 0.44, 0.48)
+	var ox: float = 1.56; var oz: float = -1.60
+	_add_box_mesh("FloorJerryBody", Vector3(0.30, 0.38, 0.15), Vector3(ox, 0.19, oz), olive_mat)
+	for rz: float in [-0.078, 0.078]:
+		_add_seg(Vector3(ox - 0.10, 0.07, oz + rz), Vector3(ox + 0.10, 0.31, oz + rz), 0.009, olive_mat)
+		_add_seg(Vector3(ox + 0.10, 0.07, oz + rz), Vector3(ox - 0.10, 0.31, oz + rz), 0.009, olive_mat)
+	_add_seg(Vector3(ox - 0.07, 0.38, oz), Vector3(ox - 0.07, 0.425, oz), 0.012, olive_mat)
+	_add_seg(Vector3(ox - 0.07, 0.425, oz), Vector3(ox + 0.04, 0.425, oz), 0.012, olive_mat)
+	_add_seg(Vector3(ox + 0.04, 0.425, oz), Vector3(ox + 0.04, 0.38, oz), 0.012, olive_mat)
+	_add_cyl_mesh("FloorJerryCap", 0.022, 0.042, Vector3(ox + 0.11, 0.40, oz), black_mat)
+
 	var jerry_mat: StandardMaterial3D = _make_metal_mat(Color(0.56, 0.12, 0.10), 0.38, 0.42)
 	var jx: float = BENCH_POS.x - 0.34
 	var jz: float = BENCH_POS.z - 0.24
@@ -577,39 +708,112 @@ func _build_workshop_story_props() -> void:
 	_add_box_mesh("JerryTopBar", Vector3(0.072, 0.016, 0.020), Vector3(jx - 0.010, BENCH_TOP_Y + 0.148, jz), jerry_mat)
 	_add_box_mesh("JerryPostL", Vector3(0.014, 0.022, 0.020), Vector3(jx - 0.039, BENCH_TOP_Y + 0.136, jz), jerry_mat)
 	_add_box_mesh("JerryPostR", Vector3(0.014, 0.022, 0.020), Vector3(jx + 0.019, BENCH_TOP_Y + 0.136, jz), jerry_mat)
-	var rib_a: MeshInstance3D = MeshInstance3D.new()
-	var rbm: BoxMesh = BoxMesh.new()
-	rbm.size = Vector3(0.062, 0.008, 0.072)
-	rib_a.mesh = rbm; rib_a.material_override = jerry_mat
-	rib_a.position = Vector3(jx, BENCH_TOP_Y + 0.066, jz); rib_a.rotation_degrees = Vector3(0.0, 0.0, 42.0)
-	add_child(rib_a)
-	var rib_b: MeshInstance3D = MeshInstance3D.new()
-	rib_b.mesh = rbm; rib_b.material_override = jerry_mat
-	rib_b.position = Vector3(jx, BENCH_TOP_Y + 0.066, jz); rib_b.rotation_degrees = Vector3(0.0, 0.0, -42.0)
-	add_child(rib_b)
 	_add_cyl_mesh("JerryNeck", 0.013, 0.028, Vector3(jx + 0.034, BENCH_TOP_Y + 0.142, jz), brass_mat)
 	_add_cyl_mesh("JerryCap", 0.017, 0.012, Vector3(jx + 0.034, BENCH_TOP_Y + 0.158, jz), steel_mat)
 
-	# 4. Contoured lathe-profiled reagent bottles with printed paper labels
+	# 4. Dark steel drip tray holding 3 lathe-profiled reagent bottles w/ knurled caps & labels
+	var tray_mat: StandardMaterial3D = _make_metal_mat(Color(0.18, 0.20, 0.22), 0.72, 0.44)
+	_add_box_mesh("FuelTray", Vector3(0.32, 0.012, 0.13), Vector3(BENCH_POS.x + 0.99, BENCH_TOP_Y + 0.006, BENCH_POS.z + 0.16), tray_mat)
 	var amber: StandardMaterial3D = StandardMaterial3D.new()
-	amber.albedo_color = Color(0.46, 0.21, 0.05, 0.88)
+	amber.albedo_color = Color(0.46, 0.21, 0.05, 0.90)
 	amber.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	amber.roughness = 0.16
+	amber.roughness = 0.14
 	var hdpe: StandardMaterial3D = StandardMaterial3D.new()
-	hdpe.albedo_color = Color(0.82, 0.80, 0.76)
-	hdpe.roughness = 0.62
-	var cap_blk: StandardMaterial3D = StandardMaterial3D.new()
-	cap_blk.albedo_color = Color(0.10, 0.10, 0.11)
-	cap_blk.roughness = 0.52
-	var lbl_a_mat: StandardMaterial3D = StandardMaterial3D.new()
-	lbl_a_mat.albedo_texture = ProceduralTextures.make_reagent_label_texture(Color(0.68, 0.20, 0.14))
-	lbl_a_mat.roughness = 0.78
-	var lbl_w_mat: StandardMaterial3D = StandardMaterial3D.new()
-	lbl_w_mat.albedo_texture = ProceduralTextures.make_reagent_label_texture(Color(0.18, 0.42, 0.66))
-	lbl_w_mat.roughness = 0.78
+	hdpe.albedo_color = Color(0.84, 0.82, 0.78); hdpe.roughness = 0.56
+	var tin_b: StandardMaterial3D = _make_metal_mat(Color(0.62, 0.65, 0.68), 0.88, 0.34)
+	var cap_b: StandardMaterial3D = StandardMaterial3D.new(); cap_b.albedo_color = Color(0.14, 0.34, 0.56); cap_b.roughness = 0.46
+	var cap_r: StandardMaterial3D = StandardMaterial3D.new(); cap_r.albedo_color = Color(0.62, 0.16, 0.14); cap_r.roughness = 0.46
+	var cap_p: StandardMaterial3D = StandardMaterial3D.new(); cap_p.albedo_color = Color(0.38, 0.24, 0.52); cap_p.roughness = 0.46
+	var lbl_a: StandardMaterial3D = StandardMaterial3D.new(); lbl_a.albedo_texture = ProceduralTextures.make_reagent_label_texture(Color(0.68, 0.20, 0.14)); lbl_a.roughness = 0.76
+	var lbl_w: StandardMaterial3D = StandardMaterial3D.new(); lbl_w.albedo_texture = ProceduralTextures.make_reagent_label_texture(Color(0.18, 0.42, 0.66)); lbl_w.roughness = 0.76
+	var lbl_p: StandardMaterial3D = StandardMaterial3D.new(); lbl_p.albedo_texture = ProceduralTextures.make_reagent_label_texture(Color(0.42, 0.24, 0.56)); lbl_p.roughness = 0.76
+	_build_reagent_bottle(Vector3(BENCH_POS.x + 0.89, BENCH_TOP_Y + 0.012, BENCH_POS.z + 0.16), 0.032, 0.145, amber, cap_b, lbl_w)
+	_build_reagent_bottle(Vector3(BENCH_POS.x + 0.99, BENCH_TOP_Y + 0.012, BENCH_POS.z + 0.16), 0.030, 0.138, hdpe, cap_r, lbl_a)
+	_build_reagent_bottle(Vector3(BENCH_POS.x + 1.09, BENCH_TOP_Y + 0.012, BENCH_POS.z + 0.16), 0.031, 0.142, tin_b, cap_p, lbl_p)
 
-	_build_reagent_bottle(Vector3(BENCH_POS.x + 0.94, BENCH_TOP_Y, BENCH_POS.z + 0.14), 0.033, 0.145, amber, cap_blk, lbl_a_mat)
-	_build_reagent_bottle(Vector3(BENCH_POS.x + 1.03, BENCH_TOP_Y, BENCH_POS.z + 0.20), 0.030, 0.132, hdpe, cap_blk, lbl_w_mat)
+	# 5. Foreground storytelling bench props (notebook + pencil + matchbox + 30cm ruler + safety goggles!)
+	var nb_mat: StandardMaterial3D = StandardMaterial3D.new()
+	nb_mat.albedo_texture = ProceduralTextures.make_notebook_texture(192, 256); nb_mat.roughness = 0.88
+	var nb_cover: StandardMaterial3D = StandardMaterial3D.new(); nb_cover.albedo_color = Color(0.32, 0.16, 0.12); nb_cover.roughness = 0.68
+	var nb: Node3D = Node3D.new()
+	nb.position = Vector3(BENCH_POS.x - 0.52, BENCH_TOP_Y + 0.006, BENCH_POS.z + 0.31)
+	nb.rotation_degrees = Vector3(0.0, 16.0, 0.0)
+	add_child(nb)
+	var nbc: MeshInstance3D = MeshInstance3D.new()
+	var ncb: BoxMesh = BoxMesh.new(); ncb.size = Vector3(0.16, 0.010, 0.21)
+	nbc.mesh = ncb; nbc.material_override = nb_cover; nb.add_child(nbc)
+	var nbp: MeshInstance3D = MeshInstance3D.new()
+	var nqp: QuadMesh = QuadMesh.new(); nqp.size = Vector2(0.148, 0.196)
+	nbp.mesh = nqp; nbp.material_override = nb_mat
+	nbp.position = Vector3(0.0, 0.0056, 0.0); nbp.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	nb.add_child(nbp)
+
+	var pen_mat: StandardMaterial3D = StandardMaterial3D.new(); pen_mat.albedo_color = Color(0.86, 0.64, 0.14); pen_mat.roughness = 0.42
+	var pen: MeshInstance3D = _add_cyl_mesh("BenchPencil", 0.0042, 0.15, Vector3(BENCH_POS.x - 0.37, BENCH_TOP_Y + 0.0045, BENCH_POS.z + 0.32), pen_mat)
+	pen.rotation_degrees = Vector3(90.0, 28.0, 0.0)
+	var eras: StandardMaterial3D = StandardMaterial3D.new(); eras.albedo_color = Color(0.84, 0.50, 0.46); eras.roughness = 0.72
+	_add_cyl_mesh("PencilEraser", 0.0044, 0.012, Vector3(BENCH_POS.x - 0.335, BENCH_TOP_Y + 0.0045, BENCH_POS.z + 0.386), eras).rotation_degrees = Vector3(90.0, 28.0, 0.0)
+
+	# «СПИЧКИ» matchbox
+	var mb_top: StandardMaterial3D = StandardMaterial3D.new(); mb_top.albedo_color = Color(0.85, 0.76, 0.48); mb_top.roughness = 0.80
+	var mb: MeshInstance3D = MeshInstance3D.new()
+	var mbm: BoxMesh = BoxMesh.new(); mbm.size = Vector3(0.054, 0.016, 0.036)
+	mb.mesh = mbm; mb.material_override = mb_top
+	mb.position = Vector3(BENCH_POS.x - 0.28, BENCH_TOP_Y + 0.008, BENCH_POS.z + 0.37)
+	mb.rotation_degrees = Vector3(0.0, -22.0, 0.0)
+	add_child(mb)
+	_add_plaque_text("СПИЧКИ", Vector3(BENCH_POS.x - 0.28, BENCH_TOP_Y + 0.017, BENCH_POS.z + 0.37), Vector3(-90.0, -22.0, 0.0), Color(0.56, 0.14, 0.10), 14)
+
+	# Yellow 30 cm metric ruler
+	var rul_mat: StandardMaterial3D = StandardMaterial3D.new()
+	rul_mat.albedo_texture = ProceduralTextures.make_ruler_texture(512, 48); rul_mat.roughness = 0.44
+	var rul: MeshInstance3D = MeshInstance3D.new()
+	var rlm: BoxMesh = BoxMesh.new(); rlm.size = Vector3(0.32, 0.003, 0.032)
+	rul.mesh = rlm; rul.material_override = rul_mat
+	rul.position = Vector3(BENCH_POS.x + 0.10, BENCH_TOP_Y + 0.0018, BENCH_POS.z + 0.38)
+	rul.rotation_degrees = Vector3(0.0, -5.0, 0.0)
+	add_child(rul)
+
+	# Red-strap safety goggles with translucent blue lenses
+	var gx: float = BENCH_POS.x + 0.36; var gz: float = BENCH_POS.z + 0.36
+	var lens_mat: StandardMaterial3D = StandardMaterial3D.new()
+	lens_mat.albedo_color = Color(0.68, 0.88, 1.0, 0.36)
+	lens_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lens_mat.roughness = 0.04; lens_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	for dx: float in [-0.032, 0.032]:
+		var gt: MeshInstance3D = MeshInstance3D.new()
+		var gtm: TorusMesh = TorusMesh.new(); gtm.inner_radius = 0.022; gtm.outer_radius = 0.029
+		gt.mesh = gtm; gt.material_override = black_mat
+		gt.position = Vector3(gx + dx, BENCH_TOP_Y + 0.026, gz)
+		gt.rotation_degrees = Vector3(90.0, -18.0, 0.0)
+		add_child(gt)
+		var gl: MeshInstance3D = _add_cyl_mesh("GoggleLens", 0.022, 0.003, Vector3(gx + dx, BENCH_TOP_Y + 0.026, gz), lens_mat)
+		gl.rotation_degrees = Vector3(90.0, -18.0, 0.0)
+	var red_strap: StandardMaterial3D = StandardMaterial3D.new(); red_strap.albedo_color = Color(0.68, 0.14, 0.12); red_strap.roughness = 0.72
+	_add_seg(Vector3(gx - 0.056, BENCH_TOP_Y + 0.022, gz), Vector3(gx - 0.068, BENCH_TOP_Y + 0.012, gz - 0.068), 0.0045, red_strap)
+	_add_seg(Vector3(gx - 0.068, BENCH_TOP_Y + 0.012, gz - 0.068), Vector3(gx + 0.064, BENCH_TOP_Y + 0.012, gz - 0.068), 0.0045, red_strap)
+	_add_seg(Vector3(gx + 0.064, BENCH_TOP_Y + 0.012, gz - 0.068), Vector3(gx + 0.056, BENCH_TOP_Y + 0.022, gz), 0.0045, red_strap)
+
+	# 6. Warm floating dust motes illuminated in the lamp cone
+	var mote_mm: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	var mm: MultiMesh = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.instance_count = 64
+	var m_sp: SphereMesh = SphereMesh.new(); m_sp.radius = 0.0024; m_sp.height = 0.0048
+	var m_mat: StandardMaterial3D = StandardMaterial3D.new()
+	m_mat.albedo_color = Color(1.0, 0.88, 0.66, 0.36)
+	m_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m_mat.emission_enabled = true; m_mat.emission = Color(1.0, 0.84, 0.56); m_mat.emission_energy_multiplier = 0.9
+	m_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m_sp.material = m_mat
+	mm.mesh = m_sp
+	var mrng: RandomNumberGenerator = RandomNumberGenerator.new(); mrng.seed = 777
+	for mi: int in range(64):
+		var p: Vector3 = Vector3(mrng.randf_range(-0.9, 0.9), mrng.randf_range(0.95, 2.05), mrng.randf_range(-2.1, -1.1))
+		mm.set_instance_transform(mi, Transform3D(Basis.IDENTITY, p))
+	mote_mm.multimesh = mm
+	mote_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mote_mm)
 
 
 func _build_benchtop_oscilloscope() -> void:
@@ -729,10 +933,23 @@ func _make_metal_mat(col: Color, metallic: float, rough: float) -> StandardMater
 	m.albedo_color = col
 	m.metallic = metallic
 	m.roughness = rough
+	if _scratch_rough != null:
+		m.roughness_texture = _scratch_rough
 	m.normal_enabled = true
 	m.normal_texture = ProceduralTextures.make_brushed_metal_normal(128)
 	m.normal_scale = 0.20
 	return m
+
+
+func _add_plaque_text(txt: String, pos: Vector3, rot_deg: Vector3, col: Color, fsize: int) -> void:
+	var l: Label3D = Label3D.new()
+	l.text = txt
+	l.font_size = fsize
+	l.pixel_size = 0.0010
+	l.modulate = col
+	l.position = pos
+	l.rotation_degrees = rot_deg
+	add_child(l)
 
 
 func _add_seg(a: Vector3, b: Vector3, r: float, mat: Material) -> void:
