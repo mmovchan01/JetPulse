@@ -1078,7 +1078,7 @@ func _add_seg(a: Vector3, b: Vector3, r: float, mat: Material) -> void:
 	add_child(mi)
 
 
-func _add_box_mesh(node_name: String, size: Vector3, pos: Vector3, mat: Material) -> void:
+func _add_box_mesh(node_name: String, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.name = node_name
 	var bm: BoxMesh = BoxMesh.new()
@@ -1087,6 +1087,7 @@ func _add_box_mesh(node_name: String, size: Vector3, pos: Vector3, mat: Material
 	mi.material_override = mat
 	mi.position = pos
 	add_child(mi)
+	return mi
 
 
 func _add_cyl_mesh(node_name: String, r: float, h: float, pos: Vector3, mat: Material) -> MeshInstance3D:
