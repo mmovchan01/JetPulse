@@ -957,7 +957,7 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 	exhaust_flame_mesh.visible = active_flame and s.cutaway_flow_norm > 0.03
 
 	if active_flame:
-		var intens: float = clampf(s.combustion_intensity * 1.4 + (0.22 if s.running else 0.0), 0.0, 1.5)
+		var intens: float = clampf(s.combustion_intensity * 0.98 + (0.14 if s.running else 0.0), 0.0, 1.15)
 		_flame_in_mat.set_shader_parameter("u_intensity", intens)
 		_flame_in_mat.set_shader_parameter("u_phi", clampf(s.equivalence_ratio, 0.0, 4.0))
 		_flame_in_mat.set_shader_parameter("u_velocity_norm", s.cutaway_flow_norm)
@@ -974,7 +974,7 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 		var pulse_wave: float = pow(0.5 + 0.5 * sin(s.cycle_phase_rad), 2.0)
 		flame_light.light_color = Color(0.42, 0.78, 1.0).lerp(Color(1.0, 0.56, 0.16), 1.0 - lean_mix)
 		var vis_mult: float = 1.0 if (is_glass or cutaway_enabled) else 0.30
-		flame_light.light_energy = intens * (0.04 + 0.11 * pulse_wave) * vis_mult
+		flame_light.light_energy = intens * (0.025 + 0.065 * pulse_wave) * vis_mult
 	else:
 		flame_light.light_energy = lerpf(flame_light.light_energy, 0.0, 0.25)
 

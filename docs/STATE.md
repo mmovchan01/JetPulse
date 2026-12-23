@@ -146,3 +146,10 @@
   - Subtle glowing amber home-slot guide ring appears on the bench whenever a part is picked up.
   - `F`/`LMB` outside `stand_mount` returns the held part straight back onto its exact home slot; `G` snaps back home if near home or aimed off the tabletop/floor (zero mid-air floating or floor drops).
 - *(Also note: the 3 additional tiny zips in Drive folder `1dWflCkPUYeZqNN070OHn8YG1fgjehOuC` were inspected alongside `8-bit-ml-engineer-simulator.zip`, and `google_drive/` + `/tmp/drv_inspect` were removed.)*
+
+## Windows Capture Verification (`30665a3`) + Final Polish
+- **Windows Godot 4.8.stable (RTX 3060 Forward+) on `30665a3`**: `test_runner.gd` **74/74** (exit `0`), `stage1_capture.gd` 6/6 PNGs visually inspected — huge leap in crispness (1024-class brick/wood/concrete/mat/reagent labels, detailed CRT oscilloscope, brass drawer pulls, CAD cutaway, solid double-walled cans, zero floating shards).
+- **Final polish pass applied after screenshot QA**:
+  - `scripts/workshop/loose_part.gd`: fixed `!is_inside_tree()` error in `setup()` (`_home_ring.position` instead of `global_position` before `add_child`).
+  - `scripts/workshop/workshop_builder.gd`: scaled `brick_mat.uv1_scale=(8.5, 4.2)` for realistic masonry size & `peg_mat.uv1_scale=(7.2, 3.8)` for round crisp pegboard holes; softened dust motes (smaller/warmer/lower alpha so zero snowy speckles on dark pegboard); added stamped X-ribs & brass badge to the mini red bench jerrycan.
+  - `scripts/visuals/jam_jar_visual.gd`: dialed back glass-jar interior combustion intensity & flame light energy slightly to prevent milky white-out and reveal richer blue-amber pulse glow.

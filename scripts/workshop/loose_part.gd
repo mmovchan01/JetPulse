@@ -78,7 +78,7 @@ func setup(id: String, name_ru: String, part_role: String, preset: int, mesh: Me
 	_home_ring.mesh = tm
 	_home_ring.material_override = ring_mat
 	_home_ring.top_level = true
-	_home_ring.global_position = Vector3(home_position.x, home_position.y - col_height_val * 0.5 + 0.003, home_position.z)
+	_home_ring.position = Vector3(home_position.x, home_position.y - col_height_val * 0.5 + 0.003, home_position.z)
 	_home_ring.visible = false
 	add_child(_home_ring)
 

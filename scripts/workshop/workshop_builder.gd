@@ -168,7 +168,7 @@ func _build_room_shell() -> void:
 	brick_mat.normal_texture = brick_pbr["normal"]
 	brick_mat.normal_scale = 1.05
 	brick_mat.roughness_texture = brick_pbr["roughness"]
-	brick_mat.uv1_scale = Vector3(5.0, 2.2, 1.0)
+	brick_mat.uv1_scale = Vector3(8.5, 4.2, 1.0)
 	brick_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	var ceil_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -417,7 +417,7 @@ func _build_pegboard_and_tools() -> void:
 	peg_mat.normal_enabled = true
 	peg_mat.normal_texture = peg_pbr["normal"]
 	peg_mat.normal_scale = 1.15
-	peg_mat.uv1_scale = Vector3(4.5, 2.2, 1.0)
+	peg_mat.uv1_scale = Vector3(7.2, 3.8, 1.0)
 	peg_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	peg_mat.metallic = 0.08
 	peg_mat.roughness = 0.82
@@ -745,6 +745,11 @@ func _build_workshop_story_props() -> void:
 	var jx: float = BENCH_POS.x - 0.34
 	var jz: float = BENCH_POS.z - 0.24
 	_add_box_mesh("BenchJerrycan", Vector3(0.105, 0.132, 0.068), Vector3(jx, BENCH_TOP_Y + 0.066, jz), jerry_mat)
+	# Stamped recessed X-ribs + front brass badge on the red bench jerrycan
+	for ang_z: float in [34.0, -34.0]:
+		var jr: MeshInstance3D = _add_box_mesh("JerryRib", Vector3(0.068, 0.008, 0.004), Vector3(jx, BENCH_TOP_Y + 0.064, jz + 0.035), jerry_mat)
+		jr.rotation_degrees = Vector3(0.0, 0.0, ang_z)
+	_add_box_mesh("JerryBadge", Vector3(0.034, 0.016, 0.002), Vector3(jx, BENCH_TOP_Y + 0.102, jz + 0.035), brass_mat)
 	_add_box_mesh("JerryTopBar", Vector3(0.072, 0.016, 0.020), Vector3(jx - 0.010, BENCH_TOP_Y + 0.148, jz), jerry_mat)
 	_add_box_mesh("JerryPostL", Vector3(0.014, 0.022, 0.020), Vector3(jx - 0.039, BENCH_TOP_Y + 0.136, jz), jerry_mat)
 	_add_box_mesh("JerryPostR", Vector3(0.014, 0.022, 0.020), Vector3(jx + 0.019, BENCH_TOP_Y + 0.136, jz), jerry_mat)
@@ -848,11 +853,11 @@ func _build_workshop_story_props() -> void:
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.instance_count = 64
-	var m_sp: SphereMesh = SphereMesh.new(); m_sp.radius = 0.0024; m_sp.height = 0.0048
+	var m_sp: SphereMesh = SphereMesh.new(); m_sp.radius = 0.0014; m_sp.height = 0.0028
 	var m_mat: StandardMaterial3D = StandardMaterial3D.new()
-	m_mat.albedo_color = Color(1.0, 0.88, 0.66, 0.36)
+	m_mat.albedo_color = Color(1.0, 0.86, 0.62, 0.15)
 	m_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m_mat.emission_enabled = true; m_mat.emission = Color(1.0, 0.84, 0.56); m_mat.emission_energy_multiplier = 0.9
+	m_mat.emission_enabled = true; m_mat.emission = Color(1.0, 0.82, 0.52); m_mat.emission_energy_multiplier = 0.45
 	m_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m_sp.material = m_mat
 	mm.mesh = m_sp
