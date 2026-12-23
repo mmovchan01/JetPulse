@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode blend_add, depth_draw_never, cull_disabled, unshaded;
+render_mode blend_add, depth_draw_never, cull_back, unshaded;
 
 // Volumetric-feel subsonic pulsating combustion & exhaust plume (NO Mach diamonds).
 // Sharp dynamic phase contrast reveals individual pulses clearly through the glass jar.
@@ -79,8 +79,8 @@ void fragment() {
 	}
 
 	float soot_dim = mix(1.0, 0.52, u_soot * 0.65);
-	float energy = u_intensity * mask * soot_dim * (u_is_exhaust > 0.5 ? 1.65 : 0.88);
+	float energy = u_intensity * mask * soot_dim * (u_is_exhaust > 0.5 ? 1.45 : 0.68);
 
 	ALBEDO = base_col * energy;
-	ALPHA = clamp(energy * 0.82, 0.0, 0.78);
+	ALPHA = clamp(energy * 0.85, 0.0, 0.72);
 }

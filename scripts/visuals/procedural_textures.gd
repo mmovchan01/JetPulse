@@ -94,16 +94,16 @@ static func make_wood_pbr(size: int = 256, seed_val: int = 101) -> Dictionary:
 			var g: float = clampf(rings * 0.55 + streak * 0.35 + grit, 0.0, 1.0)
 			# Subtle workbench wear/oil patch darkening
 			var wear: float = _fbm(u, v, 3, seed_val + 77)
-			var oil: float = lerpf(0.76, 1.08, wear)
-			var r: float = lerpf(0.24, 0.49, g) * plank_tint * seam * oil
-			var gr: float = lerpf(0.14, 0.31, g) * plank_tint * seam * oil
-			var b: float = lerpf(0.07, 0.16, g) * plank_tint * seam * oil
+			var oil: float = lerpf(0.70, 1.06, wear)
+			var r: float = lerpf(0.22, 0.44, g) * plank_tint * seam * oil
+			var gr: float = lerpf(0.12, 0.25, g) * plank_tint * seam * oil
+			var b: float = lerpf(0.06, 0.12, g) * plank_tint * seam * oil
 			var idx3: int = p_idx * 3
 			alb[idx3] = clampi(int(r * 255.0), 0, 255)
 			alb[idx3 + 1] = clampi(int(gr * 255.0), 0, 255)
 			alb[idx3 + 2] = clampi(int(b * 255.0), 0, 255)
 			heights[p_idx] = (g * 0.65 + 0.35) * seam
-			roughs[p_idx] = clampf(lerpf(0.36, 0.68, 1.0 - g * 0.55) * (0.85 if wear < 0.42 else 1.05), 0.25, 0.90)
+			roughs[p_idx] = clampf(lerpf(0.56, 0.88, 1.0 - g * 0.50) * (0.88 if wear < 0.42 else 1.04), 0.46, 0.94)
 			p_idx += 1
 	var alb_img: Image = Image.create_from_data(size, size, false, Image.FORMAT_RGB8, alb)
 	return {
@@ -129,83 +129,99 @@ static func make_concrete_pbr(size: int = 256, seed_val: int = 202) -> Dictionar
 			var joint_x: bool = (x % 128 < 2)
 			var base: float = _fbm(u, v, 4, seed_val)
 			var fine: float = _fbm(u, v, 12, seed_val + 31)
-			var speck: float = (_hash2(x, y, seed_val + 91) - 0.5) * 0.08
-			var val: float = clampf(lerpf(0.16, 0.31, base * 0.72 + fine * 0.28) + speck, 0.08, 0.40)
+			var speck: float = (_hash2(x, y, seed_val + 91) - 0.5) * 0.07
+			# Organic dark floor cracks inspired by aged garage concrete
+			var cw: float = absf(_fbm(u + 0.13, v + 0.29, 5, seed_val + 111) - 0.5)
+			var cw2: float = absf(_fbm(u * 1.4 + 0.61, v * 0.9 + 0.17, 6, seed_val + 157) - 0.5)
+			var is_crack: bool = (cw < 0.014) or (cw2 < 0.009)
+			var val: float = clampf(lerpf(0.24, 0.44, base * 0.70 + fine * 0.30) + speck, 0.12, 0.50)
 			var h: float = clampf(base * 0.6 + fine * 0.4 + speck * 0.5, 0.0, 1.0)
-			var rgh: float = clampf(lerpf(0.56, 0.90, fine * 0.7 + base * 0.3), 0.35, 0.95)
-			if base < 0.33:
-				# Subtle polished workshop oil scuff
-				val *= 0.76
-				rgh *= 0.62
-			if joint_x or joint_y:
-				val *= 0.42
-				h = 0.08
-				rgh = 0.95
+			var rgh: float = clampf(lerpf(0.62, 0.92, fine * 0.65 + base * 0.35), 0.38, 0.96)
+			if base < 0.34:
+				# Subtle oiled workshop patch
+				val *= 0.74
+				rgh *= 0.58
+			if joint_x or joint_y or is_crack:
+				val *= 0.32
+				h = 0.06
+				rgh = 0.96
 			var idx3: int = p_idx * 3
-			alb[idx3] = clampi(int(val * 0.95 * 255.0), 0, 255)
+			alb[idx3] = clampi(int(val * 1.02 * 255.0), 0, 255)
 			alb[idx3 + 1] = clampi(int(val * 0.98 * 255.0), 0, 255)
-			alb[idx3 + 2] = clampi(int(val * 1.04 * 255.0), 0, 255)
+			alb[idx3 + 2] = clampi(int(val * 0.90 * 255.0), 0, 255)
 			heights[p_idx] = h
 			roughs[p_idx] = rgh
 			p_idx += 1
 	var alb_img: Image = Image.create_from_data(size, size, false, Image.FORMAT_RGB8, alb)
 	return {
 		"albedo": ImageTexture.create_from_image(alb_img),
-		"normal": _height_to_normal_tex(heights, size, 3.8),
+		"normal": _height_to_normal_tex(heights, size, 4.4),
 		"roughness": _gray_to_tex(roughs, size),
 	}
 
 
 static func make_wall_pbr(size: int = 256, seed_val: int = 303) -> Dictionary:
+	# Weathered industrial garage wall: warm cream aged lime-plaster upper + muted sage-olive green dado
+	# with organic peeling paint patches revealing warm raw plaster underneath (matches reference!).
 	var alb: PackedByteArray = PackedByteArray()
 	alb.resize(size * size * 3)
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(size * size)
 	var roughs: PackedFloat32Array = PackedFloat32Array()
 	roughs.resize(size * size)
-	var block_h: int = 32
-	var block_w: int = 64
 	var p_idx: int = 0
 	for y: int in range(size):
 		var v: float = float(y) / float(size)
-		var row: int = int(y / block_h)
-		var ly: int = y % block_h
-		var is_dado: bool = v > 0.60
-		var is_stripe: bool = v > 0.585 and v <= 0.60
+		var is_dado: bool = v > 0.53
+		var is_trim: bool = v > 0.515 and v <= 0.53
 		for x: int in range(size):
 			var u: float = float(x) / float(size)
-			var ox: int = (x + (row % 2) * (block_w / 2)) % size
-			var lx: int = ox % block_w
-			var mortar: bool = ly < 2 or lx < 2
-			var n: float = _fbm(u, v, 8, seed_val)
-			var block_var: float = 0.92 + _hash2(int(ox / block_w), row, seed_val + 7) * 0.16
-			var h: float = 0.65 + (n - 0.5) * 0.25
-			var rgh: float = clampf(0.76 + (n - 0.5) * 0.22, 0.55, 0.96)
+			var n: float = _fbm(u, v, 6, seed_val)
+			var grit: float = _fbm(u, v, 16, seed_val + 47)
+			var peel_field: float = _fbm(u * 1.1, v * 1.3, 4, seed_val + 193)
+			var peel_edge: float = _fbm(u, v, 12, seed_val + 211)
+			var raw_plaster_mask: float = peel_field + (peel_edge - 0.5) * 0.28
+			var peeled_dado: bool = is_dado and raw_plaster_mask < 0.34
+			var peeled_top: bool = (not is_dado and not is_trim) and raw_plaster_mask < 0.23
+			var h: float = 0.68 + (grit - 0.5) * 0.24
+			var rgh: float = clampf(0.84 + (grit - 0.5) * 0.16, 0.68, 0.97)
 			var cr: float = 0.0
 			var cg: float = 0.0
 			var cb: float = 0.0
-			if is_stripe:
-				cr = 0.58
-				cg = 0.44
-				cb = 0.18
-				rgh = 0.50
+			if is_trim:
+				cr = 0.20 + (n - 0.5) * 0.06
+				cg = 0.24 + (n - 0.5) * 0.06
+				cb = 0.20 + (n - 0.5) * 0.06
+				h = 0.78
+			elif peeled_dado or peeled_top:
+				# Exposed warm lime plaster beneath chipped paint
+				var pl: float = 0.52 + (n - 0.5) * 0.12 + (grit - 0.5) * 0.06
+				cr = pl * 1.02
+				cg = pl * 0.96
+				cb = pl * 0.84
+				h = 0.36 + (grit - 0.5) * 0.22
+				rgh = 0.94
 			elif is_dado:
-				var d: float = (0.19 + (n - 0.5) * 0.06) * block_var
-				cr = d * 0.84
-				cg = d * 0.96
-				cb = d * 1.02
-				rgh = 0.62
+				# Classic dusty sage-olive garage paint
+				var d: float = 0.90 + (n - 0.5) * 0.22
+				cr = 0.17 * d
+				cg = 0.26 * d
+				cb = 0.20 * d
+				# Subtle darkening rim around peeling flakes
+				if raw_plaster_mask < 0.37:
+					cr *= 0.62; cg *= 0.62; cb *= 0.62; h = 0.86
+				rgh = 0.72 + (grit - 0.5) * 0.18
 			else:
-				var w: float = (0.35 + (n - 0.5) * 0.09) * block_var
-				cr = w * 1.02
-				cg = w * 0.98
-				cb = w * 0.90
-			if mortar and not is_stripe:
-				cr *= 0.62
-				cg *= 0.62
-				cb *= 0.62
-				h = 0.18
-				rgh = 0.95
+				# Aged warm lime-white upper brick/plaster wall
+				var w_val: float = 0.56 + (n - 0.5) * 0.16 + (grit - 0.5) * 0.06
+				var brick_row: int = int(y / 18)
+				var b_mortar: bool = (y % 18 < 2) or (((x + (brick_row % 2) * 20) % 40) < 2)
+				if b_mortar:
+					w_val *= 0.84
+					h = 0.52
+				cr = w_val * 1.02
+				cg = w_val * 0.97
+				cb = w_val * 0.88
 			var idx3: int = p_idx * 3
 			alb[idx3] = clampi(int(cr * 255.0), 0, 255)
 			alb[idx3 + 1] = clampi(int(cg * 255.0), 0, 255)
@@ -216,12 +232,66 @@ static func make_wall_pbr(size: int = 256, seed_val: int = 303) -> Dictionary:
 	var alb_img: Image = Image.create_from_data(size, size, false, Image.FORMAT_RGB8, alb)
 	return {
 		"albedo": ImageTexture.create_from_image(alb_img),
-		"normal": _height_to_normal_tex(heights, size, 4.2),
+		"normal": _height_to_normal_tex(heights, size, 4.6),
+		"roughness": _gray_to_tex(roughs, size),
+	}
+
+
+static func make_brick_pbr(size: int = 256, seed_val: int = 404) -> Dictionary:
+	# Warm weathered terracotta red brick wall (matches right wall in reference!)
+	var alb: PackedByteArray = PackedByteArray()
+	alb.resize(size * size * 3)
+	var heights: PackedFloat32Array = PackedFloat32Array()
+	heights.resize(size * size)
+	var roughs: PackedFloat32Array = PackedFloat32Array()
+	roughs.resize(size * size)
+	var bh: int = 16
+	var bw: int = 38
+	var p_idx: int = 0
+	for y: int in range(size):
+		var v: float = float(y) / float(size)
+		var row: int = int(y / bh)
+		var ly: int = y % bh
+		for x: int in range(size):
+			var u: float = float(x) / float(size)
+			var ox: int = (x + (row % 2) * (bw / 2)) % size
+			var lx: int = ox % bw
+			var col_id: int = int(ox / bw)
+			var mortar: bool = ly < 2 or lx < 2
+			var n: float = _fbm(u, v, 10, seed_val)
+			var bvar: float = 0.78 + _hash2(col_id, row, seed_val + 13) * 0.44
+			var cr: float = 0.0
+			var cg: float = 0.0
+			var cb: float = 0.0
+			var h: float = 0.80 + (n - 0.5) * 0.18
+			var rgh: float = 0.88
+			if mortar:
+				cr = 0.24 + (n - 0.5) * 0.06
+				cg = 0.21 + (n - 0.5) * 0.05
+				cb = 0.18 + (n - 0.5) * 0.05
+				h = 0.22
+				rgh = 0.96
+			else:
+				cr = clampf(0.36 * bvar + (n - 0.5) * 0.08, 0.16, 0.52)
+				cg = clampf(0.15 * bvar + (n - 0.5) * 0.05, 0.07, 0.26)
+				cb = clampf(0.11 * bvar + (n - 0.5) * 0.04, 0.05, 0.20)
+			var idx3: int = p_idx * 3
+			alb[idx3] = clampi(int(cr * 255.0), 0, 255)
+			alb[idx3 + 1] = clampi(int(cg * 255.0), 0, 255)
+			alb[idx3 + 2] = clampi(int(cb * 255.0), 0, 255)
+			heights[p_idx] = h
+			roughs[p_idx] = rgh
+			p_idx += 1
+	var alb_img: Image = Image.create_from_data(size, size, false, Image.FORMAT_RGB8, alb)
+	return {
+		"albedo": ImageTexture.create_from_image(alb_img),
+		"normal": _height_to_normal_tex(heights, size, 4.8),
 		"roughness": _gray_to_tex(roughs, size),
 	}
 
 
 static func make_pegboard_pbr(size: int = 128) -> Dictionary:
+	# Warm dark walnut-brown masonite pegboard (matches references!)
 	var alb: PackedByteArray = PackedByteArray()
 	alb.resize(size * size * 3)
 	var heights: PackedFloat32Array = PackedFloat32Array()
@@ -234,27 +304,73 @@ static func make_pegboard_pbr(size: int = 128) -> Dictionary:
 			var d2: int = gx * gx + gy * gy
 			var idx3: int = p_idx * 3
 			if d2 <= 4:
-				alb[idx3] = 12
-				alb[idx3 + 1] = 13
-				alb[idx3 + 2] = 16
+				alb[idx3] = 14
+				alb[idx3 + 1] = 10
+				alb[idx3 + 2] = 8
 				heights[p_idx] = 0.05
 			elif d2 <= 9:
-				alb[idx3] = 42
-				alb[idx3 + 1] = 46
-				alb[idx3 + 2] = 52
-				heights[p_idx] = 0.55
+				alb[idx3] = 44
+				alb[idx3 + 1] = 30
+				alb[idx3 + 2] = 20
+				heights[p_idx] = 0.52
 			else:
-				var speck: int = int((_hash2(x, y, 701) - 0.5) * 14.0)
-				alb[idx3] = clampi(62 + speck, 40, 88)
-				alb[idx3 + 1] = clampi(66 + speck, 44, 92)
-				alb[idx3 + 2] = clampi(72 + speck, 48, 98)
+				var speck: int = int((_hash2(x, y, 701) - 0.5) * 16.0)
+				alb[idx3] = clampi(76 + speck, 52, 102)
+				alb[idx3 + 1] = clampi(52 + speck, 34, 76)
+				alb[idx3 + 2] = clampi(34 + speck, 20, 56)
 				heights[p_idx] = 0.90
 			p_idx += 1
 	var alb_img: Image = Image.create_from_data(size, size, false, Image.FORMAT_RGB8, alb)
 	return {
 		"albedo": ImageTexture.create_from_image(alb_img),
-		"normal": _height_to_normal_tex(heights, size, 5.0),
+		"normal": _height_to_normal_tex(heights, size, 4.6),
 	}
+
+
+static func make_green_mat_texture(size: int = 256) -> ImageTexture:
+	# Matte green craft/cutting mat with crisp pale alignment markings & target circle
+	var img: Image = Image.create(size, size, false, Image.FORMAT_RGB8)
+	for y: int in range(size):
+		var v: float = float(y) / float(size)
+		for x: int in range(size):
+			var u: float = float(x) / float(size)
+			var grit: float = (_hash2(x, y, 613) - 0.5) * 0.03
+			var c: Color = Color(0.18 + grit, 0.30 + grit, 0.17 + grit)
+			# Outer hairline frame
+			if x == 10 or x == size - 11 or y == 10 or y == size - 11:
+				c = Color(0.66, 0.72, 0.56)
+			# Fine metric grid
+			elif (x > 10 and x < size - 11 and y > 10 and y < size - 11) and ((x % 32 == 0) or (y % 32 == 0)):
+				c = c.lerp(Color(0.55, 0.66, 0.48), 0.28)
+			# Center target ring for stand placement
+			var dx: float = u - 0.5
+			var dy: float = v - 0.5
+			var r: float = sqrt(dx * dx + dy * dy)
+			if absf(r - 0.19) < 0.008 or absf(r - 0.25) < 0.004:
+				c = Color(0.76, 0.80, 0.64)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
+static func make_calendar_texture(w: int = 128, h: int = 160) -> ImageTexture:
+	# Classic red-header Russian garage wall calendar («НОЯБРЬ» prop from reference!)
+	var img: Image = Image.create(w, h, false, Image.FORMAT_RGB8)
+	for y: int in range(h):
+		for x: int in range(w):
+			var c: Color = Color(0.84, 0.82, 0.76)
+			if y < 38:
+				c = Color(0.62, 0.16, 0.14)
+				if y > 14 and y < 26 and x > 22 and x < w - 22 and (x % 8 < 5):
+					c = Color(0.95, 0.92, 0.88)
+			else:
+				var gx: int = (x - 12) % 16
+				var gy: int = (y - 48) % 18
+				if x >= 12 and x <= w - 12 and y >= 48 and y <= h - 14 and gx >= 3 and gx <= 11 and gy >= 4 and gy <= 11:
+					c = Color(0.68, 0.18, 0.16) if (x > w - 42) else Color(0.24, 0.24, 0.26)
+			if x < 2 or x >= w - 2 or y < 2 or y >= h - 2:
+				c = Color(0.32, 0.28, 0.24)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
 
 
 static func make_test_mat_pbr(size: int = 256) -> Dictionary:
@@ -309,8 +425,7 @@ static func make_brushed_metal_normal(size: int = 128) -> ImageTexture:
 
 
 static func make_workshop_sky_texture(w: int = 256, h: int = 128) -> ImageTexture:
-	# Equirectangular synthetic workshop reflection map (bright warm pendant + cool strip + dark walls)
-	# Gives metals, glass, brass, copper, and varnished wood gorgeous realistic specular highlights!
+	# Golden-hour garage IBL sky: warm sunset window left (-X), cozy tungsten lamp overhead, slate-blue shadows.
 	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBAF)
 	for y: int in range(h):
 		var theta: float = (float(y) + 0.5) / float(h) * PI
@@ -322,23 +437,24 @@ static func make_workshop_sky_texture(w: int = 256, h: int = 128) -> ImageTextur
 			var dy: float = cos_t
 			var dz: float = sin_t * sin(phi)
 
-			# Base industrial ambient shell
-			var col: Color = Color(0.09, 0.11, 0.15)
-			if dy < 0.0:
-				col = Color(0.07, 0.06, 0.05) # dark floor bounce
-			# Warm tungsten pendant light hotspot overhead-front
-			var d_warm: float = maxf(0.0, dx * 0.05 + dy * 0.90 + dz * -0.43)
-			var warm_spot: float = pow(d_warm, 14.0) * 6.5 + pow(d_warm, 3.0) * 0.55
-			# Cool fluorescent shop strip light behind/above
-			var d_cool: float = maxf(0.0, dx * 0.45 + dy * 0.72 + dz * 0.52)
-			var cool_strip: float = pow(d_cool, 10.0) * 3.8 + pow(d_cool, 3.0) * 0.35
-			# Cool night window rectangle on right (+X)
-			var d_win: float = maxf(0.0, dx * 0.95 + dy * 0.22 + dz * -0.15)
-			var win_glow: float = pow(d_win, 18.0) * 3.2
+			# Deep twilight slate zenith -> warm dusty peach horizon
+			var horizon_t: float = pow(1.0 - clampf(absf(dy), 0.0, 1.0), 2.8)
+			var col: Color = Color(0.08, 0.11, 0.17).lerp(Color(0.28, 0.20, 0.14), horizon_t)
+			if dy < -0.05:
+				col = Color(0.07, 0.055, 0.045)
+			# Golden-hour sunset window glow from left (-X)
+			var d_win: float = maxf(0.0, dx * -0.92 + dy * 0.20 + dz * -0.25)
+			var win_glow: float = pow(d_win, 10.0) * 4.8 + pow(d_win, 3.0) * 0.65
+			# Warm amber pendant/desk lamp overhead
+			var d_warm: float = maxf(0.0, dx * 0.15 + dy * 0.88 + dz * -0.45)
+			var warm_spot: float = pow(d_warm, 14.0) * 5.2 + pow(d_warm, 3.5) * 0.48
+			# Subtle cool sky bounce right (+X)
+			var d_cool: float = maxf(0.0, dx * 0.85 + dy * 0.35 + dz * 0.25)
+			var cool_fill: float = pow(d_cool, 8.0) * 1.1
 
-			var r: float = col.r + warm_spot * 1.00 + cool_strip * 0.65 + win_glow * 0.38
-			var g: float = col.g + warm_spot * 0.80 + cool_strip * 0.82 + win_glow * 0.58
-			var b: float = col.b + warm_spot * 0.50 + cool_strip * 1.00 + win_glow * 1.00
+			var r: float = col.r + win_glow * 1.05 + warm_spot * 1.00 + cool_fill * 0.42
+			var g: float = col.g + win_glow * 0.68 + warm_spot * 0.72 + cool_fill * 0.56
+			var b: float = col.b + win_glow * 0.34 + warm_spot * 0.38 + cool_fill * 0.82
 			img.set_pixel(x, y, Color(r, g, b, 1.0))
 	return ImageTexture.create_from_image(img)
 
@@ -375,33 +491,41 @@ static func make_crt_oscilloscope_texture(w: int = 256, h: int = 160) -> ImageTe
 
 
 static func make_schematic_board_texture(w: int = 256, h: int = 160) -> ImageTexture:
-	# Bold blueprint chalkboard diagram of Helmholtz cavity + neck + pressure wave
+	# Aged vintage cream engineering poster («ПУЛЬСИРУЮЩИЙ ВРД» look from reference!)
 	var img: Image = Image.create(w, h, false, Image.FORMAT_RGB8)
 	for y: int in range(h):
+		var v: float = float(y) / float(h)
 		for x: int in range(w):
-			var c: Color = Color(0.05, 0.11, 0.18)
-			if x % 20 == 0 or y % 20 == 0:
-				c = Color(0.09, 0.18, 0.28)
-			# Crisp double blueprint border
-			if x == 6 or x == w - 7 or y == 6 or y == h - 7 or x == 7 or x == w - 8 or y == 7 or y == h - 8:
-				c = Color(0.56, 0.80, 0.96)
-			# Thick Helmholtz resonator silhouette (chamber + narrow neck)
 			var u: float = float(x) / float(w)
-			var v: float = float(y) / float(h)
-			var cham_l: bool = absf(u - 0.18) < 0.008 and v >= 0.24 and v <= 0.72
-			var cham_r: bool = absf(u - 0.50) < 0.008 and ((v >= 0.24 and v <= 0.39) or (v >= 0.57 and v <= 0.72))
-			var cham_tb: bool = (absf(v - 0.24) < 0.012 or absf(v - 0.72) < 0.012) and u >= 0.18 and u <= 0.50
-			var neck_tb: bool = (absf(v - 0.39) < 0.012 or absf(v - 0.57) < 0.012) and u >= 0.50 and u <= 0.74
+			var grain: float = (_hash2(x, y, 313) - 0.5) * 0.04
+			var c: Color = Color(0.80 + grain, 0.76 + grain, 0.68 + grain)
+			# Subtle aged yellowing around paper edges
+			var edge: float = maxf(maxf(0.0, 0.14 - u), maxf(0.0, u - 0.86)) + maxf(maxf(0.0, 0.12 - v), maxf(0.0, v - 0.88))
+			c = c.lerp(Color(0.62, 0.56, 0.45), clampf(edge * 3.0, 0.0, 0.65))
+			# Thin drafting border
+			if x == 6 or x == w - 7 or y == 6 or y == h - 7:
+				c = Color(0.18, 0.18, 0.20)
+			# Dark ink header bar ticks
+			if v > 0.10 and v < 0.16 and u > 0.22 and u < 0.78 and (x % 9 < 5):
+				c = Color(0.18, 0.18, 0.20)
+			# Classic ink Helmholtz resonator cross-section drawing
+			var cham_l: bool = absf(u - 0.18) < 0.008 and v >= 0.29 and v <= 0.72
+			var cham_r: bool = absf(u - 0.50) < 0.008 and ((v >= 0.29 and v <= 0.43) or (v >= 0.58 and v <= 0.72))
+			var cham_tb: bool = (absf(v - 0.29) < 0.011 or absf(v - 0.72) < 0.011) and u >= 0.18 and u <= 0.50
+			var neck_tb: bool = (absf(v - 0.43) < 0.011 or absf(v - 0.58) < 0.011) and u >= 0.50 and u <= 0.76
 			if cham_l or cham_r or cham_tb or neck_tb:
-				c = Color(0.92, 0.96, 1.0)
-			# Acoustic pressure wave curve inside cavity & jet plume
+				c = Color(0.14, 0.15, 0.17)
+			# Center axis dashed line
+			if absf(v - 0.505) < 0.005 and u >= 0.14 and u <= 0.88 and (x % 10 < 5):
+				c = Color(0.32, 0.30, 0.28)
+			# Warm orange-rust pressure pulse wave ink
 			if u >= 0.21 and u <= 0.88:
-				var wy: float = 0.48 - sin((u - 0.21) * 28.0) * 0.12
-				if absf(v - wy) < 0.014:
-					c = Color(1.0, 0.66, 0.22)
-			# Bottom dashed scale ruler
-			if v >= 0.82 and v <= 0.88 and u >= 0.18 and u <= 0.82 and (x % 12 < 6):
-				c = Color(0.30, 0.84, 0.96)
+				var wy: float = 0.505 - sin((u - 0.21) * 28.0) * 0.11
+				if absf(v - wy) < 0.012:
+					c = Color(0.76, 0.34, 0.14)
+			# Footer caption ruler
+			if v >= 0.82 and v <= 0.86 and u >= 0.18 and u <= 0.82 and (x % 12 < 7):
+				c = Color(0.28, 0.26, 0.24)
 			img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)
 

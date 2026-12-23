@@ -1,11 +1,15 @@
 class_name HudController
 extends CanvasLayer
 
-## Entirely Russian player-facing HUD for Stage 1 (Level 1):
-## telemetry, dual-strip graphs (ΔP/v + thrust/wall temp), recent event history,
-## failure explanation card with «Понятно» acknowledgement, 3-part assembly drawer,
-## sandbox geometry controls, career (3 missions + locked Level 2), and mission-complete screen.
+## Modern dark-slate Russian laboratory UI inspired by precision aerospace test stands:
+##   - Welcoming onboarding card introducing the player to JetPulse stages & 3-step workflow
+##   - Compact top-left live step-by-step objective strip + mini mission progress bars
+##   - Sleek right-side telemetry card: status dot, 2×3 KPI metric tiles, visual mixture bar, oscilloscope
+##   - Compact bottom action dock with keycap pills & dynamic active mode highlights
+##   - Restyled workbench/career/settings drawer (Esc), glass debrief card, & summary KPI modal
+## Passive HUD elements ALWAYS use MOUSE_FILTER_IGNORE so FP mouse look never locks up.
 
+signal welcome_dismissed
 signal resume_requested
 signal reset_requested
 signal refuel_requested
@@ -26,22 +30,69 @@ signal glass_explanation_confirmed
 signal sandbox_start_requested
 signal quit_requested
 
+const COL_BG: Color = Color(0.062, 0.072, 0.088, 0.90)
+const COL_BG_DEEP: Color = Color(0.042, 0.050, 0.062, 0.94)
+const COL_TILE: Color = Color(0.095, 0.110, 0.132, 0.86)
+const COL_BORDER: Color = Color(1.0, 1.0, 1.0, 0.10)
+const COL_AMBER: Color = Color(0.95, 0.65, 0.22)
+const COL_MINT: Color = Color(0.24, 0.89, 0.71)
+const COL_CORAL: Color = Color(0.91, 0.33, 0.27)
+const COL_CYAN: Color = Color(0.32, 0.84, 0.98)
+const COL_TEXT: Color = Color(0.93, 0.95, 0.97)
+const COL_MUTED: Color = Color(0.56, 0.62, 0.70)
+
 var _crosshair: Control
+var _prompt_pill: PanelContainer
 var _prompt_lbl: Label
+var _dock_bar: PanelContainer
+var _dock_capture_chip: PanelContainer
+var _dock_cut_lbl: Label
+var _dock_slow_lbl: Label
+var _dock_strobe_lbl: Label
+var _mode_pill: PanelContainer
 var _mode_lbl: Label
-var _mission_lbl: Label
-var _events_lbl: Label
-var _telemetry_lbl: Label
+
+# Top-left compact objective & missions card
+var _step_lbl: Label
+var _m1_bar: ProgressBar
+var _m1_txt: Label
+var _m2_bar: ProgressBar
+var _m2_txt: Label
+var _m3_bar: ProgressBar
+var _m3_txt: Label
+
+# Right-side KPI telemetry card
+var _status_dot: ColorRect
+var _status_lbl: Label
+var _vessel_chip_lbl: Label
+var _kpi_freq: Label
+var _kpi_thrust: Label
+var _kpi_press: Label
+var _kpi_wall: Label
+var _kpi_fuel: Label
+var _kpi_soot: Label
+var _mix_marker: ColorRect
+var _mix_val_lbl: Label
+var _osc: OscilloscopeWidget
+
+# Toast & debrief
+var _toast_pill: PanelContainer
 var _toast_lbl: Label
 var _toast_timer: float = 0.0
 var _debrief_panel: PanelContainer
 var _debrief_title: Label
 var _debrief_body: Label
 var _debrief_ack_btn: Button
-var _osc: OscilloscopeWidget
+
+# Welcome onboarding modal (shown at startup)
+var _welcome_modal: ColorRect
+var _welcome_open: bool = true
 
 # Mission-complete summary modal
 var _summary_modal: ColorRect
+var _summary_thrust: Label
+var _summary_freq: Label
+var _summary_temp: Label
 var _summary_body: Label
 
 # Pause / workbench drawer root
@@ -63,7 +114,7 @@ var _slow_opt: OptionButton
 var _quality_opt: OptionButton
 var _vol_slider: HSlider
 
-# Sandbox geometry sliders (unlocked after Mission 1)
+# Sandbox geometry sliders
 var _sb_vol_slider: HSlider
 var _sb_vol_lbl: Label
 var _sb_diam_slider: HSlider
@@ -92,8 +143,10 @@ func _ready() -> void:
 	_build_hud()
 	_build_overlay()
 	_build_summary_modal()
+	_build_welcome_modal()
 	_overlay.visible = false
 	_summary_modal.visible = false
+	_set_hud_chrome_visible(false)
 
 
 func get_action_key_label(action_name: StringName) -> String:
@@ -118,64 +171,72 @@ func get_action_key_label(action_name: StringName) -> String:
 	return ev.as_text()
 
 
+func hide_welcome_screen() -> void:
+	if not _welcome_open:
+		return
+	_welcome_open = false
+	if _welcome_modal != null:
+		_welcome_modal.visible = false
+	_set_hud_chrome_visible(not _overlay.visible and not _summary_modal.visible)
+	welcome_dismissed.emit()
+
+
+func is_welcome_open() -> bool:
+	return _welcome_open
+
+
 func set_overlay_open(open: bool) -> void:
 	_overlay.visible = open
-	var hud_vis: bool = not open and not _summary_modal.visible
-	_crosshair.visible = hud_vis
-	_prompt_lbl.visible = hud_vis
-	if _prompt_lbl.get_parent() is PanelContainer:
-		(_prompt_lbl.get_parent() as PanelContainer).visible = hud_vis
+	_set_hud_chrome_visible(not open and not _summary_modal.visible and not _welcome_open)
 
 
 func is_overlay_open() -> bool:
-	return _overlay.visible or _summary_modal.visible
+	return _overlay.visible or _summary_modal.visible or _welcome_open
+
+
+func _set_hud_chrome_visible(vis: bool) -> void:
+	if _crosshair != null:
+		_crosshair.visible = vis
+	if _dock_bar != null:
+		_dock_bar.visible = vis
+	if _prompt_pill != null:
+		_prompt_pill.visible = vis and _prompt_lbl.text != ""
 
 
 func show_mission_complete_screen(ev: MissionEvaluator) -> void:
+	_welcome_open = false
+	if _welcome_modal != null:
+		_welcome_modal.visible = false
 	_overlay.visible = false
-	_crosshair.visible = false
-	_prompt_lbl.visible = false
-	if _prompt_lbl.get_parent() is PanelContainer:
-		(_prompt_lbl.get_parent() as PanelContainer).visible = false
+	_set_hud_chrome_visible(false)
+	_summary_thrust.text = "%.1f гс" % ev.max_avg_thrust_gf
+	_summary_freq.text = "%.0f–%.0f Гц" % [ev.min_freq_hz, ev.max_freq_hz]
+	_summary_temp.text = "%.0f °C" % ev.max_wall_temp_c
 	_summary_body.text = (
-		"Поздравляем! Вы выполнили все 3 миссии Уровня 1:\n\n"
-		+ "  [✓] «Первый запуск» — алюминиевая банка > 5 с\n"
-		+ "  [✓] «Стеклянный урок» — термошок стекла и разбор изучены\n"
-		+ "  [✓] «Тяга» — удержание ≥ 5 гс в течение 3 с\n\n"
-		+ "Измеренные результаты:\n"
-		+ "• Макс. средняя тяга: %.2f гс (пик запуска %.1f гс)\n" % [ev.max_avg_thrust_gf, ev.max_peak_thrust_gf]
-		+ "• Диапазон частот: %.1f – %.1f Гц (сдвиг %.1f %%)\n" % [ev.min_freq_hz, ev.max_freq_hz, ev.max_freq_shift_pct]
-		+ "• Макс. температура стенки: %.0f °C\n\n" % ev.max_wall_temp_c
-		+ "Песочница Уровня 1 открыта (настройка диаметра, длины горловины и объёма).\n"
-		+ "Уровень 2 (U-образный ПуВРД Локвуда–Хиллера) пока ЗАБЛОКИРОВАН — следующий этап разработки."
+		"Все 3 задачи Уровня 1 выполнены. Пик запуска: %.1f гс · сдвиг частоты: %.1f %%.\n" % [ev.max_peak_thrust_gf, ev.max_freq_shift_pct]
+		+ "Открыта песочница (диаметр, длина горловины и объём камеры). Уровень 2 — скоро."
 	)
 	_summary_modal.visible = true
 
 
 func hide_summary_screen() -> void:
 	_summary_modal.visible = false
-	var hud_vis: bool = not _overlay.visible
-	_crosshair.visible = hud_vis
-	_prompt_lbl.visible = hud_vis
-	if _prompt_lbl.get_parent() is PanelContainer:
-		(_prompt_lbl.get_parent() as PanelContainer).visible = hud_vis
+	_set_hud_chrome_visible(not _overlay.visible and not _welcome_open)
 
 
 func push_toast(msg: String) -> void:
+	if _toast_lbl == null:
+		return
 	_toast_lbl.text = msg
-	_toast_lbl.visible = true
-	if _toast_lbl.get_parent() is PanelContainer:
-		(_toast_lbl.get_parent() as PanelContainer).visible = true
-	_toast_timer = 4.2
+	_toast_pill.visible = not _welcome_open
+	_toast_timer = 3.8
 
 
 func _process(delta: float) -> void:
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
-			_toast_lbl.visible = false
-	if _toast_lbl.get_parent() is PanelContainer:
-		(_toast_lbl.get_parent() as PanelContainer).visible = _toast_lbl.visible
+			_toast_pill.visible = false
 
 
 func update_hud(
@@ -193,751 +254,1104 @@ func update_hud(
 	wall_c_hist: PackedFloat32Array
 ) -> void:
 	if s.assembly_complete and _toast_lbl.text.begins_with("Соберите стенд"):
-		_toast_lbl.visible = false
+		_toast_pill.visible = false
 		_toast_timer = 0.0
-		if _toast_lbl.get_parent() is PanelContainer:
-			(_toast_lbl.get_parent() as PanelContainer).visible = false
-	if inspect_on:
-		_prompt_lbl.text = "Осмотр: %s | Колесо — зум | [%s] Выход" % [inspect_name, get_action_key_label(&"inspect")]
-	elif prompt_ru != "":
-		_prompt_lbl.text = "[ЛКМ / %s / %s] %s" % [get_action_key_label(&"interact"), get_action_key_label(&"pickup"), prompt_ru]
-	else:
-		var capture_hint: String = "ЛКМ — захват мыши | " if (DisplayServer.get_name() != "headless" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not is_overlay_open()) else ""
-		_prompt_lbl.text = "%s[%s] Стенд/Карьера | [%s] Присед | [%s] Разрез | [%s] Замедление | [%s] Строб | [%s] Сброс" % [
-			capture_hint,
-			get_action_key_label(&"pause"),
-			get_action_key_label(&"crouch"),
-			get_action_key_label(&"cutaway"),
-			get_action_key_label(&"slow_motion"),
-			get_action_key_label(&"strobe"),
-			get_action_key_label(&"reset_experiment"),
-		]
 
+	# Dynamic contextual prompt pill right above the dock
+	if inspect_on:
+		_prompt_lbl.text = "Осмотр: %s  ·  Колесо — зум  ·  [%s] Выход" % [inspect_name, get_action_key_label(&"inspect")]
+	elif prompt_ru != "":
+		_prompt_lbl.text = "[ЛКМ / %s / %s]  %s" % [get_action_key_label(&"interact"), get_action_key_label(&"pickup"), prompt_ru]
+	else:
+		_prompt_lbl.text = ""
+	_prompt_pill.visible = not is_overlay_open() and _prompt_lbl.text != ""
+
+	# Capture hint chip inside bottom dock
+	var needs_capture: bool = (DisplayServer.get_name() != "headless" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not is_overlay_open())
+	_dock_capture_chip.visible = needs_capture
+
+	# Dock active highlights
+	_dock_cut_lbl.modulate = COL_AMBER if cutaway_on else COL_TEXT
+	var slow_txt: String = "1×"
+	if tc.scale_index == 1:
+		slow_txt = "1/10×"
+	elif tc.scale_index == 2:
+		slow_txt = "1/100×"
+	_dock_slow_lbl.text = "[%s] %s" % [get_action_key_label(&"slow_motion"), slow_txt]
+	_dock_slow_lbl.modulate = COL_AMBER if tc.scale_index > 0 else COL_TEXT
+	_dock_strobe_lbl.modulate = COL_AMBER if tc.strobe_enabled else COL_TEXT
+
+	# Active mode badge pill (top center)
 	var badges: PackedStringArray = PackedStringArray()
 	if cutaway_on:
 		badges.append("РАЗРЕЗ")
 	if tc.scale_index == 1:
-		badges.append("ЗАМЕДЛЕНИЕ 1/10")
+		badges.append("1/10×")
 	elif tc.scale_index == 2:
-		badges.append("ЗАМЕДЛЕНИЕ 1/100")
+		badges.append("1/100×")
 	if tc.strobe_enabled:
-		badges.append("СТРОБОСКОП %.0f°" % tc.strobe_phase_deg)
+		badges.append("СТРОБ %.0f°" % tc.strobe_phase_deg)
 	if inspect_on:
 		badges.append("ОСМОТР")
-	_mode_lbl.text = "  •  ".join(badges)
+	_mode_lbl.text = "  ·  ".join(badges)
+	_mode_pill.visible = not badges.is_empty() and not _welcome_open
 
-	# Exact 3 Stage 1 missions with live simulation progress
+	# Guided step-by-step instruction (single crisp human sentence!)
 	var m1_done: bool = ev.completed_missions.has(MissionEvaluator.M1_FIRST_RUN)
 	var m2_done: bool = ev.completed_missions.has(MissionEvaluator.M2_GLASS_LESSON)
 	var m3_done: bool = ev.completed_missions.has(MissionEvaluator.M3_THRUST)
-	var m_lines: PackedStringArray = PackedStringArray()
-	m_lines.append("Уровень 1 — Сборка: %s / %s / %s" % [
-		"Крепл.✓" if s.stand_installed else "Крепл.×",
-		"Сосуд✓" if s.vessel_installed else "Сосуд×",
-		"Крыш.✓" if s.lid_installed else "Крыш.×",
-	])
-	m_lines.append("%s Первый запуск (Al > 5 с): %.1f / 5.0 с" % ["[✓]" if m1_done else "[ ]", minf(s.aluminum_stable_run_s, 5.0)])
-	var m2_status: String = "выполн." if m2_done else ("прочтите разбор!" if ev.saw_glass_crack else "дождитесь трещин")
-	m_lines.append("%s Стеклянный урок: %s" % ["[✓]" if m2_done else "[ ]", m2_status])
-	m_lines.append("%s Тяга (≥ 5 гс × 3 с): %.1f / 3.0 с" % ["[✓]" if m3_done else "[ ]", minf(s.max_thrust_hold_5gf_s, 3.0)])
-	_mission_lbl.text = "\n".join(m_lines)
-
-	# Compact recent event history on HUD
-	var ev_lines: PackedStringArray = PackedStringArray()
-	ev_lines.append("События:")
-	var shown: int = mini(3, save_mgr.journal.size())
-	if shown == 0:
-		ev_lines.append("  — пока нет событий")
+	if not s.stand_installed:
+		_step_lbl.text = "Подойдите к верстаку и установите крепление (ЛКМ / E)"
+	elif not s.vessel_installed:
+		_step_lbl.text = "Возьмите банку слева и поставьте на стенд (F или Esc)"
+	elif not s.lid_installed:
+		_step_lbl.text = "Наденьте крышку с горловиной справа (F или Esc)"
+	elif s.shattered:
+		_step_lbl.text = "Стекло разрушено! Прочтите карточку или нажмите F5"
+	elif not s.ignited and s.throttle < 0.08:
+		_step_lbl.text = "Откройте вентиль подачи топлива (ЛКМ по крану)"
+	elif not s.ignited:
+		_step_lbl.text = "Нажмите на блок искры слева от стенда для запуска"
+	elif not m1_done:
+		_step_lbl.text = "Удерживайте работу алюминиевой банки > 5 секунд"
+	elif not m2_done:
+		_step_lbl.text = "Поставьте стеклянную банку и изучите термошок"
+	elif not m3_done:
+		_step_lbl.text = "Удерживайте среднюю тягу ≥ 5 гс в течение 3 секунд"
 	else:
-		for i: int in range(shown):
-			ev_lines.append("  • " + str(save_mgr.journal[i].get("summary", "")))
-	_events_lbl.text = "\n".join(ev_lines)
+		_step_lbl.text = "Уровень 1 пройден! Экспериментируйте в песочнице"
 
-	# Live SI telemetry + grams-force thrust
-	var gas_c: float = s.gas_temp_k - 273.15
-	var wall_in_c: float = s.wall_inner_temp_k - 273.15
-	var wall_out_c: float = s.wall_outer_temp_k - 273.15
-	var limit_c: float = s.wall_temp_limit_k - 273.15
-	var dp_kpa: float = s.gauge_pressure_pa / 1000.0
-	var state_line: String = (
-		"Стекло: %s (%.0f %%)" % [CareerData.get_glass_label_ru(s.glass_state), s.stress_ratio * 100.0]
-		if s.wall_is_brittle_glass
-		else "Металл: %.0f / %.0f °C %s" % [wall_in_c, limit_c, "(ПЕРЕГРЕВ!)" if s.overheated else ""]
-	)
-	_telemetry_lbl.text = (
-		"Сосуд: %s | Крышка: %s\n" % [CareerData.get_vessel_short_ru(s.vessel_type), CareerData.get_lid_short_ru(s.lid_preset)]
-		+ "Тяга: %.2f гс (пик %.1f гс | %.3f Н)\n" % [s.avg_thrust_gf, s.peak_thrust_gf, s.thrust_n]
-		+ "Частота: %.1f Гц (теор. %.1f Гц) | ΔP: %+.2f кПа\n" % [s.pulse_freq_hz, s.theoretical_freq_hz, dp_kpa]
-		+ "Газ: %.0f °C | Стенка: %.0f / %.0f °C\n" % [gas_c, wall_in_c, wall_out_c]
-		+ "Смесь φ: %.2f (%s) | Сажа: %.0f %%\n" % [s.equivalence_ratio, CareerData.get_mixture_label_ru(s.mixture_state), s.soot_level * 100.0]
-		+ "Топливо: %.0f %% | %s" % [s.fuel_level_frac * 100.0, state_line]
-	)
+	# Mission progress bars
+	_m1_bar.value = minf(s.aluminum_stable_run_s, 5.0)
+	_m1_txt.text = "✓" if m1_done else "%.1f/5 с" % minf(s.aluminum_stable_run_s, 5.0)
+	_m1_txt.modulate = COL_MINT if m1_done else COL_MUTED
+
+	_m2_bar.value = 1.0 if m2_done else (0.6 if ev.saw_glass_crack else 0.0)
+	_m2_txt.text = "✓" if m2_done else ("разбор!" if ev.saw_glass_crack else "ожид.")
+	_m2_txt.modulate = COL_MINT if m2_done else (COL_AMBER if ev.saw_glass_crack else COL_MUTED)
+
+	_m3_bar.value = minf(s.max_thrust_hold_5gf_s, 3.0)
+	_m3_txt.text = "✓" if m3_done else "%.1f/3 с" % minf(s.max_thrust_hold_5gf_s, 3.0)
+	_m3_txt.modulate = COL_MINT if m3_done else COL_MUTED
+
+	# Right-side telemetry status & KPI tiles
+	if s.shattered:
+		_status_dot.color = COL_CORAL
+		_status_lbl.text = "Термошок"
+		_status_lbl.modulate = COL_CORAL
+	elif s.overheated:
+		_status_dot.color = COL_CORAL
+		_status_lbl.text = "Перегрев"
+		_status_lbl.modulate = COL_CORAL
+	elif s.running:
+		_status_dot.color = COL_MINT
+		_status_lbl.text = "Работает"
+		_status_lbl.modulate = COL_TEXT
+	elif s.igniter_active:
+		_status_dot.color = COL_AMBER
+		_status_lbl.text = "Розжиг..."
+		_status_lbl.modulate = COL_AMBER
+	else:
+		_status_dot.color = COL_MUTED
+		_status_lbl.text = "Не запущен"
+		_status_lbl.modulate = COL_TEXT
+
+	_vessel_chip_lbl.text = "%s · %s" % [
+		CareerData.get_vessel_short_ru(s.vessel_type),
+		CareerData.get_lid_short_ru(s.lid_preset),
+	]
+	_kpi_freq.text = "%.0f Гц" % s.pulse_freq_hz
+	_kpi_thrust.text = "%.1f гс" % s.avg_thrust_gf
+	_kpi_press.text = "%+.2f кПа" % (s.gauge_pressure_pa / 1000.0)
+	var wall_c: float = s.wall_inner_temp_k - 273.15
+	_kpi_wall.text = "%.0f °C" % wall_c
+	_kpi_wall.modulate = COL_CORAL if wall_c > 320.0 else (COL_AMBER if wall_c > 160.0 else COL_TEXT)
+	_kpi_fuel.text = "%.0f %%" % (s.fuel_level_frac * 100.0)
+	_kpi_soot.text = "%.0f %%" % (s.soot_level * 100.0)
+
+	# Visual mixture gauge marker (φ mapped 0.0 -> 3.0 across 248 px bar)
+	var phi_frac: float = clampf(s.equivalence_ratio / 3.0, 0.0, 1.0)
+	_mix_marker.position.x = phi_frac * 252.0
+	var mix_state_ru: String = CareerData.get_mixture_label_ru(s.mixture_state)
+	_mix_val_lbl.text = "φ %.2f · %s" % [s.equivalence_ratio, mix_state_ru]
+	_mix_val_lbl.modulate = COL_MINT if (s.equivalence_ratio >= 0.7 and s.equivalence_ratio <= 1.6) else COL_MUTED
 
 	_osc.update_waveforms(dp_hist, v_hist, thrust_hist, wall_c_hist, tc.strobe_enabled, tc.strobe_phase_deg)
 
-	# Failure / Glass-crack debrief explanation card (requires «Понятно» for glass lesson!)
-	var show_crack_hint: bool = (
-		s.wall_is_brittle_glass
-		and (s.glass_state == JamJarState.GlassState.CRACKED or s.shattered)
-		and not ev.glass_explanation_read
-	)
-	if show_crack_hint:
-		var g_info: Dictionary = CareerData.get_failure_text(JamJarState.FailureReason.THERMAL_SHOCK_SHATTER)
-		_debrief_title.text = "Урок: " + str(g_info["title"])
-		_debrief_body.text = str(g_info["body"])
-		_debrief_ack_btn.visible = true
-		_debrief_panel.visible = true
-	elif s.failed and s.failure_reason != JamJarState.FailureReason.NONE and s.failure_reason != _debrief_dismissed_reason:
-		if s.failure_reason != _last_failure_shown:
-			_last_failure_shown = s.failure_reason
-			var info: Dictionary = CareerData.get_failure_text(s.failure_reason)
-			_debrief_title.text = str(info["title"])
-			_debrief_body.text = str(info["body"])
-		_debrief_ack_btn.visible = (s.failure_reason == JamJarState.FailureReason.THERMAL_SHOCK_SHATTER and not ev.glass_explanation_read)
-		_debrief_panel.visible = true
+	# Failure debrief card (stays open until user clicks «Понятно»)
+	if s.failed and s.failure_reason != JamJarState.FailureReason.NONE:
+		if s.failure_reason != _debrief_dismissed_reason:
+			if s.failure_reason != _last_failure_shown or not _debrief_panel.visible:
+				_last_failure_shown = s.failure_reason
+				var ftxt: Dictionary = CareerData.get_failure_text(s.failure_reason)
+				_debrief_title.text = str(ftxt.get("title", "Отказ"))
+				_debrief_body.text = str(ftxt.get("body", ""))
+				_debrief_panel.visible = not _welcome_open
 	else:
+		_debrief_dismissed_reason = JamJarState.FailureReason.NONE
 		_last_failure_shown = JamJarState.FailureReason.NONE
 		_debrief_panel.visible = false
-		if not s.failed:
-			_debrief_dismissed_reason = JamJarState.FailureReason.NONE
 
+	# Keep workbench drawer controls synced when visible
 	if _overlay.visible:
-		_sync_overlay_state(s, tc, ev, save_mgr, cutaway_on)
+		_syncing_ui = true
+		_stand_btn.button_pressed = s.stand_installed
+		_vessel_opt.selected = s.vessel_type
+		_lid_opt.selected = s.lid_preset
+		_throttle_slider.value = s.throttle
+		_throttle_val_lbl.text = "%.0f %%" % (s.throttle * 100.0)
+		_igniter_btn.button_pressed = s.igniter_active
+		_cutaway_btn.button_pressed = cutaway_on
+		_strobe_btn.button_pressed = tc.strobe_enabled
+		_strobe_slider.value = tc.strobe_phase_deg
+		_strobe_val_lbl.text = "%.0f°" % tc.strobe_phase_deg
+		_slow_opt.selected = tc.scale_index
+		_quality_opt.selected = save_mgr.quality_preset
+		_vol_slider.value = save_mgr.master_volume
+
+		_sb_vol_slider.editable = ev.sandbox_unlocked
+		_sb_diam_slider.editable = ev.sandbox_unlocked
+		_sb_len_slider.editable = ev.sandbox_unlocked
+		_sandbox_btn.disabled = not ev.sandbox_unlocked
+		_sandbox_hint.text = "Песочница открыта — свободно меняйте геометрию камеры." if ev.sandbox_unlocked else "Выполните миссию «Первый запуск», чтобы открыть песочницу."
+		_syncing_ui = false
+
+		_records_lbl.text = "Тяга макс.: %.1f гс  ·  Частоты: %.0f–%.0f Гц  ·  Стенка макс.: %.0f °C" % [
+			ev.max_avg_thrust_gf, ev.min_freq_hz, ev.max_freq_hz, ev.max_wall_temp_c
+		]
+		var j_sig: int = save_mgr.journal.size()
+		if j_sig != _cached_journal_sig:
+			_cached_journal_sig = j_sig
+			_rebuild_journal(save_mgr)
+		var a_sig: int = ev.achievements.size()
+		if a_sig != _cached_ach_sig:
+			_cached_ach_sig = a_sig
+			_rebuild_achievements(ev)
+		var m_cnt: int = ev.completed_missions.size()
+		if m_cnt != _cached_career_mastered:
+			_cached_career_mastered = m_cnt
+			_rebuild_career_panel(ev)
 
 
-func _sync_overlay_state(s: JamJarState, tc: TimeControl, ev: MissionEvaluator, save_mgr: SaveManager, cutaway_on: bool) -> void:
-	_syncing_ui = true
-	_stand_btn.button_pressed = s.stand_installed
-	_vessel_opt.select(s.vessel_type)
-	_lid_opt.select(s.lid_preset)
-	_fuel_charge_slider.value = s.fuel_charge_kg * 1000.0
-	_fuel_charge_val_lbl.text = "%.1f г" % (s.fuel_charge_kg * 1000.0)
-	_throttle_slider.value = s.throttle * 100.0
-	_throttle_val_lbl.text = "%.0f %%" % (s.throttle * 100.0)
-	_igniter_btn.button_pressed = s.igniter_active
-	_cutaway_btn.button_pressed = cutaway_on
-	_strobe_btn.button_pressed = tc.strobe_enabled
-	_strobe_slider.value = tc.strobe_phase_deg
-	_strobe_val_lbl.text = "%.0f°" % tc.strobe_phase_deg
-	_slow_opt.select(tc.scale_index)
-	_quality_opt.select(save_mgr.quality_preset)
-	_vol_slider.value = save_mgr.master_volume * 100.0
+# ------------------------------------------------------------------
+# Style helpers (modern dark slate + hairline border + amber accents)
+# ------------------------------------------------------------------
 
-	var sb_on: bool = ev.sandbox_unlocked
-	_sandbox_btn.disabled = not sb_on
-	_sb_vol_slider.editable = sb_on
-	_sb_diam_slider.editable = sb_on
-	_sb_len_slider.editable = sb_on
-	_sb_vol_slider.value = s.chamber_volume_m3 * 1000.0
-	_sb_vol_lbl.text = "%.2f л" % (s.chamber_volume_m3 * 1000.0)
-	_sb_diam_slider.value = s.neck_diameter_m * 1000.0
-	_sb_diam_lbl.text = "%.0f мм" % (s.neck_diameter_m * 1000.0)
-	_sb_len_slider.value = s.neck_length_m * 1000.0
-	_sb_len_lbl.text = "%.0f мм" % (s.neck_length_m * 1000.0)
-	_sandbox_hint.text = (
-		"Песочница открыта: свободно меняйте диаметр, длину горловины и объём камеры."
-		if sb_on
-		else "Заблокировано: выполните миссию «Первый запуск» (алюминиевая банка > 5 с)."
-	)
-
-	var mastered_flag: int = 1 if ev.is_level1_mastered() else 0
-	if mastered_flag != _cached_career_mastered:
-		_cached_career_mastered = mastered_flag
-		for child: Node in _career_vbox.get_children():
-			child.queue_free()
-		for node_info: Dictionary in CareerData.get_career_nodes(ev.is_level1_mastered()):
-			var box: PanelContainer = PanelContainer.new()
-			var inner: VBoxContainer = VBoxContainer.new()
-			var title: Label = Label.new()
-			title.text = "%s — [%s]" % [str(node_info["title"]), str(node_info["status_ru"])]
-			var sub: Label = Label.new()
-			sub.text = "%s\n%s" % [str(node_info["subtitle"]), str(node_info["requirement_ru"])]
-			sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			sub.modulate = Color(0.86, 0.92, 0.96) if bool(node_info["unlocked"]) else Color(0.68, 0.70, 0.74)
-			inner.add_child(title)
-			inner.add_child(sub)
-			box.add_child(inner)
-			_career_vbox.add_child(box)
-
-	_records_lbl.text = (
-		"Всего запусков: %d | Отказов: %d\n" % [save_mgr.total_runs, ev.total_failures]
-		+ "Макс. средняя тяга: %.2f гс | Макс. пиковая: %.2f гс\n" % [ev.max_avg_thrust_gf, ev.max_peak_thrust_gf]
-		+ "Частоты: %.1f – %.1f Гц (макс. сдвиг %.1f %%)\n" % [ev.min_freq_hz, ev.max_freq_hz, ev.max_freq_shift_pct]
-		+ "Макс. стенка: %.0f °C" % ev.max_wall_temp_c
-	)
-
-	if save_mgr.journal.size() != _cached_journal_sig:
-		_cached_journal_sig = save_mgr.journal.size()
-		var j_lines: PackedStringArray = PackedStringArray()
-		if save_mgr.journal.is_empty():
-			j_lines.append("Журнал пока пуст.")
-		else:
-			for entry: Dictionary in save_mgr.journal:
-				j_lines.append("• %s | %.1f Гц | %.1f гс | %.0f °C | φ=%.2f" % [
-					str(entry.get("summary", "")),
-					float(entry.get("freq_hz", 0.0)),
-					float(entry.get("thrust_gf", 0.0)),
-					float(entry.get("wall_c", 20.0)),
-					float(entry.get("phi", 0.0)),
-				])
-		_journal_text.text = "\n".join(j_lines)
-
-	if ev.achievements.size() != _cached_ach_sig:
-		_cached_ach_sig = ev.achievements.size()
-		var a_lines: PackedStringArray = PackedStringArray()
-		for ach: Dictionary in CareerData.get_achievements_catalog():
-			var got: bool = ev.achievements.has(str(ach["id"]))
-			a_lines.append("%s %s — %s" % ["[✓]" if got else "[ ]", str(ach["title"]), str(ach["desc"])])
-		_ach_text.text = "\n".join(a_lines)
-
-	_syncing_ui = false
-
-
-func _make_panel_style(bg: Color, border: Color, pad_x: float = 10.0, pad_y: float = 7.0) -> StyleBoxFlat:
+static func _make_style(bg: Color, border: Color, radius: float = 12.0, pad_x: float = 14.0, pad_y: float = 10.0, border_w: int = 1) -> StyleBoxFlat:
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.border_width_left = 1
-	sb.border_width_top = 1
-	sb.border_width_right = 1
-	sb.border_width_bottom = 1
-	sb.corner_radius_top_left = 6
-	sb.corner_radius_top_right = 6
-	sb.corner_radius_bottom_left = 6
-	sb.corner_radius_bottom_right = 6
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(int(radius))
 	sb.content_margin_left = pad_x
 	sb.content_margin_right = pad_x
 	sb.content_margin_top = pad_y
 	sb.content_margin_bottom = pad_y
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0.0, 2.0)
 	return sb
 
 
-func _build_hud() -> void:
-	var hud_panel_style: StyleBoxFlat = _make_panel_style(Color(0.04, 0.06, 0.09, 0.78), Color(0.28, 0.44, 0.56, 0.65))
-	var warn_panel_style: StyleBoxFlat = _make_panel_style(Color(0.11, 0.04, 0.04, 0.88), Color(0.95, 0.36, 0.24, 0.85), 14.0, 10.0)
+static func _make_bar_style(bg: Color, radius: float = 3.0) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(int(radius))
+	return sb
 
+
+static func _style_button(btn: Button, primary: bool = false) -> void:
+	if primary:
+		btn.add_theme_stylebox_override("normal", _make_style(COL_AMBER, Color(1.0, 0.80, 0.45, 0.8), 9.0, 18.0, 10.0))
+		btn.add_theme_stylebox_override("hover", _make_style(Color(1.0, 0.72, 0.30), Color(1.0, 0.88, 0.62, 0.9), 9.0, 18.0, 10.0))
+		btn.add_theme_stylebox_override("pressed", _make_style(Color(0.84, 0.54, 0.14), Color(1.0, 0.72, 0.30), 9.0, 18.0, 10.0))
+		btn.add_theme_color_override("font_color", Color(0.08, 0.06, 0.03))
+		btn.add_theme_color_override("font_hover_color", Color(0.04, 0.03, 0.01))
+	else:
+		btn.add_theme_stylebox_override("normal", _make_style(COL_TILE, COL_BORDER, 9.0, 14.0, 9.0))
+		btn.add_theme_stylebox_override("hover", _make_style(Color(0.14, 0.16, 0.19, 0.96), Color(1.0, 1.0, 1.0, 0.22), 9.0, 14.0, 9.0))
+		btn.add_theme_stylebox_override("pressed", _make_style(Color(0.18, 0.20, 0.24, 0.98), COL_AMBER, 9.0, 14.0, 9.0))
+		btn.add_theme_color_override("font_color", COL_TEXT)
+
+
+func _make_kpi_tile(label_txt: String, init_val: String) -> Dictionary:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", _make_style(COL_TILE, Color(1.0, 1.0, 1.0, 0.06), 8.0, 10.0, 7.0))
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 1)
+	var lbl: Label = Label.new()
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.text = label_txt
+	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.modulate = COL_MUTED
+	vb.add_child(lbl)
+	var val: Label = Label.new()
+	val.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	val.text = init_val
+	val.add_theme_font_size_override("font_size", 16)
+	val.modulate = COL_TEXT
+	vb.add_child(val)
+	panel.add_child(vb)
+	return {"panel": panel, "val": val}
+
+
+func _make_mission_row(title_txt: String, max_v: float, fill_col: Color) -> Dictionary:
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 3)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t: Label = Label.new()
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.text = title_txt
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.add_theme_font_size_override("font_size", 11)
+	t.modulate = COL_TEXT
+	row.add_child(t)
+	var st: Label = Label.new()
+	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	st.add_theme_font_size_override("font_size", 10)
+	st.modulate = COL_MUTED
+	row.add_child(st)
+	vb.add_child(row)
+	var bar: ProgressBar = ProgressBar.new()
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.custom_minimum_size = Vector2(0.0, 4.0)
+	bar.max_value = max_v
+	bar.show_percentage = false
+	bar.add_theme_stylebox_override("background", _make_bar_style(Color(1.0, 1.0, 1.0, 0.08)))
+	bar.add_theme_stylebox_override("fill", _make_bar_style(fill_col))
+	vb.add_child(bar)
+	return {"vbox": vb, "bar": bar, "txt": st}
+
+
+# ------------------------------------------------------------------
+# Build Main HUD
+# ------------------------------------------------------------------
+
+func _build_hud() -> void:
+	# Minimal dot crosshair
 	_crosshair = Control.new()
 	_crosshair.anchor_left = 0.5
-	_crosshair.anchor_top = 0.5
 	_crosshair.anchor_right = 0.5
+	_crosshair.anchor_top = 0.5
 	_crosshair.anchor_bottom = 0.5
 	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var dot: ColorRect = ColorRect.new()
-	dot.color = Color(0.96, 0.94, 0.82, 0.88)
+	dot.color = Color(1.0, 1.0, 1.0, 0.85)
 	dot.size = Vector2(4.0, 4.0)
 	dot.position = Vector2(-2.0, -2.0)
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_crosshair.add_child(dot)
 	add_child(_crosshair)
 
-	# Top-left missions + recent event history (strictly MOUSE_FILTER_IGNORE)
-	var left_vbox: VBoxContainer = VBoxContainer.new()
-	left_vbox.position = Vector2(14.0, 14.0)
-	left_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left_vbox.add_theme_constant_override("separation", 6)
-	var mission_panel: PanelContainer = PanelContainer.new()
-	mission_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mission_panel.add_theme_stylebox_override("panel", hud_panel_style)
-	_mission_lbl = Label.new()
-	_mission_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mission_lbl.add_theme_font_size_override("font_size", 12)
-	mission_panel.add_child(_mission_lbl)
-	left_vbox.add_child(mission_panel)
+	# --- Top-Left: Objective + 3 sleek mission progress rows ---
+	var obj_card: PanelContainer = PanelContainer.new()
+	obj_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	obj_card.add_theme_stylebox_override("panel", _make_style(COL_BG, COL_BORDER, 12.0, 14.0, 12.0))
+	obj_card.position = Vector2(18.0, 16.0)
+	obj_card.custom_minimum_size = Vector2(276.0, 0.0)
+	var obj_vb: VBoxContainer = VBoxContainer.new()
+	obj_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	obj_vb.add_theme_constant_override("separation", 8)
 
-	var ev_panel: PanelContainer = PanelContainer.new()
-	ev_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ev_panel.add_theme_stylebox_override("panel", hud_panel_style)
-	_events_lbl = Label.new()
-	_events_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_events_lbl.add_theme_font_size_override("font_size", 11)
-	_events_lbl.modulate = Color(0.82, 0.89, 0.95)
-	ev_panel.add_child(_events_lbl)
-	left_vbox.add_child(ev_panel)
-	add_child(left_vbox)
+	var eye_lbl: Label = Label.new()
+	eye_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	eye_lbl.text = "УРОВЕНЬ 1 · БАНКА"
+	eye_lbl.add_theme_font_size_override("font_size", 10)
+	eye_lbl.modulate = COL_AMBER
+	obj_vb.add_child(eye_lbl)
 
-	# Top-right live telemetry + dual-strip graph (strictly MOUSE_FILTER_IGNORE)
-	var tele_vbox: VBoxContainer = VBoxContainer.new()
-	tele_vbox.anchor_left = 1.0
-	tele_vbox.anchor_right = 1.0
-	tele_vbox.offset_left = -372.0
-	tele_vbox.offset_right = -14.0
-	tele_vbox.offset_top = 14.0
-	tele_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tele_vbox.add_theme_constant_override("separation", 6)
-	var tele_panel: PanelContainer = PanelContainer.new()
-	tele_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tele_panel.add_theme_stylebox_override("panel", hud_panel_style)
-	_telemetry_lbl = Label.new()
-	_telemetry_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_telemetry_lbl.add_theme_font_size_override("font_size", 12)
-	tele_panel.add_child(_telemetry_lbl)
-	tele_vbox.add_child(tele_panel)
+	_step_lbl = Label.new()
+	_step_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_step_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_step_lbl.add_theme_font_size_override("font_size", 13)
+	_step_lbl.modulate = COL_TEXT
+	obj_vb.add_child(_step_lbl)
 
-	_osc = OscilloscopeWidget.new()
-	_osc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_osc.custom_minimum_size = Vector2(356.0, 148.0)
-	tele_vbox.add_child(_osc)
-	var legend: Label = Label.new()
-	legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	legend.text = "Верх: ΔP (оранж.), v (голуб.)\nНиз: тяга гс (зел., цель 5 гс), стенка °C (красн.)"
-	legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	legend.add_theme_font_size_override("font_size", 10)
-	legend.modulate = Color(0.76, 0.84, 0.90)
-	tele_vbox.add_child(legend)
-	add_child(tele_vbox)
+	var m1: Dictionary = _make_mission_row("Первый запуск (Al > 5 с)", 5.0, COL_MINT)
+	var m2: Dictionary = _make_mission_row("Стеклянный урок (термошок)", 1.0, COL_AMBER)
+	var m3: Dictionary = _make_mission_row("Тяга ≥ 5 гс (3 с)", 3.0, COL_CYAN)
+	_m1_bar = m1["bar"]; _m1_txt = m1["txt"]
+	_m2_bar = m2["bar"]; _m2_txt = m2["txt"]
+	_m3_bar = m3["bar"]; _m3_txt = m3["txt"]
+	obj_vb.add_child(m1["vbox"])
+	obj_vb.add_child(m2["vbox"])
+	obj_vb.add_child(m3["vbox"])
+	obj_card.add_child(obj_vb)
+	add_child(obj_card)
 
-	# Top-center mode badges & toast pill
+	# --- Top-Center: Active mode pill + toast ---
+	_mode_pill = PanelContainer.new()
+	_mode_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mode_pill.add_theme_stylebox_override("panel", _make_style(COL_BG_DEEP, COL_AMBER, 16.0, 14.0, 5.0))
+	_mode_pill.anchor_left = 0.5
+	_mode_pill.anchor_right = 0.5
+	_mode_pill.offset_left = -120.0
+	_mode_pill.offset_right = 120.0
+	_mode_pill.offset_top = 16.0
+	_mode_pill.visible = false
 	_mode_lbl = Label.new()
 	_mode_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mode_lbl.anchor_left = 0.5
-	_mode_lbl.anchor_right = 0.5
-	_mode_lbl.offset_left = -260.0
-	_mode_lbl.offset_right = 260.0
-	_mode_lbl.offset_top = 12.0
 	_mode_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_mode_lbl.modulate = Color(1.0, 0.85, 0.36)
-	_mode_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.90))
-	_mode_lbl.add_theme_constant_override("shadow_offset_y", 1)
-	add_child(_mode_lbl)
+	_mode_lbl.add_theme_font_size_override("font_size", 11)
+	_mode_lbl.modulate = COL_AMBER
+	_mode_pill.add_child(_mode_lbl)
+	add_child(_mode_pill)
 
-	var toast_pill: PanelContainer = PanelContainer.new()
-	toast_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	toast_pill.add_theme_stylebox_override("panel", _make_panel_style(Color(0.03, 0.06, 0.08, 0.84), Color(0.32, 0.82, 0.56, 0.72), 12.0, 4.0))
-	toast_pill.anchor_left = 0.5
-	toast_pill.anchor_right = 0.5
-	toast_pill.offset_left = -285.0
-	toast_pill.offset_right = 285.0
-	toast_pill.offset_top = 42.0
-	toast_pill.visible = false
+	_toast_pill = PanelContainer.new()
+	_toast_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_pill.add_theme_stylebox_override("panel", _make_style(Color(0.05, 0.08, 0.07, 0.92), COL_MINT, 14.0, 14.0, 6.0))
+	_toast_pill.anchor_left = 0.5
+	_toast_pill.anchor_right = 0.5
+	_toast_pill.offset_left = -240.0
+	_toast_pill.offset_right = 240.0
+	_toast_pill.offset_top = 52.0
+	_toast_pill.visible = false
 	_toast_lbl = Label.new()
 	_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_toast_lbl.add_theme_font_size_override("font_size", 12)
-	_toast_lbl.modulate = Color(0.55, 1.0, 0.72)
-	_toast_lbl.visible = false
-	toast_pill.add_child(_toast_lbl)
-	add_child(toast_pill)
+	_toast_lbl.modulate = COL_TEXT
+	_toast_pill.add_child(_toast_lbl)
+	add_child(_toast_pill)
 
-	# Failure / glass-lesson debrief banner (bottom-left)
+	# --- Right-Side: Precision Instrument Card (matches reference!) ---
+	var tele_card: PanelContainer = PanelContainer.new()
+	tele_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tele_card.add_theme_stylebox_override("panel", _make_style(COL_BG, COL_BORDER, 12.0, 14.0, 12.0))
+	tele_card.anchor_left = 1.0
+	tele_card.anchor_right = 1.0
+	tele_card.offset_left = -308.0
+	tele_card.offset_right = -18.0
+	tele_card.offset_top = 16.0
+	var tele_vb: VBoxContainer = VBoxContainer.new()
+	tele_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tele_vb.add_theme_constant_override("separation", 9)
+
+	# Header: status dot + status + vessel chip
+	var hdr: HBoxContainer = HBoxContainer.new()
+	hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hdr.add_theme_constant_override("separation", 7)
+	_status_dot = ColorRect.new()
+	_status_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_dot.color = COL_MUTED
+	_status_dot.custom_minimum_size = Vector2(8.0, 8.0)
+	_status_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hdr.add_child(_status_dot)
+	_status_lbl = Label.new()
+	_status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_lbl.text = "Не запущен"
+	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status_lbl.add_theme_font_size_override("font_size", 13)
+	hdr.add_child(_status_lbl)
+	_vessel_chip_lbl = Label.new()
+	_vessel_chip_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vessel_chip_lbl.add_theme_font_size_override("font_size", 10)
+	_vessel_chip_lbl.modulate = COL_MUTED
+	hdr.add_child(_vessel_chip_lbl)
+	tele_vb.add_child(hdr)
+
+	# 2x3 KPI metric tiles
+	var kgrid: GridContainer = GridContainer.new()
+	kgrid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kgrid.columns = 2
+	kgrid.add_theme_constant_override("h_separation", 7)
+	kgrid.add_theme_constant_override("v_separation", 7)
+	var tf: Dictionary = _make_kpi_tile("Частота", "0 Гц")
+	var tt: Dictionary = _make_kpi_tile("Тяга", "0.0 гс")
+	var tp: Dictionary = _make_kpi_tile("Давление", "0.0 кПа")
+	var tw: Dictionary = _make_kpi_tile("Стенка", "20 °C")
+	var tfl: Dictionary = _make_kpi_tile("Топливо", "100 %")
+	var ts: Dictionary = _make_kpi_tile("Сажа", "0 %")
+	_kpi_freq = tf["val"]; _kpi_thrust = tt["val"]; _kpi_press = tp["val"]
+	_kpi_wall = tw["val"]; _kpi_fuel = tfl["val"]; _kpi_soot = ts["val"]
+	for t: Dictionary in [tf, tt, tp, tw, tfl, ts]:
+		kgrid.add_child(t["panel"])
+	tele_vb.add_child(kgrid)
+
+	# Visual mixture flammability bar
+	var mix_row: HBoxContainer = HBoxContainer.new()
+	mix_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mix_lbl: Label = Label.new()
+	mix_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mix_lbl.text = "Смесь"
+	mix_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mix_lbl.add_theme_font_size_override("font_size", 10)
+	mix_lbl.modulate = COL_MUTED
+	mix_row.add_child(mix_lbl)
+	_mix_val_lbl = Label.new()
+	_mix_val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mix_val_lbl.add_theme_font_size_override("font_size", 10)
+	mix_row.add_child(_mix_val_lbl)
+	tele_vb.add_child(mix_row)
+
+	var mix_track: ColorRect = ColorRect.new()
+	mix_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mix_track.color = Color(1.0, 1.0, 1.0, 0.08)
+	mix_track.custom_minimum_size = Vector2(258.0, 6.0)
+	var opt_zone: ColorRect = ColorRect.new()
+	opt_zone.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	opt_zone.color = Color(0.24, 0.89, 0.71, 0.50)
+	opt_zone.position = Vector2(60.0, 0.0)
+	opt_zone.size = Vector2(88.0, 6.0)
+	mix_track.add_child(opt_zone)
+	_mix_marker = ColorRect.new()
+	_mix_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mix_marker.color = Color(1.0, 1.0, 1.0, 0.96)
+	_mix_marker.position = Vector2(0.0, -2.0)
+	_mix_marker.size = Vector2(3.0, 10.0)
+	mix_track.add_child(_mix_marker)
+	tele_vb.add_child(mix_track)
+
+	# Embedded minimal oscilloscope
+	_osc = OscilloscopeWidget.new()
+	_osc.custom_minimum_size = Vector2(258.0, 134.0)
+	tele_vb.add_child(_osc)
+
+	var leg: Label = Label.new()
+	leg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	leg.text = "● ΔP   ● v   ● тяга   ● стенка °C"
+	leg.add_theme_font_size_override("font_size", 9)
+	leg.modulate = COL_MUTED
+	leg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tele_vb.add_child(leg)
+
+	tele_card.add_child(tele_vb)
+	add_child(tele_card)
+
+	# --- Debrief card (bottom-left when failure triggers) ---
 	_debrief_panel = PanelContainer.new()
-	_debrief_panel.add_theme_stylebox_override("panel", warn_panel_style)
+	_debrief_panel.add_theme_stylebox_override("panel", _make_style(Color(0.08, 0.055, 0.055, 0.95), COL_CORAL, 12.0, 16.0, 14.0))
 	_debrief_panel.anchor_top = 1.0
 	_debrief_panel.anchor_bottom = 1.0
-	_debrief_panel.offset_left = 14.0
-	_debrief_panel.offset_right = 520.0
-	_debrief_panel.offset_top = -194.0
-	_debrief_panel.offset_bottom = -46.0
+	_debrief_panel.offset_left = 18.0
+	_debrief_panel.offset_right = 440.0
+	_debrief_panel.offset_top = -225.0
+	_debrief_panel.offset_bottom = -64.0
 	_debrief_panel.visible = false
 	var dv: VBoxContainer = VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 8)
 	_debrief_title = Label.new()
-	_debrief_title.modulate = Color(1.0, 0.45, 0.32)
 	_debrief_title.add_theme_font_size_override("font_size", 14)
+	_debrief_title.modulate = COL_CORAL
+	dv.add_child(_debrief_title)
 	_debrief_body = Label.new()
 	_debrief_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_debrief_body.add_theme_font_size_override("font_size", 12)
-	_debrief_ack_btn = Button.new()
-	_debrief_ack_btn.text = "Понятно (прочитано)"
-	_debrief_ack_btn.pressed.connect(func() -> void:
-		glass_explanation_confirmed.emit()
-		_debrief_dismissed_reason = _last_failure_shown
-	)
-	dv.add_child(_debrief_title)
+	_debrief_body.modulate = COL_TEXT
 	dv.add_child(_debrief_body)
+	_debrief_ack_btn = Button.new()
+	_debrief_ack_btn.text = "Понятно"
+	_style_button(_debrief_ack_btn, true)
+	_debrief_ack_btn.pressed.connect(func() -> void:
+		_debrief_dismissed_reason = _last_failure_shown
+		_debrief_panel.visible = false
+		if _last_failure_shown == JamJarState.FailureReason.THERMAL_SHOCK_SHATTER:
+			glass_explanation_confirmed.emit()
+	)
 	dv.add_child(_debrief_ack_btn)
 	_debrief_panel.add_child(dv)
 	add_child(_debrief_panel)
 
-	# Bottom contextual prompt inside crisp dark translucent pill
-	var prompt_pill: PanelContainer = PanelContainer.new()
-	prompt_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	prompt_pill.add_theme_stylebox_override("panel", _make_panel_style(Color(0.03, 0.05, 0.08, 0.82), Color(0.28, 0.44, 0.56, 0.55), 14.0, 4.0))
-	prompt_pill.anchor_left = 0.5
-	prompt_pill.anchor_right = 0.5
-	prompt_pill.anchor_top = 1.0
-	prompt_pill.anchor_bottom = 1.0
-	prompt_pill.offset_left = -490.0
-	prompt_pill.offset_right = 490.0
-	prompt_pill.offset_top = -38.0
-	prompt_pill.offset_bottom = -8.0
+	# --- Floating contextual prompt above bottom dock ---
+	_prompt_pill = PanelContainer.new()
+	_prompt_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_pill.add_theme_stylebox_override("panel", _make_style(COL_BG_DEEP, COL_AMBER, 14.0, 16.0, 6.0))
+	_prompt_pill.anchor_left = 0.5
+	_prompt_pill.anchor_right = 0.5
+	_prompt_pill.anchor_top = 1.0
+	_prompt_pill.anchor_bottom = 1.0
+	_prompt_pill.offset_left = -220.0
+	_prompt_pill.offset_right = 220.0
+	_prompt_pill.offset_top = -94.0
+	_prompt_pill.offset_bottom = -64.0
+	_prompt_pill.visible = false
 	_prompt_lbl = Label.new()
 	_prompt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_lbl.add_theme_font_size_override("font_size", 12)
-	_prompt_lbl.modulate = Color(0.94, 0.96, 0.98)
-	prompt_pill.add_child(_prompt_lbl)
-	add_child(prompt_pill)
+	_prompt_lbl.modulate = COL_AMBER
+	_prompt_pill.add_child(_prompt_lbl)
+	add_child(_prompt_pill)
+
+	# --- Bottom Sleek Action Dock (matches reference image-1.png!) ---
+	_dock_bar = PanelContainer.new()
+	_dock_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dock_bar.add_theme_stylebox_override("panel", _make_style(COL_BG, COL_BORDER, 12.0, 12.0, 7.0))
+	_dock_bar.anchor_left = 0.5
+	_dock_bar.anchor_right = 0.5
+	_dock_bar.anchor_top = 1.0
+	_dock_bar.anchor_bottom = 1.0
+	_dock_bar.offset_left = -360.0
+	_dock_bar.offset_right = 360.0
+	_dock_bar.offset_top = -52.0
+	_dock_bar.offset_bottom = -14.0
+	var dh: HBoxContainer = HBoxContainer.new()
+	dh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dh.alignment = BoxContainer.ALIGNMENT_CENTER
+	dh.add_theme_constant_override("separation", 14)
+
+	_dock_capture_chip = PanelContainer.new()
+	_dock_capture_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dock_capture_chip.add_theme_stylebox_override("panel", _make_style(COL_AMBER, COL_AMBER, 6.0, 10.0, 2.0))
+	var cap_lbl: Label = Label.new()
+	cap_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap_lbl.text = "ЛКМ — обзор"
+	cap_lbl.add_theme_font_size_override("font_size", 11)
+	cap_lbl.modulate = Color(0.08, 0.06, 0.03)
+	_dock_capture_chip.add_child(cap_lbl)
+	dh.add_child(_dock_capture_chip)
+
+	dh.add_child(_make_dock_item("[%s] Меню" % get_action_key_label(&"pause")))
+	dh.add_child(_make_dock_item("[%s] Присед" % get_action_key_label(&"crouch")))
+	_dock_cut_lbl = _make_dock_item("[%s] Разрез" % get_action_key_label(&"cutaway"))
+	dh.add_child(_dock_cut_lbl)
+	_dock_slow_lbl = _make_dock_item("[%s] 1×" % get_action_key_label(&"slow_motion"))
+	dh.add_child(_dock_slow_lbl)
+	_dock_strobe_lbl = _make_dock_item("[%s] Строб" % get_action_key_label(&"strobe"))
+	dh.add_child(_dock_strobe_lbl)
+	dh.add_child(_make_dock_item("[%s] Сброс" % get_action_key_label(&"reset_experiment")))
+
+	_dock_bar.add_child(dh)
+	add_child(_dock_bar)
 
 
-func _build_overlay() -> void:
-	_overlay = ColorRect.new()
-	_overlay.color = Color(0.02, 0.03, 0.05, 0.80)
-	_overlay.anchor_right = 1.0
-	_overlay.anchor_bottom = 1.0
-	add_child(_overlay)
+func _make_dock_item(txt: String) -> Label:
+	var l: Label = Label.new()
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.text = txt
+	l.add_theme_font_size_override("font_size", 11)
+	l.modulate = COL_TEXT
+	return l
+
+
+# ------------------------------------------------------------------
+# Welcoming Onboarding Screen (greets the player!)
+# ------------------------------------------------------------------
+
+func _build_welcome_modal() -> void:
+	_welcome_modal = ColorRect.new()
+	_welcome_modal.color = Color(0.025, 0.024, 0.028, 0.54)
+	_welcome_modal.anchor_right = 1.0
+	_welcome_modal.anchor_bottom = 1.0
+	_welcome_modal.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var center: CenterContainer = CenterContainer.new()
 	center.anchor_right = 1.0
 	center.anchor_bottom = 1.0
-	_overlay.add_child(center)
-
 	var card: PanelContainer = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.075, 0.11, 0.96), Color(0.30, 0.48, 0.62, 0.88), 18.0, 14.0))
-	card.custom_minimum_size = Vector2(840.0, 570.0)
+	card.custom_minimum_size = Vector2(640.0, 0.0)
+	card.add_theme_stylebox_override("panel", _make_style(COL_BG_DEEP, Color(0.95, 0.65, 0.22, 0.42), 16.0, 32.0, 28.0))
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 16)
+
+	var eye: Label = Label.new()
+	eye.text = "ИНТЕРАКТИВНАЯ ЛАБОРАТОРИЯ · МАСТЕРСКАЯ"
+	eye.add_theme_font_size_override("font_size", 10)
+	eye.modulate = COL_AMBER
+	vb.add_child(eye)
+
+	var title: Label = Label.new()
+	title.text = "ПульсДжет"
+	title.add_theme_font_size_override("font_size", 32)
+	title.modulate = COL_TEXT
+	vb.add_child(title)
+
+	var sub: Label = Label.new()
+	sub.text = "От простой стеклянной банки до реактивной турбины — собирайте стенд, подавайте топливо и изучайте живую физику пульсирующего горения."
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.add_theme_font_size_override("font_size", 13)
+	sub.modulate = COL_MUTED
+	vb.add_child(sub)
+
+	# 3 Stage Selector Chips (matches image-3.png!)
+	var stages: HBoxContainer = HBoxContainer.new()
+	stages.add_theme_constant_override("separation", 10)
+	stages.add_child(_make_stage_chip("Банка", "Пульсирующий · открыт", true))
+	stages.add_child(_make_stage_chip("Труба", "Локвуд–Хиллер · скоро", false))
+	stages.add_child(_make_stage_chip("Турбина", "Турбореактивный · скоро", false))
+	vb.add_child(stages)
+
+	# 3 Visual Step Cards
+	var steps: HBoxContainer = HBoxContainer.new()
+	steps.add_theme_constant_override("separation", 10)
+	steps.add_child(_make_step_tile("01", "Соберите стенд", "Крепление, банка и крышка"))
+	steps.add_child(_make_step_tile("02", "Топливо и искра", "Откройте кран и зажгите"))
+	steps.add_child(_make_step_tile("03", "Физика вживую", "Тяга, разрез и термошок"))
+	vb.add_child(steps)
+
+	var btns: HBoxContainer = HBoxContainer.new()
+	btns.add_theme_constant_override("separation", 12)
+	var start_btn: Button = Button.new()
+	start_btn.text = "Начать эксперимент"
+	start_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_button(start_btn, true)
+	start_btn.pressed.connect(hide_welcome_screen)
+	btns.add_child(start_btn)
+
+	var help_btn: Button = Button.new()
+	help_btn.text = "Управление"
+	_style_button(help_btn, false)
+	help_btn.pressed.connect(func() -> void:
+		hide_welcome_screen()
+		set_overlay_open(true)
+		_tab_container.current_tab = 3
+	)
+	btns.add_child(help_btn)
+	vb.add_child(btns)
+
+	card.add_child(vb)
 	center.add_child(card)
+	_welcome_modal.add_child(center)
+	add_child(_welcome_modal)
 
-	var main_v: VBoxContainer = VBoxContainer.new()
-	card.add_child(main_v)
 
-	var header: Label = Label.new()
-	header.text = "JetPulse — Уровень 1: ПуВРД (срез Этапа 1)"
-	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_theme_font_size_override("font_size", 19)
-	main_v.add_child(header)
+func _make_stage_chip(name_txt: String, sub_txt: String, active: bool) -> PanelContainer:
+	var p: PanelContainer = PanelContainer.new()
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var bg: Color = Color(0.95, 0.65, 0.22, 0.14) if active else COL_TILE
+	var brd: Color = COL_AMBER if active else COL_BORDER
+	p.add_theme_stylebox_override("panel", _make_style(bg, brd, 10.0, 12.0, 9.0))
+	var v: VBoxContainer = VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	var l1: Label = Label.new()
+	l1.text = name_txt
+	l1.add_theme_font_size_override("font_size", 13)
+	l1.modulate = COL_AMBER if active else COL_MUTED
+	var l2: Label = Label.new()
+	l2.text = sub_txt
+	l2.add_theme_font_size_override("font_size", 10)
+	l2.modulate = COL_TEXT if active else COL_MUTED
+	v.add_child(l1)
+	v.add_child(l2)
+	p.add_child(v)
+	return p
+
+
+func _make_step_tile(num: String, title_txt: String, desc_txt: String) -> PanelContainer:
+	var p: PanelContainer = PanelContainer.new()
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.add_theme_stylebox_override("panel", _make_style(COL_TILE, Color(1.0, 1.0, 1.0, 0.06), 10.0, 12.0, 10.0))
+	var v: VBoxContainer = VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	var n: Label = Label.new()
+	n.text = num
+	n.add_theme_font_size_override("font_size", 11)
+	n.modulate = COL_AMBER
+	var t: Label = Label.new()
+	t.text = title_txt
+	t.add_theme_font_size_override("font_size", 12)
+	t.modulate = COL_TEXT
+	var d: Label = Label.new()
+	d.text = desc_txt
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d.add_theme_font_size_override("font_size", 10)
+	d.modulate = COL_MUTED
+	v.add_child(n)
+	v.add_child(t)
+	v.add_child(d)
+	p.add_child(v)
+	return p
+
+
+# ------------------------------------------------------------------
+# Build Workbench / Career / Settings Overlay (Esc)
+# ------------------------------------------------------------------
+
+func _build_overlay() -> void:
+	_overlay = ColorRect.new()
+	_overlay.color = Color(0.025, 0.028, 0.036, 0.80)
+	_overlay.anchor_right = 1.0
+	_overlay.anchor_bottom = 1.0
+	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+
+	var center: CenterContainer = CenterContainer.new()
+	center.anchor_right = 1.0
+	center.anchor_bottom = 1.0
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(780.0, 520.0)
+	panel.add_theme_stylebox_override("panel", _make_style(COL_BG_DEEP, COL_BORDER, 14.0, 20.0, 16.0))
+	var root_v: VBoxContainer = VBoxContainer.new()
+	root_v.add_theme_constant_override("separation", 12)
+
+	var header: HBoxContainer = HBoxContainer.new()
+	var title: Label = Label.new()
+	title.text = "ПульсДжет · Стенд и настройки"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 18)
+	title.modulate = COL_TEXT
+	header.add_child(title)
+	var btn_resume: Button = Button.new()
+	btn_resume.text = "Вернуться"
+	_style_button(btn_resume, true)
+	btn_resume.pressed.connect(func() -> void: resume_requested.emit())
+	header.add_child(btn_resume)
+	root_v.add_child(header)
 
 	_tab_container = TabContainer.new()
 	_tab_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main_v.add_child(_tab_container)
+	_tab_container.add_child(_build_bench_tab())
+	_tab_container.add_child(_build_career_tab())
+	_tab_container.add_child(_build_glossary_tab())
+	_tab_container.add_child(_build_settings_tab())
+	root_v.add_child(_tab_container)
 
-	_build_tab_stand()
-	_build_tab_career()
-	_build_tab_journal()
-	_build_tab_glossary()
-	_build_tab_settings()
-
-	var footer: HBoxContainer = HBoxContainer.new()
-	footer.alignment = BoxContainer.ALIGNMENT_CENTER
-	var btn_resume: Button = Button.new()
-	btn_resume.text = "Продолжить"
-	btn_resume.pressed.connect(func() -> void: resume_requested.emit())
+	var foot: HBoxContainer = HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 10)
+	var btn_refuel: Button = Button.new()
+	btn_refuel.text = "Дозаправить"
+	_style_button(btn_refuel, false)
+	btn_refuel.pressed.connect(func() -> void: refuel_requested.emit())
+	foot.add_child(btn_refuel)
 	var btn_reset: Button = Button.new()
-	btn_reset.text = "Сбросить эксперимент"
+	btn_reset.text = "Сбросить опыт"
+	_style_button(btn_reset, false)
 	btn_reset.pressed.connect(func() -> void: reset_requested.emit())
+	foot.add_child(btn_reset)
+	var sp: Control = Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(sp)
 	var btn_quit: Button = Button.new()
 	btn_quit.text = "Выход"
+	_style_button(btn_quit, false)
 	btn_quit.pressed.connect(func() -> void: quit_requested.emit())
-	footer.add_child(btn_resume)
-	footer.add_child(btn_reset)
-	footer.add_child(btn_quit)
-	main_v.add_child(footer)
+	foot.add_child(btn_quit)
+	root_v.add_child(foot)
+
+	panel.add_child(root_v)
+	center.add_child(panel)
+	_overlay.add_child(center)
+	add_child(_overlay)
 
 
-func _build_tab_stand() -> void:
+func _build_bench_tab() -> Control:
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.name = "Стенд"
 	var v: VBoxContainer = VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(v)
-	_tab_container.add_child(scroll)
+	v.add_theme_constant_override("separation", 9)
 
 	_stand_btn = CheckButton.new()
-	_stand_btn.text = "1. Крепление стенда установлено"
+	_stand_btn.text = "Крепление стенда установлено"
 	_stand_btn.toggled.connect(func(on: bool) -> void:
-		if not _syncing_ui:
-			stand_toggled.emit(on)
+		if not _syncing_ui: stand_toggled.emit(on)
 	)
 	v.add_child(_stand_btn)
 
-	var v_row: HBoxContainer = HBoxContainer.new()
-	var vl: Label = Label.new()
-	vl.text = "2. Сосуд: "
+	var vr: HBoxContainer = HBoxContainer.new()
+	vr.add_child(_mk_lbl("Сосуд (камера):", 190.0))
 	_vessel_opt = OptionButton.new()
-	_vessel_opt.add_item(CareerData.get_vessel_label_ru(JamJarParams.VesselType.ALUMINUM_CAN), 0)
-	_vessel_opt.add_item(CareerData.get_vessel_label_ru(JamJarParams.VesselType.GLASS_JAR), 1)
-	_vessel_opt.add_item(CareerData.get_vessel_label_ru(JamJarParams.VesselType.STEEL_CAN), 2)
+	_vessel_opt.add_item("Алюминиевая банка (0.5 л)", JamJarParams.VesselType.ALUMINUM_CAN)
+	_vessel_opt.add_item("Стеклянная банка (1.2 л)", JamJarParams.VesselType.GLASS_JAR)
+	_vessel_opt.add_item("Стальная банка (1.8 л)", JamJarParams.VesselType.STEEL_CAN)
 	_vessel_opt.item_selected.connect(func(idx: int) -> void:
-		if not _syncing_ui:
-			vessel_selected.emit(idx)
+		if not _syncing_ui: vessel_selected.emit(idx)
 	)
-	v_row.add_child(vl)
-	v_row.add_child(_vessel_opt)
-	v.add_child(v_row)
+	vr.add_child(_vessel_opt)
+	v.add_child(vr)
 
-	var l_row: HBoxContainer = HBoxContainer.new()
-	var ll: Label = Label.new()
-	ll.text = "3. Крышка / горловина: "
+	var lr: HBoxContainer = HBoxContainer.new()
+	lr.add_child(_mk_lbl("Крышка / горловина:", 190.0))
 	_lid_opt = OptionButton.new()
-	_lid_opt.add_item(CareerData.get_lid_label_ru(JamJarParams.LidPreset.STANDARD), 0)
-	_lid_opt.add_item(CareerData.get_lid_label_ru(JamJarParams.LidPreset.WIDE_THROAT), 1)
-	_lid_opt.add_item(CareerData.get_lid_label_ru(JamJarParams.LidPreset.LONG_NECK), 2)
+	_lid_opt.add_item("Стандарт (18×36 мм)", JamJarParams.LidPreset.STANDARD)
+	_lid_opt.add_item("Широкая (25×30 мм)", JamJarParams.LidPreset.WIDE_THROAT)
+	_lid_opt.add_item("Длинная узкая (14×56 мм)", JamJarParams.LidPreset.LONG_NECK)
 	_lid_opt.item_selected.connect(func(idx: int) -> void:
-		if not _syncing_ui:
-			lid_selected.emit(idx)
+		if not _syncing_ui: lid_selected.emit(idx)
 	)
-	l_row.add_child(ll)
-	l_row.add_child(_lid_opt)
-	v.add_child(l_row)
+	lr.add_child(_lid_opt)
+	v.add_child(lr)
 
-	var fc_row: HBoxContainer = HBoxContainer.new()
-	var fcl: Label = Label.new()
-	fcl.text = "4. Начальная заправка топлива: "
+	var fr: HBoxContainer = HBoxContainer.new()
+	fr.add_child(_mk_lbl("Объём топлива:", 190.0))
 	_fuel_charge_slider = HSlider.new()
-	_fuel_charge_slider.min_value = 0.0
-	_fuel_charge_slider.max_value = 25.0
-	_fuel_charge_slider.step = 1.0
+	_fuel_charge_slider.min_value = 0.004; _fuel_charge_slider.max_value = 0.040; _fuel_charge_slider.step = 0.001; _fuel_charge_slider.value = 0.015
 	_fuel_charge_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fuel_charge_val_lbl = _mk_lbl("15 г", 64.0)
 	_fuel_charge_slider.value_changed.connect(func(val: float) -> void:
-		if not _syncing_ui:
-			fuel_charge_changed.emit(val / 1000.0)
+		_fuel_charge_val_lbl.text = "%.0f г" % (val * 1000.0)
+		if not _syncing_ui: fuel_charge_changed.emit(val)
 	)
-	_fuel_charge_val_lbl = Label.new()
-	_fuel_charge_val_lbl.text = "15.0 г"
-	fc_row.add_child(fcl)
-	fc_row.add_child(_fuel_charge_slider)
-	fc_row.add_child(_fuel_charge_val_lbl)
-	v.add_child(fc_row)
+	fr.add_child(_fuel_charge_slider); fr.add_child(_fuel_charge_val_lbl)
+	v.add_child(fr)
 
-	var thr_row: HBoxContainer = HBoxContainer.new()
-	var thr_lbl: Label = Label.new()
-	thr_lbl.text = "5. Подготовка смеси / подача: "
+	var tr: HBoxContainer = HBoxContainer.new()
+	tr.add_child(_mk_lbl("Подача топлива:", 190.0))
 	_throttle_slider = HSlider.new()
-	_throttle_slider.min_value = 0.0
-	_throttle_slider.max_value = 100.0
-	_throttle_slider.step = 1.0
+	_throttle_slider.min_value = 0.0; _throttle_slider.max_value = 1.0; _throttle_slider.step = 0.01
 	_throttle_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_throttle_val_lbl = _mk_lbl("0 %", 64.0)
 	_throttle_slider.value_changed.connect(func(val: float) -> void:
-		if not _syncing_ui:
-			throttle_changed.emit(val / 100.0)
+		_throttle_val_lbl.text = "%.0f %%" % (val * 100.0)
+		if not _syncing_ui: throttle_changed.emit(val)
 	)
-	_throttle_val_lbl = Label.new()
-	_throttle_val_lbl.text = "0 %"
-	thr_row.add_child(thr_lbl)
-	thr_row.add_child(_throttle_slider)
-	thr_row.add_child(_throttle_val_lbl)
-	v.add_child(thr_row)
-
-	var hint_mix: Label = Label.new()
-	hint_mix.text = "Подсказка: < 16 % — бедная (нет пуска), ~35–55 % — рабочая, > 80 % — залив и копоть."
-	hint_mix.add_theme_font_size_override("font_size", 11)
-	hint_mix.modulate = Color(0.75, 0.84, 0.90)
-	v.add_child(hint_mix)
+	tr.add_child(_throttle_slider); tr.add_child(_throttle_val_lbl)
+	v.add_child(tr)
 
 	_igniter_btn = CheckButton.new()
-	_igniter_btn.text = "6. Искра зажигания"
+	_igniter_btn.text = "Искра зажигания"
 	_igniter_btn.toggled.connect(func(on: bool) -> void:
-		if not _syncing_ui:
-			igniter_toggled.emit(on)
+		if not _syncing_ui: igniter_toggled.emit(on)
 	)
 	v.add_child(_igniter_btn)
 
 	_cutaway_btn = CheckButton.new()
-	_cutaway_btn.text = "Режим разреза (просвечивание металлических сосудов + поля потока)"
+	_cutaway_btn.text = "Режим разреза (поля ΔP, T и потоков)"
 	_cutaway_btn.toggled.connect(func(on: bool) -> void:
-		if not _syncing_ui:
-			cutaway_toggled.emit(on)
+		if not _syncing_ui: cutaway_toggled.emit(on)
 	)
 	v.add_child(_cutaway_btn)
 
-	var slow_row: HBoxContainer = HBoxContainer.new()
-	var slow_lbl: Label = Label.new()
-	slow_lbl.text = "Скорость времени: "
+	var slr: HBoxContainer = HBoxContainer.new()
+	slr.add_child(_mk_lbl("Скорость симуляции:", 190.0))
 	_slow_opt = OptionButton.new()
-	_slow_opt.add_item("1× (реальное)", 0)
+	_slow_opt.add_item("1× (реальное время)", 0)
 	_slow_opt.add_item("1/10 (замедление)", 1)
-	_slow_opt.add_item("1/100 (сверхзамедление)", 2)
+	_slow_opt.add_item("1/100 (по кадрам)", 2)
 	_slow_opt.item_selected.connect(func(idx: int) -> void:
-		if not _syncing_ui:
-			slow_motion_selected.emit(idx)
+		if not _syncing_ui: slow_motion_selected.emit(idx)
 	)
-	slow_row.add_child(slow_lbl)
-	slow_row.add_child(_slow_opt)
-	v.add_child(slow_row)
+	slr.add_child(_slow_opt)
+	v.add_child(slr)
 
-	var st_row: HBoxContainer = HBoxContainer.new()
 	_strobe_btn = CheckButton.new()
-	_strobe_btn.text = "Стробоскоп"
+	_strobe_btn.text = "Стробоскоп (фазовая заморозка)"
 	_strobe_btn.toggled.connect(func(on: bool) -> void:
-		if not _syncing_ui:
-			strobe_toggled.emit(on)
+		if not _syncing_ui: strobe_toggled.emit(on)
 	)
+	v.add_child(_strobe_btn)
+
+	var str_r: HBoxContainer = HBoxContainer.new()
+	str_r.add_child(_mk_lbl("Фаза стробоскопа:", 190.0))
 	_strobe_slider = HSlider.new()
-	_strobe_slider.min_value = 0.0
-	_strobe_slider.max_value = 359.0
-	_strobe_slider.step = 1.0
+	_strobe_slider.min_value = 0.0; _strobe_slider.max_value = 359.0; _strobe_slider.step = 1.0; _strobe_slider.value = 90.0
 	_strobe_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_strobe_val_lbl = _mk_lbl("90°", 64.0)
 	_strobe_slider.value_changed.connect(func(val: float) -> void:
-		if not _syncing_ui:
-			strobe_phase_changed.emit(val)
+		_strobe_val_lbl.text = "%.0f°" % val
+		if not _syncing_ui: strobe_phase_changed.emit(val)
 	)
-	_strobe_val_lbl = Label.new()
-	_strobe_val_lbl.text = "90°"
-	st_row.add_child(_strobe_btn)
-	st_row.add_child(_strobe_slider)
-	st_row.add_child(_strobe_val_lbl)
-	v.add_child(st_row)
+	str_r.add_child(_strobe_slider); str_r.add_child(_strobe_val_lbl)
+	v.add_child(str_r)
 
-	var refuel_btn: Button = Button.new()
-	refuel_btn.text = "Дозаправить резервуар"
-	refuel_btn.pressed.connect(func() -> void: refuel_requested.emit())
-	v.add_child(refuel_btn)
-
-	# Sandbox virtual geometry sliders (strictly locked until Mission 1!)
-	var sep: HSeparator = HSeparator.new()
-	v.add_child(sep)
-	_sandbox_btn = Button.new()
-	_sandbox_btn.text = "Песочница Уровня 1 (сброс и старт)"
-	_sandbox_btn.pressed.connect(func() -> void: sandbox_start_requested.emit())
-	v.add_child(_sandbox_btn)
+	v.add_child(HSeparator.new())
+	var sb_t: Label = Label.new()
+	sb_t.text = "Песочница Уровня 1 (геометрия)"
+	sb_t.modulate = COL_AMBER
+	v.add_child(sb_t)
 	_sandbox_hint = Label.new()
 	_sandbox_hint.add_theme_font_size_override("font_size", 11)
-	_sandbox_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sandbox_hint.modulate = COL_MUTED
 	v.add_child(_sandbox_hint)
 
-	_sb_vol_slider = _add_sb_row(v, "Условный объём камеры:", 0.4, 2.4, 0.05, "0.50 л")
-	_sb_vol_lbl = v.get_child(v.get_child_count() - 1).get_child(2) as Label
-	_sb_diam_slider = _add_sb_row(v, "Условный диаметр горловины:", 12.0, 30.0, 1.0, "18 мм")
-	_sb_diam_lbl = v.get_child(v.get_child_count() - 1).get_child(2) as Label
-	_sb_len_slider = _add_sb_row(v, "Условная длина горловины:", 20.0, 70.0, 1.0, "36 мм")
-	_sb_len_lbl = v.get_child(v.get_child_count() - 1).get_child(2) as Label
+	_sb_vol_slider = HSlider.new()
+	_sb_vol_slider.min_value = 0.4; _sb_vol_slider.max_value = 2.6; _sb_vol_slider.step = 0.1; _sb_vol_slider.value = 1.2
+	_sb_vol_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sb_vol_lbl = _mk_lbl("1.2 л", 64.0)
+	var sv_r: HBoxContainer = HBoxContainer.new()
+	sv_r.add_child(_mk_lbl("Объём камеры:", 190.0)); sv_r.add_child(_sb_vol_slider); sv_r.add_child(_sb_vol_lbl)
+	v.add_child(sv_r)
 
+	_sb_diam_slider = HSlider.new()
+	_sb_diam_slider.min_value = 10.0; _sb_diam_slider.max_value = 34.0; _sb_diam_slider.step = 1.0; _sb_diam_slider.value = 18.0
+	_sb_diam_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sb_diam_lbl = _mk_lbl("18 мм", 64.0)
+	var sd_r: HBoxContainer = HBoxContainer.new()
+	sd_r.add_child(_mk_lbl("Диаметр горловины:", 190.0)); sd_r.add_child(_sb_diam_slider); sd_r.add_child(_sb_diam_lbl)
+	v.add_child(sd_r)
 
-func _add_sb_row(parent: VBoxContainer, label_txt: String, lo: float, hi: float, st: float, init_val: String) -> HSlider:
-	var row: HBoxContainer = HBoxContainer.new()
-	var l: Label = Label.new()
-	l.text = label_txt
-	l.custom_minimum_size = Vector2(220.0, 0.0)
-	var sl: HSlider = HSlider.new()
-	sl.min_value = lo
-	sl.max_value = hi
-	sl.step = st
-	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sl.value_changed.connect(func(_v: float) -> void:
+	_sb_len_slider = HSlider.new()
+	_sb_len_slider.min_value = 18.0; _sb_len_slider.max_value = 80.0; _sb_len_slider.step = 2.0; _sb_len_slider.value = 36.0
+	_sb_len_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sb_len_lbl = _mk_lbl("36 мм", 64.0)
+	var sl_r: HBoxContainer = HBoxContainer.new()
+	sl_r.add_child(_mk_lbl("Длина горловины:", 190.0)); sl_r.add_child(_sb_len_slider); sl_r.add_child(_sb_len_lbl)
+	v.add_child(sl_r)
+
+	var emit_sb: Callable = func(_v: float) -> void:
+		_sb_vol_lbl.text = "%.1f л" % _sb_vol_slider.value
+		_sb_diam_lbl.text = "%.0f мм" % _sb_diam_slider.value
+		_sb_len_lbl.text = "%.0f мм" % _sb_len_slider.value
 		if not _syncing_ui:
 			sandbox_geometry_changed.emit(_sb_vol_slider.value, _sb_diam_slider.value, _sb_len_slider.value)
-	)
-	var val: Label = Label.new()
-	val.text = init_val
-	val.custom_minimum_size = Vector2(68.0, 0.0)
-	row.add_child(l)
-	row.add_child(sl)
-	row.add_child(val)
-	parent.add_child(row)
-	return sl
+	_sb_vol_slider.value_changed.connect(emit_sb)
+	_sb_diam_slider.value_changed.connect(emit_sb)
+	_sb_len_slider.value_changed.connect(emit_sb)
+
+	_sandbox_btn = Button.new()
+	_sandbox_btn.text = "Запустить песочницу"
+	_style_button(_sandbox_btn, false)
+	_sandbox_btn.pressed.connect(func() -> void: sandbox_start_requested.emit())
+	v.add_child(_sandbox_btn)
+
+	scroll.add_child(v)
+	return scroll
 
 
-func _build_tab_career() -> void:
+func _build_career_tab() -> Control:
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.name = "Карьера"
-	_career_vbox = VBoxContainer.new()
-	_career_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_career_vbox)
-	_tab_container.add_child(scroll)
-
-
-func _build_tab_journal() -> void:
-	var v: VBoxContainer = VBoxContainer.new()
-	v.name = "Журнал и рекорды"
+	var root_v: VBoxContainer = VBoxContainer.new()
+	root_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_v.add_theme_constant_override("separation", 10)
 	_records_lbl = Label.new()
-	v.add_child(_records_lbl)
-	var j_lbl: Label = Label.new()
-	j_lbl.text = "История событий и замеров:"
-	v.add_child(j_lbl)
-	_journal_text = RichTextLabel.new()
-	_journal_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(_journal_text)
-	var a_lbl: Label = Label.new()
-	a_lbl.text = "Достижения:"
-	v.add_child(a_lbl)
+	_records_lbl.modulate = COL_MINT
+	root_v.add_child(_records_lbl)
+	_career_vbox = VBoxContainer.new()
+	_career_vbox.add_theme_constant_override("separation", 6)
+	root_v.add_child(_career_vbox)
+	var ach_t: Label = Label.new()
+	ach_t.text = "Достижения"
+	ach_t.modulate = COL_AMBER
+	root_v.add_child(ach_t)
 	_ach_text = RichTextLabel.new()
-	_ach_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(_ach_text)
-	_tab_container.add_child(v)
+	_ach_text.fit_content = true; _ach_text.bbcode_enabled = true; _ach_text.scroll_active = false
+	root_v.add_child(_ach_text)
+	var jr_t: Label = Label.new()
+	jr_t.text = "Журнал испытаний"
+	jr_t.modulate = COL_CYAN
+	root_v.add_child(jr_t)
+	_journal_text = RichTextLabel.new()
+	_journal_text.custom_minimum_size = Vector2(0.0, 120.0); _journal_text.bbcode_enabled = true
+	root_v.add_child(_journal_text)
+	scroll.add_child(root_v)
+	return scroll
 
 
-func _build_tab_glossary() -> void:
-	var v: VBoxContainer = VBoxContainer.new()
-	v.name = "Глоссарий"
+func _build_glossary_tab() -> Control:
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.name = "Справка"
 	_glossary_text = RichTextLabel.new()
-	_glossary_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var lines: PackedStringArray = PackedStringArray()
+	_glossary_text.bbcode_enabled = true; _glossary_text.fit_content = true; _glossary_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var t: String = ""
 	for entry: Dictionary in CareerData.get_glossary_entries():
-		lines.append("[b]%s[/b]\n%s\n" % [str(entry["term"]), str(entry["text"])])
-	_glossary_text.bbcode_enabled = true
-	_glossary_text.text = "\n".join(lines)
-	v.add_child(_glossary_text)
-	_tab_container.add_child(v)
+		t += "[b][color=#f2a538]%s[/color][/b]\n%s\n\n" % [str(entry["term"]), str(entry["text"])]
+	_glossary_text.text = t
+	scroll.add_child(_glossary_text)
+	return scroll
 
 
-func _build_tab_settings() -> void:
+func _build_settings_tab() -> Control:
 	var v: VBoxContainer = VBoxContainer.new()
 	v.name = "Настройки"
-	var q_row: HBoxContainer = HBoxContainer.new()
-	var q_lbl: Label = Label.new()
-	q_lbl.text = "Качество графики (Forward+): "
+	v.add_theme_constant_override("separation", 12)
+	var qr: HBoxContainer = HBoxContainer.new()
+	qr.add_child(_mk_lbl("Качество графики:", 190.0))
 	_quality_opt = OptionButton.new()
 	_quality_opt.add_item("Низкое", 0)
 	_quality_opt.add_item("Среднее", 1)
-	_quality_opt.add_item("Высокое", 2)
+	_quality_opt.add_item("Высокое (SSAO / туман / MSAA 4×)", 2)
 	_quality_opt.item_selected.connect(func(idx: int) -> void:
-		if not _syncing_ui:
-			quality_selected.emit(idx)
+		if not _syncing_ui: quality_selected.emit(idx)
 	)
-	q_row.add_child(q_lbl)
-	q_row.add_child(_quality_opt)
-	v.add_child(q_row)
-
-	var vol_row: HBoxContainer = HBoxContainer.new()
-	var vol_lbl: Label = Label.new()
-	vol_lbl.text = "Громкость звука: "
+	qr.add_child(_quality_opt)
+	v.add_child(qr)
+	var vr: HBoxContainer = HBoxContainer.new()
+	vr.add_child(_mk_lbl("Громкость звука:", 190.0))
 	_vol_slider = HSlider.new()
-	_vol_slider.min_value = 0.0
-	_vol_slider.max_value = 100.0
+	_vol_slider.min_value = 0.0; _vol_slider.max_value = 1.0; _vol_slider.step = 0.02; _vol_slider.value = 0.55
 	_vol_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_vol_slider.value_changed.connect(func(val: float) -> void:
-		if not _syncing_ui:
-			volume_changed.emit(val / 100.0)
+		if not _syncing_ui: volume_changed.emit(val)
 	)
-	vol_row.add_child(vol_lbl)
-	vol_row.add_child(_vol_slider)
-	v.add_child(vol_row)
-
-	var note: Label = Label.new()
-	note.text = "Все клавиши берутся из Input Map (project.godot).\nТолько образовательные виртуальные модели — без инструкций для реального изготовления."
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.modulate = Color(0.75, 0.80, 0.86)
-	v.add_child(note)
-	_tab_container.add_child(v)
+	vr.add_child(_vol_slider)
+	v.add_child(vr)
+	var ctrl_l: Label = Label.new()
+	ctrl_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ctrl_l.modulate = COL_MUTED
+	ctrl_l.text = "Управление:\nWASD — ходьба · ЛКМ — обзор и клик по стенду · ПКМ (зажать) — вращать без захвата\nC — присед · Q/E — наклон · Пробел — прыжок · E — действие · F — взять/поставить · R — вращать деталь\nV — осмотр (колесо — зум) · X — разрез · T — замедление · B — стробоскоп · F5 — сброс · Esc — меню"
+	v.add_child(ctrl_l)
+	return v
 
 
 func _build_summary_modal() -> void:
 	_summary_modal = ColorRect.new()
-	_summary_modal.color = Color(0.02, 0.035, 0.055, 0.94)
+	_summary_modal.color = Color(0.02, 0.024, 0.032, 0.94)
 	_summary_modal.anchor_right = 1.0
 	_summary_modal.anchor_bottom = 1.0
-	add_child(_summary_modal)
-
+	_summary_modal.mouse_filter = Control.MOUSE_FILTER_STOP
 	var center: CenterContainer = CenterContainer.new()
 	center.anchor_right = 1.0
 	center.anchor_bottom = 1.0
-	_summary_modal.add_child(center)
-
 	var card: PanelContainer = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.045, 0.075, 0.11, 0.96), Color(0.32, 0.78, 0.56, 0.88), 22.0, 18.0))
-	card.custom_minimum_size = Vector2(640.0, 390.0)
-	center.add_child(card)
-
+	card.custom_minimum_size = Vector2(540.0, 0.0)
+	card.add_theme_stylebox_override("panel", _make_style(COL_BG_DEEP, COL_MINT, 14.0, 28.0, 24.0))
 	var v: VBoxContainer = VBoxContainer.new()
-	card.add_child(v)
-
-	var title: Label = Label.new()
-	title.text = "Уровень 1 завершён — Итоги"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 22)
-	title.modulate = Color(0.45, 1.0, 0.65)
-	v.add_child(title)
-
+	v.add_theme_constant_override("separation", 14)
+	var t: Label = Label.new()
+	t.text = "Уровень 1 завершён"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 24)
+	t.modulate = COL_MINT
+	v.add_child(t)
+	var krow: HBoxContainer = HBoxContainer.new()
+	krow.add_theme_constant_override("separation", 10)
+	var kt1: Dictionary = _make_kpi_tile("Макс. ср. тяга", "0.0 гс")
+	var kt2: Dictionary = _make_kpi_tile("Диапазон частот", "0–0 Гц")
+	var kt3: Dictionary = _make_kpi_tile("Макс. стенка", "20 °C")
+	_summary_thrust = kt1["val"]; _summary_freq = kt2["val"]; _summary_temp = kt3["val"]
+	krow.add_child(kt1["panel"]); krow.add_child(kt2["panel"]); krow.add_child(kt3["panel"])
+	v.add_child(krow)
 	_summary_body = Label.new()
 	_summary_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_summary_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_summary_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_summary_body.add_theme_font_size_override("font_size", 13)
+	_summary_body.modulate = COL_TEXT
 	v.add_child(_summary_body)
-
-	var btn_row: HBoxContainer = HBoxContainer.new()
-	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	var btn_close: Button = Button.new()
-	btn_close.text = "Продолжить в песочнице"
-	btn_close.pressed.connect(func() -> void:
+	var btn: Button = Button.new()
+	btn.text = "Продолжить в песочнице"
+	_style_button(btn, true)
+	btn.pressed.connect(func() -> void:
 		hide_summary_screen()
 		resume_requested.emit()
 	)
-	btn_row.add_child(btn_close)
-	v.add_child(btn_row)
+	v.add_child(btn)
+	card.add_child(v)
+	center.add_child(card)
+	_summary_modal.add_child(center)
+	add_child(_summary_modal)
+
+
+func _rebuild_career_panel(ev: MissionEvaluator) -> void:
+	for c: Node in _career_vbox.get_children():
+		c.queue_free()
+	var m_defs: Array[Array] = [
+		[MissionEvaluator.M1_FIRST_RUN, "«Первый запуск» — алюминиевая банка > 5 с"],
+		[MissionEvaluator.M2_GLASS_LESSON, "«Стеклянный урок» — трещины стекла и разбор"],
+		[MissionEvaluator.M3_THRUST, "«Тяга» — удержать ≥ 5 гс в течение 3 с"],
+	]
+	for md: Array in m_defs:
+		var l: Label = Label.new()
+		var done: bool = ev.completed_missions.has(str(md[0]))
+		l.text = ("%s  %s" % ["✓" if done else "○", str(md[1])])
+		l.modulate = COL_MINT if done else COL_TEXT
+		_career_vbox.add_child(l)
+
+
+func _rebuild_journal(save_mgr: SaveManager) -> void:
+	var txt: String = ""
+	for i: int in range(save_mgr.journal.size() - 1, -1, -1):
+		var e: Dictionary = save_mgr.journal[i]
+		txt += "[color=#8a95a5][%.1f с][/color] %s\n" % [float(e.get("t", 0.0)), str(e.get("text", ""))]
+	_journal_text.text = txt if txt != "" else "[i]Журнал пока пуст — запустите первый опыт.[/i]"
+
+
+func _rebuild_achievements(ev: MissionEvaluator) -> void:
+	var txt: String = ""
+	for ad: Dictionary in CareerData.get_achievements_catalog():
+		var got: bool = ev.achievements.has(str(ad["id"]))
+		txt += ("%s [b]%s[/b] — %s\n" % ["[color=#3ce3b4]✓[/color]" if got else "○", str(ad["title"]), str(ad["desc"])])
+	_ach_text.text = txt
+
+
+func _mk_lbl(txt: String, w: float) -> Label:
+	var l: Label = Label.new()
+	l.text = txt
+	l.custom_minimum_size = Vector2(w, 0.0)
+	l.modulate = COL_TEXT
+	return l

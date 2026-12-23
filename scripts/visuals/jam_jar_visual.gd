@@ -70,8 +70,8 @@ func _init_materials() -> void:
 
 	_lid_metal_mat = ShaderMaterial.new()
 	_lid_metal_mat.shader = metal_shader
-	_lid_metal_mat.set_shader_parameter("u_base_color", Color(0.58, 0.56, 0.52))
-	_lid_metal_mat.set_shader_parameter("u_base_roughness", 0.34)
+	_lid_metal_mat.set_shader_parameter("u_base_color", Color(0.82, 0.64, 0.26))
+	_lid_metal_mat.set_shader_parameter("u_base_roughness", 0.26)
 
 	var flame_shader: Shader = load("res://shaders/pulse_flame.gdshader")
 	_flame_in_mat = ShaderMaterial.new()

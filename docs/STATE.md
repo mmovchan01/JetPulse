@@ -77,17 +77,14 @@
   - Verified in sandbox: `gdparse` OK (29/29 files), zero hardcoded `KEY_*`, shader uniforms/ProceduralTextures/JamJarVisual contracts OK, and Godot `4.8-stable` XML API check passed for all newly used Environment/Sky/ReflectionProbe/Light3D/Material/Image/Viewport properties.
 
 ## Inspected Screenshots
-- **`43df3a2` Windows verification:** `test_runner.gd` **74/74 PASSED (Stage 0: 23/0, Stage 1: 51/0), exit `0`**; `stage1_capture.gd` **exit `0`, 0 errors/warnings** (ObjectDB leak resolved).
-- **5 post-`43df3a2` Windows PNGs (`stage1_01..05-2.png`) inspected directly by agent** — pegboard holes, HUD pills, 2-line legend, summary modal opacity, dropped lid + `ΔP = 0`, CRT oscilloscope prop, and wood/metal reflections verified great. 8 remaining polish fixes applied in the follow-up commit:
-  1. `stage1_capture.gd` + `main.gd`: `skip_save_on_exit = true`, fresh `MissionEvaluator` & cleared in-memory journal so stale pre-`43df3a2` `save.json` (`400.0 Гц`) doesn't pollute capture screenshots.
-  2. `jam_jar_visual.gd`: grouped ceramic insulators + crossed electrodes + spark into `electrodes_group` (hidden on shatter) & dynamically drooped `hv_cable_mesh` onto the stand base via `_orient_pipe_between()` — zero floating parts when glass breaks.
-  3. `jam_jar_visual.gd` + `glass_vessel.gdshader` + `pulse_flame.gdshader`: moved `flame_light` slightly forward (`z=0.16`, `omni_attenuation=2.0`, capped energy `0.10..0.52`) to stop 400× inverse-square whiteout on glass jar; saturated cyan-blue/amber flame palette & crisper glass transparency.
-  4. `main.gd`: spare bench glass jar made crystal clear (`alpha=0.22`, `DEPTH_DRAW_DISABLED`, `shadow=OFF`) instead of milky-white; smoothed metal normal scale; shifted spare lids clear of CRT oscilloscope.
-  5. `cutaway_field.gdshader`: higher contrast sapphire/amber/gold cutaway slice over dark pegboard + crisp exhaust jet taper.
-  6. `jam_jar_visual.gd`: amber ethanol meniscus + matte reagent label band on fuel bottle.
-  7. `workshop_builder.gd` + `procedural_textures.gd`: centered blueprint `QuadMesh` board at `(-0.08, 1.66)` clear of right HUD with bold schematic strokes; nudged CRT oscilloscope clear.
-  8. `stage1_capture.gd`: raised camera framing (`force_crouch_state(false, true)`, `pitch -0.24..-0.30`) so bench front edge doesn't dominate bottom 30%.
-- **Pending Windows re-test:** pull latest commit, re-run `stage1_capture.gd`, confirm mouse feel + post-fix 5 PNGs.
+- **`4fe0a14` Windows verification:** 5 clean screenshots (`stage1_01..05-3.png`) inspected directly — fresh telemetry (`147.0 – 266.7 Гц`, shift `50.3 %`), zero floating parts on shatter, unobstructed CRT oscilloscope, transparent spare jar, centered schematic.
+- **Reference-driven full visual, UI/UX, and camera overhaul (user uploaded 3 reference screenshots):**
+  - **Silky 144 Hz camera (`player_controller.gd`):** decoupled render-frame look/lean/position smoothing (`_process`, `1 - exp(-26*dt)`, clamped mouse spikes, `camera_pivot.top_level = true`, `Engine.get_physics_interpolation_fraction()`) from `60 Hz` `_physics_process()`. Eliminates `_input()` vs physics stair-step jitter.
+  - **Golden-hour garage workshop (`procedural_textures.gd`, `workshop_builder.gd`):** cracked oiled concrete floor, peeling sage-olive dado plaster walls + weathered red brick right wall, golden-hour sunset window on left, dark honey-walnut oak workbench (matte, zero plastic glare) with drawer cabinet/boxes/red tool chest, matte green cutting mat w/ alignment rings, warm walnut pegboard w/ wrenches/screwdrivers/hacksaw/pliers, overhead stocked wooden shelf, hanging copper coil, «НОЯБРЬ» calendar, aged cream «ПУЛЬСИРУЮЩИЙ ВРД» schematic poster, blue bench vise, red gas cylinder, red jerrycan, reagent bottles, articulated swing-arm desk lamp, dark CRT oscilloscope.
+  - **Clear jar & golden brass cap (`pulse_flame.gdshader`, `jam_jar_visual.gd`):** switched flame shader to single-pass `cull_back` (`0.68` internal energy) so flames glow vividly inside clear glass without double-add whiteout; warm golden-brass cap tint matching reference.
+  - **Modern dark-slate & amber UI + onboarding (`hud_controller.gd`, `oscilloscope_widget.gd`, `main.gd`):** welcoming hero screen (`_welcome_modal`, live workshop behind, 3 stage badges, 3 step cards, `Начать эксперимент`), compact top-left guided objective card w/ 3 mini mission progress bars, right-side KPI instrument card (status dot, 2×3 metric tiles, visual mixture flammability bar, minimal dual-strip oscilloscope), slim bottom pill dock w/ active amber highlights, restyled drawer/debrief/summary KPI modal, all passive controls `MOUSE_FILTER_IGNORE`.
+  - **Capture (`stage1_capture.gd`):** added `stage1_00_welcome.png` (6 shots total).
+- **Pending Windows re-test:** pull latest commit, run `test_runner.gd` + `stage1_capture.gd`, test live game mouse smoothness + welcome screen, upload 6 PNGs.
 
 ## Unverified Runtime / Player-Feel Claims
 - Shader compilation under Godot 4.8 Forward+ (`glass_vessel`, `metal_heat`, `pulse_flame`, `cutaway_field`).

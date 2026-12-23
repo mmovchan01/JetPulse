@@ -40,15 +40,23 @@ var current_target_node: Node = null
 
 var _yaw: float = 0.0
 var _pitch: float = -0.20
+var _target_yaw: float = 0.0
+var _target_pitch: float = -0.20
+var _prev_phys_pos: Vector3 = Vector3.ZERO
+var _curr_phys_pos: Vector3 = Vector3.ZERO
 var _current_eye_y: float = STAND_EYE_Y
 var _current_height: float = STAND_HEIGHT
 var _current_lean: float = 0.0
+var _target_lean: float = 0.0
 var _bob_time: float = 0.0
 var _bob_offset: Vector2 = Vector2.ZERO
 var _inspect_target_pos: Vector3 = Vector3.ZERO
 var _inspect_yaw: float = 0.35
+var _inspect_target_yaw: float = 0.35
 var _inspect_pitch: float = -0.22
+var _inspect_target_pitch: float = -0.22
 var _inspect_dist: float = 0.44
+var _inspect_target_dist: float = 0.44
 var _gravity: float = 9.8
 var _inspect_anchor_node: Node3D = null
 var _hovered_part: LoosePart = null
@@ -67,17 +75,21 @@ func _ready() -> void:
 	_head_sphere.radius = HEAD_RADIUS
 
 	camera_pivot = Node3D.new()
-	camera_pivot.position = Vector3(0.0, STAND_EYE_Y, 0.0)
+	camera_pivot.top_level = true
+	camera_pivot.position = global_position + Vector3(0.0, STAND_EYE_Y, 0.0)
 	add_child(camera_pivot)
 
 	camera = Camera3D.new()
-	camera.fov = 68.0
+	camera.fov = 66.0
 	camera.near = 0.03
 	camera_pivot.add_child(camera)
 
 	hold_point = Node3D.new()
 	hold_point.position = Vector3(0.24, -0.16, -0.46)
 	camera.add_child(hold_point)
+
+	_prev_phys_pos = global_position
+	_curr_phys_pos = global_position
 
 
 func set_inspect_anchor(anchor: Node3D) -> void:
@@ -99,9 +111,14 @@ func request_mouse_capture() -> void:
 
 func set_view_angles(yaw_rad: float, pitch_rad: float) -> void:
 	_yaw = yaw_rad
+	_target_yaw = yaw_rad
 	_pitch = clampf(pitch_rad, -1.42, 1.42)
+	_target_pitch = _pitch
+	_prev_phys_pos = global_position
+	_curr_phys_pos = global_position
 	rotation.y = _yaw
-	camera_pivot.rotation = Vector3(_pitch, 0.0, 0.0)
+	camera_pivot.global_position = global_position + Vector3(0.0, _current_eye_y, 0.0)
+	camera_pivot.rotation = Vector3(_pitch, _yaw, 0.0)
 
 
 func force_crouch_state(crouched: bool, instant: bool = false) -> void:
@@ -111,13 +128,16 @@ func force_crouch_state(crouched: bool, instant: bool = false) -> void:
 		_current_eye_y = CROUCH_EYE_Y if crouched else STAND_EYE_Y
 		_capsule.height = _current_height
 		collision_shape.position.y = _current_height * 0.5
-		camera_pivot.position = Vector3(0.0, _current_eye_y, 0.0)
+		camera_pivot.global_position = global_position + Vector3(0.0, _current_eye_y, 0.0)
 
 
 func force_inspect_mode(active: bool) -> void:
 	if active != is_inspecting:
 		_toggle_inspect()
 	if active:
+		_inspect_yaw = _inspect_target_yaw
+		_inspect_pitch = _inspect_target_pitch
+		_inspect_dist = _inspect_target_dist
 		_update_inspect_camera(1.0)
 
 
@@ -141,11 +161,11 @@ func _input(event: InputEvent) -> void:
 					return
 			elif is_inspecting:
 				if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-					_inspect_dist = clampf(_inspect_dist - 0.04, 0.22, 0.85)
+					_inspect_target_dist = clampf(_inspect_target_dist - 0.04, 0.22, 0.85)
 					get_viewport().set_input_as_handled()
 					return
 				elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-					_inspect_dist = clampf(_inspect_dist + 0.04, 0.22, 0.85)
+					_inspect_target_dist = clampf(_inspect_target_dist + 0.04, 0.22, 0.85)
 					get_viewport().set_input_as_handled()
 					return
 
@@ -154,14 +174,14 @@ func _input(event: InputEvent) -> void:
 		var rmb_drag: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 		if captured or rmb_drag:
 			var mm: InputEventMouseMotion = event
+			var rx: float = clampf(mm.relative.x, -160.0, 160.0)
+			var ry: float = clampf(mm.relative.y, -160.0, 160.0)
 			if is_inspecting:
-				_inspect_yaw -= mm.relative.x * MOUSE_SENS * 1.4
-				_inspect_pitch = clampf(_inspect_pitch - mm.relative.y * MOUSE_SENS * 1.4, -1.25, 1.15)
+				_inspect_target_yaw -= rx * MOUSE_SENS * 1.4
+				_inspect_target_pitch = clampf(_inspect_target_pitch - ry * MOUSE_SENS * 1.4, -1.25, 1.15)
 			else:
-				_yaw -= mm.relative.x * MOUSE_SENS
-				_pitch = clampf(_pitch - mm.relative.y * MOUSE_SENS, -1.42, 1.42)
-				rotation.y = _yaw
-				camera_pivot.rotation.x = _pitch
+				_target_yaw -= rx * MOUSE_SENS
+				_target_pitch = clampf(_target_pitch - ry * MOUSE_SENS, -1.42, 1.42)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -176,22 +196,48 @@ func _unhandled_input(event: InputEvent) -> void:
 		_try_pickup_or_place()
 
 
+func _process(delta: float) -> void:
+	# Render-frame silky smoothing (decoupled from 60 Hz physics ticks — eliminates 144 Hz jitter!)
+	var smooth_look: float = 1.0 - exp(-26.0 * delta)
+	if is_inspecting:
+		_inspect_yaw = lerpf(_inspect_yaw, _inspect_target_yaw, smooth_look)
+		_inspect_pitch = lerpf(_inspect_pitch, _inspect_target_pitch, smooth_look)
+		_inspect_dist = lerpf(_inspect_dist, _inspect_target_dist, smooth_look)
+		_update_inspect_camera(minf(1.0, delta * 14.0))
+		return
+
+	if not input_locked:
+		_yaw = lerpf(_yaw, _target_yaw, smooth_look)
+		_pitch = lerpf(_pitch, _target_pitch, smooth_look)
+		_current_lean = lerpf(_current_lean, _target_lean, 1.0 - exp(-12.0 * delta))
+		rotation.y = _yaw
+
+	var frac: float = Engine.get_physics_interpolation_fraction()
+	var interp_pos: Vector3 = _prev_phys_pos.lerp(_curr_phys_pos, clampf(frac, 0.0, 1.0))
+	var safe_lean_x: float = _compute_safe_head_offset_x(_current_lean * LEAN_OFFSET_X)
+	var world_offset: Vector3 = Basis(Vector3.UP, _yaw) * Vector3(safe_lean_x + _bob_offset.x, _current_eye_y + _bob_offset.y, 0.0)
+	camera_pivot.global_position = interp_pos + world_offset
+	camera_pivot.rotation = Vector3(_pitch, _yaw, -_current_lean * deg_to_rad(LEAN_ROLL_DEG))
+	camera.position = camera.position.lerp(Vector3.ZERO, 1.0 - exp(-18.0 * delta))
+	camera.rotation = camera.rotation.lerp(Vector3.ZERO, 1.0 - exp(-18.0 * delta))
+
+	if held_part != null and not is_inspecting:
+		held_part.global_position = held_part.global_position.lerp(hold_point.global_position, 1.0 - exp(-20.0 * delta))
+
+
 func _physics_process(delta: float) -> void:
 	if input_locked:
+		_prev_phys_pos = global_position
+		_curr_phys_pos = global_position
 		return
 
-	if held_part != null:
-		if Input.is_action_pressed("rotate_part"):
-			held_part.rotate_y(delta * 2.2)
-		if not is_inspecting:
-			held_part.global_position = held_part.global_position.lerp(hold_point.global_position, minf(1.0, delta * 18.0))
+	if held_part != null and Input.is_action_pressed("rotate_part"):
+		held_part.rotate_y(delta * 2.2)
 
 	if is_inspecting:
-		_update_inspect_camera(minf(1.0, delta * 10.0))
+		_prev_phys_pos = global_position
+		_curr_phys_pos = global_position
 		return
-
-	camera.position = camera.position.lerp(Vector3.ZERO, minf(1.0, delta * 14.0))
-	camera.rotation = camera.rotation.lerp(Vector3.ZERO, minf(1.0, delta * 14.0))
 
 	var wants_crouch: bool = Input.is_action_pressed("crouch")
 	if wants_crouch:
@@ -212,7 +258,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y = JUMP_VELOCITY
 
 	var move_vec: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var basis_dir: Vector3 = (transform.basis * Vector3(move_vec.x, 0.0, move_vec.y)).normalized()
+	var basis_dir: Vector3 = (Basis(Vector3.UP, _target_yaw) * Vector3(move_vec.x, 0.0, move_vec.y)).normalized()
 	var speed: float = CROUCH_SPEED if is_crouching else WALK_SPEED
 	if basis_dir.length_squared() > 0.001:
 		velocity.x = lerpf(velocity.x, basis_dir.x * speed, minf(1.0, delta * 12.0))
@@ -221,14 +267,16 @@ func _physics_process(delta: float) -> void:
 		velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 12.0))
 		velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 12.0))
 
+	_prev_phys_pos = global_position
 	move_and_slide()
+	_curr_phys_pos = global_position
 
 	# Subtle velocity-scaled head-bob
 	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
 	if is_on_floor() and horiz_speed > 0.25:
 		var bob_freq: float = 6.2 if is_crouching else 9.0
-		var bob_amp_y: float = 0.012 if is_crouching else 0.022
-		var bob_amp_x: float = 0.008 if is_crouching else 0.014
+		var bob_amp_y: float = 0.010 if is_crouching else 0.018
+		var bob_amp_x: float = 0.006 if is_crouching else 0.012
 		var weight: float = clampf(horiz_speed / WALK_SPEED, 0.0, 1.0)
 		_bob_time += delta * bob_freq * (0.65 + 0.35 * weight)
 		_bob_offset.x = sin(_bob_time * 0.5) * bob_amp_x * weight
@@ -236,13 +284,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		_bob_offset = _bob_offset.lerp(Vector2.ZERO, minf(1.0, delta * 10.0))
 
-	# Body-independent lean clamped by head-sphere collision
-	var lean_dir: float = Input.get_axis("lean_left", "lean_right")
-	_current_lean = lerpf(_current_lean, lean_dir, minf(1.0, delta * 10.0))
-	var safe_lean_x: float = _compute_safe_head_offset_x(_current_lean * LEAN_OFFSET_X)
-	camera_pivot.position = Vector3(safe_lean_x + _bob_offset.x, _current_eye_y + _bob_offset.y, 0.0)
-	camera_pivot.rotation = Vector3(_pitch, 0.0, -_current_lean * deg_to_rad(LEAN_ROLL_DEG))
-
+	# Body-independent lean target (applied smoothly at render rate in _process)
+	_target_lean = Input.get_axis("lean_left", "lean_right")
 	_update_look_ray()
 
 
@@ -359,13 +402,17 @@ func _toggle_inspect() -> void:
 	if held_part != null:
 		_inspect_target_pos = held_part.global_position
 		_inspect_dist = 0.34
+		_inspect_target_dist = 0.34
 		is_inspecting = true
 		inspect_state_changed.emit(true, held_part.display_name_ru)
 	elif _inspect_anchor_node != null:
 		_inspect_target_pos = _inspect_anchor_node.global_position + Vector3(0.0, 0.14, 0.0)
 		_inspect_dist = 0.44
+		_inspect_target_dist = 0.44
 		_inspect_yaw = 0.35
+		_inspect_target_yaw = 0.35
 		_inspect_pitch = -0.22
+		_inspect_target_pitch = -0.22
 		is_inspecting = true
 		inspect_state_changed.emit(true, "Стенд Уровня 1")
 

@@ -1,21 +1,23 @@
 class_name WorkshopBuilder
 extends Node3D
 
-## Builds an atmospheric, PBR-lit industrial engineering workshop in code:
-##   - Equirectangular HDR workshop reflection sky + live ReflectionProbe
-##   - Warm pendant key spot + cool shop fluorescent + grazing rim light + moonlit window
-##   - Normal/roughness-mapped concrete floor, block walls w/ dado, oak butcher-block bench,
-##     galvanized pegboard with 3D tools, open steel shelf with props, framed Helmholtz blueprint
-##     board, benchtop CRT oscilloscope, conduit pipes, beams, and baseboards.
+## Atmospheric warm golden-hour industrial engineering garage workshop:
+##   - Cracked oiled concrete floor, peeling sage-olive dado plaster walls, red brick right wall
+##   - Golden-hour sunset window (left) + warm pendant lamp + articulated swing-arm desk lamp
+##   - Aged dark walnut-oak workbench w/ lower shelf, drawer cabinet, green cutting mat,
+##     blue bench vise, red gas cylinder, red jerrycan, wooden crates, overhead wooden shelf,
+##     warm brown pegboard w/ wrenches/screwdrivers/hacksaw/pliers, hanging copper coil,
+##     «НОЯБРЬ» calendar, vintage cream «ПУЛЬСИРУЮЩИЙ ВРД» poster, and benchtop CRT oscilloscope.
 
 const BENCH_TOP_Y: float = 0.86
 const BENCH_POS: Vector3 = Vector3(0.0, 0.0, -1.65)
-const BENCH_SIZE: Vector3 = Vector3(2.30, 0.075, 0.96)
+const BENCH_SIZE: Vector3 = Vector3(2.38, 0.075, 0.96)
 
 var main_spot: SpotLight3D
 var rim_spot: SpotLight3D
 var fill_light: OmniLight3D
 var window_light: SpotLight3D
+var desk_spot: SpotLight3D
 var world_env: WorldEnvironment
 var env_resource: Environment
 var reflection_probe: ReflectionProbe
@@ -27,11 +29,13 @@ func build_workshop() -> void:
 	_build_architecture_details()
 	_build_workbench()
 	_build_pendant_lamp()
+	_build_swing_desk_lamp()
 	_build_pegboard_and_tools()
-	_build_open_steel_shelf()
+	_build_overhead_shelf()
+	_build_blueprint_and_calendar()
+	_build_workshop_story_props()
 	_build_benchtop_oscilloscope()
-	_build_blueprint_board()
-	_build_moonlit_window()
+	_build_sunset_window()
 	_build_reflection_probe()
 
 
@@ -43,6 +47,8 @@ func apply_quality_preset(preset: int) -> void:
 		0: # Низкое
 			if main_spot != null:
 				main_spot.shadow_enabled = false
+			if window_light != null:
+				window_light.shadow_enabled = false
 			if rim_spot != null:
 				rim_spot.visible = false
 			env_resource.ssao_enabled = false
@@ -54,6 +60,8 @@ func apply_quality_preset(preset: int) -> void:
 		1: # Среднее
 			if main_spot != null:
 				main_spot.shadow_enabled = true
+			if window_light != null:
+				window_light.shadow_enabled = false
 			if rim_spot != null:
 				rim_spot.visible = true
 			env_resource.ssao_enabled = false
@@ -65,18 +73,20 @@ func apply_quality_preset(preset: int) -> void:
 		2: # Высокое
 			if main_spot != null:
 				main_spot.shadow_enabled = true
+			if window_light != null:
+				window_light.shadow_enabled = true
 			if rim_spot != null:
 				rim_spot.visible = true
 			env_resource.ssao_enabled = true
-			env_resource.ssao_radius = 0.45
-			env_resource.ssao_intensity = 1.65
+			env_resource.ssao_radius = 0.42
+			env_resource.ssao_intensity = 1.85
 			env_resource.ssil_enabled = true
 			env_resource.ssil_radius = 1.4
-			env_resource.ssil_intensity = 0.65
+			env_resource.ssil_intensity = 0.70
 			env_resource.glow_enabled = true
 			env_resource.volumetric_fog_enabled = true
-			env_resource.volumetric_fog_density = 0.014
-			env_resource.volumetric_fog_albedo = Color(0.86, 0.88, 0.94)
+			env_resource.volumetric_fog_density = 0.012
+			env_resource.volumetric_fog_albedo = Color(0.96, 0.86, 0.72)
 			env_resource.volumetric_fog_length = 9.0
 			if vp != null:
 				vp.msaa_3d = Viewport.MSAA_4X
@@ -86,31 +96,31 @@ func _build_environment() -> void:
 	env_resource = Environment.new()
 	var sky_mat: PanoramaSkyMaterial = PanoramaSkyMaterial.new()
 	sky_mat.panorama = ProceduralTextures.make_workshop_sky_texture(256, 128)
-	sky_mat.energy_multiplier = 1.25
+	sky_mat.energy_multiplier = 1.15
 	var sky: Sky = Sky.new()
 	sky.sky_material = sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 
 	env_resource.background_mode = Environment.BG_COLOR
-	env_resource.background_color = Color(0.03, 0.035, 0.045)
+	env_resource.background_color = Color(0.035, 0.032, 0.030)
 	env_resource.sky = sky
 	env_resource.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env_resource.ambient_light_energy = 0.55
+	env_resource.ambient_light_energy = 0.44
 	env_resource.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 	env_resource.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env_resource.tonemap_exposure = 1.12
-	env_resource.tonemap_white = 1.25
+	env_resource.tonemap_exposure = 1.08
+	env_resource.tonemap_white = 1.35
 
 	env_resource.glow_enabled = true
-	env_resource.glow_intensity = 0.28
-	env_resource.glow_bloom = 0.05
-	env_resource.glow_hdr_threshold = 1.45
+	env_resource.glow_intensity = 0.24
+	env_resource.glow_bloom = 0.04
+	env_resource.glow_hdr_threshold = 1.55
 	env_resource.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 
 	env_resource.adjustment_enabled = true
-	env_resource.adjustment_contrast = 1.08
-	env_resource.adjustment_saturation = 1.10
+	env_resource.adjustment_contrast = 1.12
+	env_resource.adjustment_saturation = 1.12
 
 	world_env = WorldEnvironment.new()
 	world_env.environment = env_resource
@@ -119,12 +129,12 @@ func _build_environment() -> void:
 
 func _build_reflection_probe() -> void:
 	reflection_probe = ReflectionProbe.new()
-	reflection_probe.size = Vector3(6.6, 3.2, 5.8)
-	reflection_probe.position = Vector3(0.0, 1.50, -0.30)
+	reflection_probe.size = Vector3(6.8, 3.3, 5.9)
+	reflection_probe.position = Vector3(0.0, 1.50, -0.20)
 	reflection_probe.box_projection = true
 	reflection_probe.interior = true
 	reflection_probe.enable_shadows = false
-	reflection_probe.intensity = 1.15
+	reflection_probe.intensity = 1.05
 	reflection_probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	add_child(reflection_probe)
 
@@ -135,93 +145,71 @@ func _build_room_shell() -> void:
 	floor_mat.albedo_texture = floor_pbr["albedo"]
 	floor_mat.normal_enabled = true
 	floor_mat.normal_texture = floor_pbr["normal"]
-	floor_mat.normal_scale = 0.85
+	floor_mat.normal_scale = 0.90
 	floor_mat.roughness_texture = floor_pbr["roughness"]
-	floor_mat.uv1_scale = Vector3(4.5, 4.5, 1.0)
+	floor_mat.uv1_scale = Vector3(3.4, 3.4, 1.0)
 
 	var wall_pbr: Dictionary = ProceduralTextures.make_wall_pbr(256, 303)
 	var wall_mat: StandardMaterial3D = StandardMaterial3D.new()
 	wall_mat.albedo_texture = wall_pbr["albedo"]
 	wall_mat.normal_enabled = true
 	wall_mat.normal_texture = wall_pbr["normal"]
-	wall_mat.normal_scale = 0.75
+	wall_mat.normal_scale = 0.85
 	wall_mat.roughness_texture = wall_pbr["roughness"]
-	wall_mat.uv1_scale = Vector3(3.2, 1.0, 1.0)
+	wall_mat.uv1_scale = Vector3(2.4, 1.0, 1.0)
+
+	var brick_pbr: Dictionary = ProceduralTextures.make_brick_pbr(256, 404)
+	var brick_mat: StandardMaterial3D = StandardMaterial3D.new()
+	brick_mat.albedo_texture = brick_pbr["albedo"]
+	brick_mat.normal_enabled = true
+	brick_mat.normal_texture = brick_pbr["normal"]
+	brick_mat.normal_scale = 0.95
+	brick_mat.roughness_texture = brick_pbr["roughness"]
+	brick_mat.uv1_scale = Vector3(2.6, 1.8, 1.0)
 
 	var ceil_mat: StandardMaterial3D = StandardMaterial3D.new()
-	ceil_mat.albedo_color = Color(0.11, 0.115, 0.125)
-	ceil_mat.roughness = 0.92
+	ceil_mat.albedo_color = Color(0.11, 0.10, 0.095)
+	ceil_mat.roughness = 0.94
 
 	_add_static_box("Floor", Vector3(6.8, 0.2, 6.0), Vector3(0.0, -0.1, 0.1), floor_mat)
 	_add_static_box("Ceiling", Vector3(6.8, 0.2, 6.0), Vector3(0.0, 3.2, 0.1), ceil_mat)
 	_add_static_box("WallBack", Vector3(6.8, 3.4, 0.2), Vector3(0.0, 1.55, -2.5), wall_mat)
 	_add_static_box("WallFront", Vector3(6.8, 3.4, 0.2), Vector3(0.0, 1.55, 2.8), wall_mat)
 	_add_static_box("WallLeft", Vector3(0.2, 3.4, 6.0), Vector3(-3.3, 1.55, 0.1), wall_mat)
-	_add_static_box("WallRight", Vector3(0.2, 3.4, 6.0), Vector3(3.3, 1.55, 0.1), wall_mat)
+	_add_static_box("WallRight", Vector3(0.2, 3.4, 6.0), Vector3(3.3, 1.55, 0.1), brick_mat)
 
 
 func _build_architecture_details() -> void:
-	var iron_mat: StandardMaterial3D = _make_metal_mat(Color(0.14, 0.15, 0.17), 0.85, 0.44)
-	var pipe_mat: StandardMaterial3D = _make_metal_mat(Color(0.42, 0.44, 0.46), 0.88, 0.34)
+	var iron_mat: StandardMaterial3D = _make_metal_mat(Color(0.14, 0.13, 0.12), 0.78, 0.52)
+	var pipe_mat: StandardMaterial3D = _make_metal_mat(Color(0.36, 0.34, 0.32), 0.85, 0.42)
 	var wood_trim: StandardMaterial3D = StandardMaterial3D.new()
-	wood_trim.albedo_color = Color(0.10, 0.11, 0.12)
-	wood_trim.roughness = 0.72
+	wood_trim.albedo_color = Color(0.12, 0.09, 0.07)
+	wood_trim.roughness = 0.82
 
-	# Baseboards along all 4 walls
-	_add_box_mesh("BaseBack", Vector3(6.4, 0.12, 0.03), Vector3(0.0, 0.06, -2.385), wood_trim)
-	_add_box_mesh("BaseFront", Vector3(6.4, 0.12, 0.03), Vector3(0.0, 0.06, 2.685), wood_trim)
-	_add_box_mesh("BaseLeft", Vector3(0.03, 0.12, 5.1), Vector3(-3.185, 0.06, 0.15), wood_trim)
-	_add_box_mesh("BaseRight", Vector3(0.03, 0.12, 5.1), Vector3(3.185, 0.06, 0.15), wood_trim)
+	_add_box_mesh("BaseBack", Vector3(6.4, 0.10, 0.03), Vector3(0.0, 0.05, -2.385), wood_trim)
+	_add_box_mesh("BaseFront", Vector3(6.4, 0.10, 0.03), Vector3(0.0, 0.05, 2.685), wood_trim)
+	_add_box_mesh("BaseLeft", Vector3(0.03, 0.10, 5.1), Vector3(-3.185, 0.05, 0.15), wood_trim)
+	_add_box_mesh("BaseRight", Vector3(0.03, 0.10, 5.1), Vector3(3.185, 0.05, 0.15), wood_trim)
 
-	# Structural vertical steel wall pilasters
-	for x_pos: float in [-2.9, -1.65, 1.65, 2.9]:
-		_add_box_mesh("Pilaster_%.1f" % x_pos, Vector3(0.12, 3.12, 0.09), Vector3(x_pos, 1.55, -2.36), iron_mat)
-
-	# Ceiling steel rafters
 	for z_pos: float in [-1.8, -0.4, 1.0]:
 		_add_box_mesh("Rafter_%.1f" % z_pos, Vector3(6.4, 0.14, 0.12), Vector3(0.0, 3.03, z_pos), iron_mat)
 
-	# Overhead electrical conduit & cool fluorescent shop fixture
+	# Exposed industrial steel conduit pipe across back wall & socket box
 	var conduit: MeshInstance3D = MeshInstance3D.new()
 	var cm: CylinderMesh = CylinderMesh.new()
-	cm.top_radius = 0.015
-	cm.bottom_radius = 0.015
+	cm.top_radius = 0.012
+	cm.bottom_radius = 0.012
 	cm.height = 6.2
 	conduit.mesh = cm
 	conduit.material_override = pipe_mat
 	conduit.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-	conduit.position = Vector3(0.0, 2.62, -2.35)
+	conduit.position = Vector3(0.0, 2.58, -2.36)
 	add_child(conduit)
 
-	# Industrial dual-tube cool fluorescent lamp on ceiling for natural warm/cool split
-	_add_box_mesh("FluorHousing", Vector3(1.55, 0.05, 0.18), Vector3(0.0, 2.96, 0.25), iron_mat)
-	var tube_mat: StandardMaterial3D = StandardMaterial3D.new()
-	tube_mat.albedo_color = Color(0.84, 0.92, 1.0)
-	tube_mat.emission_enabled = true
-	tube_mat.emission = Color(0.76, 0.88, 1.0)
-	tube_mat.emission_energy_multiplier = 2.6
-	for tz: float in [-0.04, 0.04]:
-		var tube: MeshInstance3D = MeshInstance3D.new()
-		var tm: CylinderMesh = CylinderMesh.new()
-		tm.top_radius = 0.018
-		tm.bottom_radius = 0.018
-		tm.height = 1.46
-		tube.mesh = tm
-		tube.material_override = tube_mat
-		tube.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-		tube.position = Vector3(0.0, 2.92, 0.25 + tz)
-		add_child(tube)
-
-	# Vertical metal conduit drop into bench power strip
-	var drop: MeshInstance3D = MeshInstance3D.new()
-	var dm: CylinderMesh = CylinderMesh.new()
-	dm.top_radius = 0.011
-	dm.bottom_radius = 0.011
-	dm.height = 1.72
-	drop.mesh = dm
-	drop.material_override = pipe_mat
-	drop.position = Vector3(1.32, 1.76, -2.35)
-	add_child(drop)
+	var socket_mat: StandardMaterial3D = StandardMaterial3D.new()
+	socket_mat.albedo_color = Color(0.76, 0.74, 0.68)
+	socket_mat.roughness = 0.60
+	_add_box_mesh("WallOutlet", Vector3(0.11, 0.11, 0.032), Vector3(1.18, 1.24, -2.38), socket_mat)
 
 
 func _build_workbench() -> void:
@@ -230,99 +218,94 @@ func _build_workbench() -> void:
 	wood_mat.albedo_texture = wood_pbr["albedo"]
 	wood_mat.normal_enabled = true
 	wood_mat.normal_texture = wood_pbr["normal"]
-	wood_mat.normal_scale = 0.70
+	wood_mat.normal_scale = 0.65
 	wood_mat.roughness_texture = wood_pbr["roughness"]
-	wood_mat.clearcoat_enabled = true
-	wood_mat.clearcoat = 0.28
-	wood_mat.clearcoat_roughness = 0.34
-	wood_mat.uv1_scale = Vector3(1.8, 1.0, 1.0)
+	wood_mat.clearcoat_enabled = false
+	wood_mat.uv1_scale = Vector3(1.6, 1.0, 1.0)
 
-	var iron_mat: StandardMaterial3D = _make_metal_mat(Color(0.15, 0.16, 0.18), 0.86, 0.40)
-	var trim_mat: StandardMaterial3D = _make_metal_mat(Color(0.28, 0.26, 0.22), 0.88, 0.36)
+	var dark_wood: StandardMaterial3D = StandardMaterial3D.new()
+	dark_wood.albedo_color = Color(0.20, 0.12, 0.07)
+	dark_wood.roughness = 0.78
 
-	# Solid butcher-block tabletop
+	var trim_mat: StandardMaterial3D = _make_metal_mat(Color(0.24, 0.22, 0.19), 0.75, 0.48)
+
+	# Solid aged oak workbench slab
 	_add_static_box(
 		"WorkbenchTop",
 		BENCH_SIZE,
 		Vector3(BENCH_POS.x, BENCH_TOP_Y - BENCH_SIZE.y * 0.5, BENCH_POS.z),
 		wood_mat
 	)
-	# Subtle steel protective front/side edge rail
-	_add_box_mesh("BenchFrontTrim", Vector3(BENCH_SIZE.x + 0.01, 0.022, 0.012), Vector3(BENCH_POS.x, BENCH_TOP_Y - 0.011, BENCH_POS.z + BENCH_SIZE.z * 0.5 + 0.004), trim_mat)
-	# Apron beams under tabletop
-	_add_box_mesh("BenchApronFront", Vector3(2.12, 0.075, 0.045), Vector3(BENCH_POS.x, BENCH_TOP_Y - 0.11, BENCH_POS.z + 0.40), iron_mat)
-	_add_box_mesh("BenchApronLeft", Vector3(0.045, 0.075, 0.82), Vector3(BENCH_POS.x - 1.05, BENCH_TOP_Y - 0.11, BENCH_POS.z), iron_mat)
-	_add_box_mesh("BenchApronRight", Vector3(0.045, 0.075, 0.82), Vector3(BENCH_POS.x + 1.05, BENCH_TOP_Y - 0.11, BENCH_POS.z), iron_mat)
+	_add_box_mesh("BenchApronFront", Vector3(2.20, 0.08, 0.05), Vector3(BENCH_POS.x, BENCH_TOP_Y - 0.115, BENCH_POS.z + 0.40), dark_wood)
+	_add_box_mesh("BenchApronLeft", Vector3(0.05, 0.08, 0.82), Vector3(BENCH_POS.x - 1.08, BENCH_TOP_Y - 0.115, BENCH_POS.z), dark_wood)
+	_add_box_mesh("BenchApronRight", Vector3(0.05, 0.08, 0.82), Vector3(BENCH_POS.x + 1.08, BENCH_TOP_Y - 0.115, BENCH_POS.z), dark_wood)
 
-	# Steel frame legs + corner gusset plates + foot pads
 	var leg_offsets: Array[Vector3] = [
-		Vector3(-1.05, 0.39, -0.40),
-		Vector3(1.05, 0.39, -0.40),
-		Vector3(-1.05, 0.39, 0.40),
-		Vector3(1.05, 0.39, 0.40),
+		Vector3(-1.08, 0.39, -0.40),
+		Vector3(1.08, 0.39, -0.40),
+		Vector3(-1.08, 0.39, 0.40),
+		Vector3(1.08, 0.39, 0.40),
 	]
 	for i: int in range(leg_offsets.size()):
-		_add_static_box("BenchLeg_%d" % i, Vector3(0.068, 0.78, 0.068), BENCH_POS + leg_offsets[i], iron_mat)
+		_add_static_box("BenchLeg_%d" % i, Vector3(0.078, 0.78, 0.078), BENCH_POS + leg_offsets[i], dark_wood)
 		_add_box_mesh("BenchFoot_%d" % i, Vector3(0.10, 0.02, 0.10), Vector3(BENCH_POS.x + leg_offsets[i].x, 0.01, BENCH_POS.z + leg_offsets[i].z), trim_mat)
 
-	# Lower shelf with solid collision + under-bench workshop props (jerrycan + supply box)
-	_add_static_box("BenchLowerShelf", Vector3(2.10, 0.036, 0.80), Vector3(BENCH_POS.x, 0.22, BENCH_POS.z), iron_mat)
-	var jerry_mat: StandardMaterial3D = _make_metal_mat(Color(0.56, 0.16, 0.14), 0.35, 0.42)
-	_add_box_mesh("UnderJerrycan", Vector3(0.16, 0.28, 0.24), Vector3(BENCH_POS.x + 0.68, 0.38, BENCH_POS.z + 0.05), jerry_mat)
-	_add_box_mesh("UnderJerryCap", Vector3(0.045, 0.04, 0.045), Vector3(BENCH_POS.x + 0.68, 0.54, BENCH_POS.z + 0.10), trim_mat)
-	var crate_mat: StandardMaterial3D = StandardMaterial3D.new()
-	crate_mat.albedo_color = Color(0.46, 0.36, 0.24)
-	crate_mat.roughness = 0.86
-	_add_box_mesh("UnderBox", Vector3(0.38, 0.24, 0.30), Vector3(BENCH_POS.x - 0.62, 0.36, BENCH_POS.z + 0.04), crate_mat)
+	# Heavy lower wooden shelf + drawer chest on right side + wooden crates/cardboard boxes
+	_add_static_box("BenchLowerShelf", Vector3(2.14, 0.036, 0.80), Vector3(BENCH_POS.x, 0.22, BENCH_POS.z), dark_wood)
 
-	# Heat-resistant dark slate test mat with subtle alignment grid & scorch mark (solid collider)
-	var mat_pbr: Dictionary = ProceduralTextures.make_test_mat_pbr(256)
-	var mat_m: StandardMaterial3D = StandardMaterial3D.new()
-	mat_m.albedo_texture = mat_pbr["albedo"]
-	mat_m.normal_enabled = true
-	mat_m.normal_texture = mat_pbr["normal"]
-	mat_m.normal_scale = 0.45
-	mat_m.roughness = 0.72
-	mat_m.metallic = 0.18
-	_add_static_box("TestStandMat", Vector3(0.84, 0.012, 0.62), Vector3(BENCH_POS.x, BENCH_TOP_Y + 0.006, BENCH_POS.z), mat_m)
+	# 3-drawer timber tool cabinet under right half of bench
+	_add_box_mesh("DrawerCabinet", Vector3(0.46, 0.50, 0.68), Vector3(BENCH_POS.x + 0.78, 0.50, BENCH_POS.z), dark_wood)
+	for di: int in range(3):
+		var dy: float = 0.64 - float(di) * 0.14
+		_add_box_mesh("DrawerFace_%d" % di, Vector3(0.42, 0.11, 0.022), Vector3(BENCH_POS.x + 0.78, dy, BENCH_POS.z + 0.345), wood_mat)
+		_add_box_mesh("DrawerPull_%d" % di, Vector3(0.10, 0.014, 0.022), Vector3(BENCH_POS.x + 0.78, dy, BENCH_POS.z + 0.365), trim_mat)
 
-	# Bench power strip with glowing red rocker switch
-	_add_box_mesh("PowerStrip", Vector3(0.30, 0.036, 0.068), Vector3(BENCH_POS.x - 0.84, BENCH_TOP_Y + 0.018, BENCH_POS.z - 0.38), iron_mat)
-	var sw_mat: StandardMaterial3D = StandardMaterial3D.new()
-	sw_mat.albedo_color = Color(1.0, 0.22, 0.14)
-	sw_mat.emission_enabled = true
-	sw_mat.emission = Color(1.0, 0.22, 0.12)
-	sw_mat.emission_energy_multiplier = 2.6
-	_add_box_mesh("PowerStripSwitch", Vector3(0.022, 0.016, 0.022), Vector3(BENCH_POS.x - 0.94, BENCH_TOP_Y + 0.040, BENCH_POS.z - 0.38), sw_mat)
+	# Storage boxes under left half
+	var card_mat: StandardMaterial3D = StandardMaterial3D.new()
+	card_mat.albedo_color = Color(0.44, 0.33, 0.21)
+	card_mat.roughness = 0.90
+	var red_box_mat: StandardMaterial3D = StandardMaterial3D.new()
+	red_box_mat.albedo_color = Color(0.50, 0.14, 0.12)
+	red_box_mat.roughness = 0.58
+	_add_box_mesh("CardboardBox", Vector3(0.38, 0.24, 0.32), Vector3(BENCH_POS.x - 0.76, 0.36, BENCH_POS.z + 0.04), card_mat)
+	_add_box_mesh("WoodCrate", Vector3(0.34, 0.18, 0.28), Vector3(BENCH_POS.x - 0.30, 0.33, BENCH_POS.z + 0.08), wood_mat)
+	_add_box_mesh("RedToolChest", Vector3(0.26, 0.22, 0.22), Vector3(BENCH_POS.x + 0.18, 0.35, BENCH_POS.z + 0.06), red_box_mat)
+
+	# Matte green craft/cutting mat with crisp alignment markings (matches reference!)
+	var gmat: StandardMaterial3D = StandardMaterial3D.new()
+	gmat.albedo_texture = ProceduralTextures.make_green_mat_texture(256)
+	gmat.roughness = 0.86
+	gmat.metallic = 0.0
+	_add_static_box("TestStandMat", Vector3(0.84, 0.008, 0.62), Vector3(BENCH_POS.x, BENCH_TOP_Y + 0.004, BENCH_POS.z), gmat)
 
 
 func _build_pendant_lamp() -> void:
 	var cord_mat: StandardMaterial3D = StandardMaterial3D.new()
-	cord_mat.albedo_color = Color(0.06, 0.06, 0.07)
-	var shade_mat: StandardMaterial3D = _make_metal_mat(Color(0.14, 0.22, 0.19), 0.72, 0.36)
+	cord_mat.albedo_color = Color(0.06, 0.06, 0.06)
+	var shade_mat: StandardMaterial3D = _make_metal_mat(Color(0.14, 0.20, 0.16), 0.65, 0.42)
 	var shade_in_mat: StandardMaterial3D = StandardMaterial3D.new()
-	shade_in_mat.albedo_color = Color(0.95, 0.92, 0.86)
+	shade_in_mat.albedo_color = Color(0.96, 0.90, 0.78)
 	shade_in_mat.emission_enabled = true
-	shade_in_mat.emission = Color(1.0, 0.84, 0.60)
-	shade_in_mat.emission_energy_multiplier = 1.6
+	shade_in_mat.emission = Color(1.0, 0.78, 0.46)
+	shade_in_mat.emission_energy_multiplier = 1.5
 	shade_in_mat.cull_mode = BaseMaterial3D.CULL_FRONT
 
-	var lamp_pos: Vector3 = Vector3(BENCH_POS.x, 2.22, BENCH_POS.z + 0.08)
+	var lamp_pos: Vector3 = Vector3(BENCH_POS.x - 0.15, 2.26, BENCH_POS.z + 0.16)
 	var cord: MeshInstance3D = MeshInstance3D.new()
 	var cm: CylinderMesh = CylinderMesh.new()
-	cm.top_radius = 0.008
-	cm.bottom_radius = 0.008
-	cm.height = 0.90
+	cm.top_radius = 0.007
+	cm.bottom_radius = 0.007
+	cm.height = 0.88
 	cord.mesh = cm
 	cord.material_override = cord_mat
-	cord.position = Vector3(lamp_pos.x, 2.67, lamp_pos.z)
+	cord.position = Vector3(lamp_pos.x, 2.70, lamp_pos.z)
 	add_child(cord)
 
 	var shade: MeshInstance3D = MeshInstance3D.new()
 	var sm: CylinderMesh = CylinderMesh.new()
-	sm.top_radius = 0.055
-	sm.bottom_radius = 0.27
-	sm.height = 0.17
+	sm.top_radius = 0.052
+	sm.bottom_radius = 0.25
+	sm.height = 0.155
 	sm.radial_segments = 32
 	sm.cap_bottom = false
 	shade.mesh = sm
@@ -337,196 +320,272 @@ func _build_pendant_lamp() -> void:
 	add_child(shade_inner)
 
 	var bulb_mat: StandardMaterial3D = StandardMaterial3D.new()
-	bulb_mat.albedo_color = Color(1.0, 0.92, 0.76)
+	bulb_mat.albedo_color = Color(1.0, 0.88, 0.64)
 	bulb_mat.emission_enabled = true
-	bulb_mat.emission = Color(1.0, 0.83, 0.56)
-	bulb_mat.emission_energy_multiplier = 4.5
+	bulb_mat.emission = Color(1.0, 0.76, 0.42)
+	bulb_mat.emission_energy_multiplier = 3.8
 	var bulb: MeshInstance3D = MeshInstance3D.new()
 	var bm: SphereMesh = SphereMesh.new()
-	bm.radius = 0.042
-	bm.height = 0.084
+	bm.radius = 0.036
+	bm.height = 0.072
 	bulb.mesh = bm
 	bulb.material_override = bulb_mat
-	bulb.position = lamp_pos + Vector3(0.0, -0.042, 0.0)
+	bulb.position = lamp_pos + Vector3(0.0, -0.04, 0.0)
 	add_child(bulb)
 
-	# Primary warm tungsten key light directly over the rig
+	# Cozy warm amber tungsten key spotlight over the workbench
 	main_spot = SpotLight3D.new()
-	main_spot.light_color = Color(1.0, 0.87, 0.68)
-	main_spot.light_energy = 7.8
+	main_spot.light_color = Color(1.0, 0.80, 0.54)
+	main_spot.light_energy = 7.2
 	main_spot.spot_range = 6.2
-	main_spot.spot_angle = 56.0
-	main_spot.spot_angle_attenuation = 1.15
-	main_spot.light_volumetric_fog_energy = 2.8
+	main_spot.spot_angle = 58.0
+	main_spot.spot_angle_attenuation = 1.25
+	main_spot.light_volumetric_fog_energy = 2.6
 	main_spot.shadow_enabled = true
 	main_spot.shadow_bias = 0.025
 	main_spot.shadow_normal_bias = 1.2
-	main_spot.shadow_blur = 1.6
+	main_spot.shadow_blur = 1.8
 	main_spot.position = lamp_pos + Vector3(0.0, -0.08, 0.0)
 	main_spot.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 	add_child(main_spot)
 
-	# Grazing cool rim light from back-left to pop glass rims, metallic edges & sparks
+	# Soft cool twilight rim bounce separating glass rims & chrome tools
 	rim_spot = SpotLight3D.new()
-	rim_spot.light_color = Color(0.62, 0.82, 1.0)
-	rim_spot.light_energy = 4.2
-	rim_spot.spot_range = 4.8
-	rim_spot.spot_angle = 44.0
+	rim_spot.light_color = Color(0.56, 0.74, 0.96)
+	rim_spot.light_energy = 2.2
+	rim_spot.spot_range = 5.0
+	rim_spot.spot_angle = 52.0
 	rim_spot.shadow_enabled = false
 	add_child(rim_spot)
-	rim_spot.look_at_from_position(Vector3(-1.35, 1.85, -2.15), Vector3(0.0, BENCH_TOP_Y + 0.16, BENCH_POS.z), Vector3.UP)
+	rim_spot.look_at_from_position(Vector3(1.85, 1.95, -1.95), Vector3(0.0, BENCH_TOP_Y + 0.16, BENCH_POS.z), Vector3.UP)
 
-	# Gentle cool ceiling tube bounce fill so room corners remain readable
+	# Subtle warm-neutral ceiling bounce so shadows stay readable yet atmospheric
 	fill_light = OmniLight3D.new()
-	fill_light.light_color = Color(0.70, 0.82, 1.0)
-	fill_light.light_energy = 1.45
-	fill_light.omni_range = 7.5
-	fill_light.position = Vector3(0.2, 2.75, 0.35)
+	fill_light.light_color = Color(0.76, 0.78, 0.86)
+	fill_light.light_energy = 0.78
+	fill_light.omni_range = 7.2
+	fill_light.position = Vector3(0.4, 2.7, 0.35)
 	add_child(fill_light)
 
 
+func _build_swing_desk_lamp() -> void:
+	# Articulated swing-arm workbench lamp on right side of bench (direct nod to reference!)
+	var arm_mat: StandardMaterial3D = _make_metal_mat(Color(0.20, 0.22, 0.24), 0.85, 0.38)
+	var shade_mat: StandardMaterial3D = _make_metal_mat(Color(0.68, 0.62, 0.50), 0.45, 0.46)
+	var base_pos: Vector3 = Vector3(BENCH_POS.x + 1.06, BENCH_TOP_Y, BENCH_POS.z - 0.36)
+
+	_add_cyl_mesh("DeskLampBase", 0.068, 0.024, base_pos + Vector3(0.0, 0.012, 0.0), arm_mat)
+	_add_seg(base_pos + Vector3(0.0, 0.02, 0.0), base_pos + Vector3(0.08, 0.36, -0.02), 0.008, arm_mat)
+	_add_seg(base_pos + Vector3(0.08, 0.36, -0.02), base_pos + Vector3(-0.34, 0.60, 0.14), 0.007, arm_mat)
+
+	var head_pos: Vector3 = base_pos + Vector3(-0.36, 0.58, 0.16)
+	var head: MeshInstance3D = MeshInstance3D.new()
+	var hm: CylinderMesh = CylinderMesh.new()
+	hm.top_radius = 0.032
+	hm.bottom_radius = 0.075
+	hm.height = 0.11
+	hm.cap_bottom = false
+	head.mesh = hm
+	head.material_override = shade_mat
+	head.position = head_pos
+	head.rotation_degrees = Vector3(14.0, 0.0, 42.0)
+	add_child(head)
+
+	desk_spot = SpotLight3D.new()
+	desk_spot.light_color = Color(1.0, 0.82, 0.52)
+	desk_spot.light_energy = 3.2
+	desk_spot.spot_range = 2.8
+	desk_spot.spot_angle = 46.0
+	desk_spot.shadow_enabled = false
+	add_child(desk_spot)
+	desk_spot.look_at_from_position(head_pos + Vector3(-0.04, -0.04, 0.02), Vector3(BENCH_POS.x + 0.18, BENCH_TOP_Y + 0.08, BENCH_POS.z + 0.05), Vector3.UP)
+
+
 func _build_pegboard_and_tools() -> void:
+	# Warm dark walnut-brown masonite pegboard (matches references!)
 	var peg_pbr: Dictionary = ProceduralTextures.make_pegboard_pbr(128)
 	var peg_mat: StandardMaterial3D = StandardMaterial3D.new()
 	peg_mat.albedo_texture = peg_pbr["albedo"]
 	peg_mat.normal_enabled = true
 	peg_mat.normal_texture = peg_pbr["normal"]
-	peg_mat.normal_scale = 1.2
-	peg_mat.uv1_scale = Vector3(11.75, 5.4, 1.0)
-	peg_mat.metallic = 0.42
-	peg_mat.roughness = 0.62
+	peg_mat.normal_scale = 1.15
+	peg_mat.uv1_scale = Vector3(9.5, 4.6, 1.0)
+	peg_mat.metallic = 0.08
+	peg_mat.roughness = 0.82
 
-	var frame_mat: StandardMaterial3D = _make_metal_mat(Color(0.14, 0.15, 0.17), 0.85, 0.42)
-	var chrome_mat: StandardMaterial3D = _make_metal_mat(Color(0.78, 0.80, 0.83), 0.96, 0.20)
+	var frame_mat: StandardMaterial3D = StandardMaterial3D.new()
+	frame_mat.albedo_color = Color(0.18, 0.12, 0.08)
+	frame_mat.roughness = 0.78
+	var chrome_mat: StandardMaterial3D = _make_metal_mat(Color(0.76, 0.78, 0.80), 0.94, 0.24)
 	var red_handle: StandardMaterial3D = StandardMaterial3D.new()
-	red_handle.albedo_color = Color(0.74, 0.16, 0.14)
-	red_handle.roughness = 0.42
+	red_handle.albedo_color = Color(0.68, 0.16, 0.12)
+	red_handle.roughness = 0.50
 	var yellow_handle: StandardMaterial3D = StandardMaterial3D.new()
-	yellow_handle.albedo_color = Color(0.86, 0.64, 0.12)
-	yellow_handle.roughness = 0.40
+	yellow_handle.albedo_color = Color(0.84, 0.62, 0.14)
+	yellow_handle.roughness = 0.48
 
-	_add_box_mesh("Pegboard", Vector3(2.35, 1.08, 0.025), Vector3(0.0, 1.62, -2.375), peg_mat)
-	# Frame rails
-	_add_box_mesh("PegTop", Vector3(2.41, 0.035, 0.045), Vector3(0.0, 2.17, -2.37), frame_mat)
-	_add_box_mesh("PegBot", Vector3(2.41, 0.035, 0.045), Vector3(0.0, 1.07, -2.37), frame_mat)
-	_add_box_mesh("PegL", Vector3(0.035, 1.12, 0.045), Vector3(-1.19, 1.62, -2.37), frame_mat)
-	_add_box_mesh("PegR", Vector3(0.035, 1.12, 0.045), Vector3(1.19, 1.62, -2.37), frame_mat)
+	_add_box_mesh("Pegboard", Vector3(1.90, 0.92, 0.022), Vector3(-0.08, 1.56, -2.375), peg_mat)
+	_add_box_mesh("PegTop", Vector3(1.96, 0.032, 0.038), Vector3(-0.08, 2.03, -2.37), frame_mat)
+	_add_box_mesh("PegBot", Vector3(1.96, 0.032, 0.038), Vector3(-0.08, 1.09, -2.37), frame_mat)
+	_add_box_mesh("PegL", Vector3(0.032, 0.96, 0.038), Vector3(-1.04, 1.56, -2.37), frame_mat)
+	_add_box_mesh("PegR", Vector3(0.032, 0.96, 0.038), Vector3(0.88, 1.56, -2.37), frame_mat)
 
-	# Row of chrome combination wrenches on left side of pegboard
-	for i: int in range(5):
-		var wx: float = -1.04 + float(i) * 0.078
-		var wh: float = 0.28 - float(i) * 0.032
-		_add_box_mesh("Wrench_%d" % i, Vector3(0.018, wh, 0.008), Vector3(wx, 1.72 - float(i) * 0.014, -2.345), chrome_mat)
-		_add_box_mesh("WrenchHead_%d" % i, Vector3(0.036, 0.036, 0.010), Vector3(wx, 1.72 - float(i) * 0.014 + wh * 0.5, -2.345), chrome_mat)
+	# Row of chrome combination wrenches (left side)
+	for i: int in range(6):
+		var wx: float = -0.88 + float(i) * 0.072
+		var wh: float = 0.30 - float(i) * 0.028
+		_add_box_mesh("Wrench_%d" % i, Vector3(0.017, wh, 0.008), Vector3(wx, 1.72 - float(i) * 0.014, -2.348), chrome_mat)
+		_add_box_mesh("WrenchHead_%d" % i, Vector3(0.034, 0.034, 0.010), Vector3(wx, 1.72 - float(i) * 0.014 + wh * 0.5, -2.348), chrome_mat)
 
-	# Screwdriver rack below wrenches
-	for j: int in range(4):
-		var sx: float = -1.02 + float(j) * 0.072
+	# Hacksaw hanging horizontally beneath wrenches
+	_add_box_mesh("HacksawTop", Vector3(0.38, 0.012, 0.010), Vector3(-0.68, 1.40, -2.345), chrome_mat)
+	_add_box_mesh("HacksawBlade", Vector3(0.36, 0.008, 0.004), Vector3(-0.68, 1.31, -2.345), chrome_mat)
+	_add_box_mesh("HacksawHandle", Vector3(0.042, 0.11, 0.022), Vector3(-0.86, 1.35, -2.345), red_handle)
+
+	# Screwdriver rack (center-right)
+	_add_box_mesh("SDRack", Vector3(0.42, 0.022, 0.04), Vector3(0.24, 1.74, -2.345), frame_mat)
+	for j: int in range(5):
+		var sx: float = 0.08 + float(j) * 0.078
 		var hmat: StandardMaterial3D = red_handle if (j % 2 == 0) else yellow_handle
-		_add_box_mesh("SDHandle_%d" % j, Vector3(0.026, 0.095, 0.026), Vector3(sx, 1.38, -2.342), hmat)
-		_add_box_mesh("SDShaft_%d" % j, Vector3(0.006, 0.14, 0.006), Vector3(sx, 1.26, -2.342), chrome_mat)
+		_add_box_mesh("SDHandle_%d" % j, Vector3(0.024, 0.095, 0.024), Vector3(sx, 1.78, -2.340), hmat)
+		_add_box_mesh("SDShaft_%d" % j, Vector3(0.006, 0.15, 0.006), Vector3(sx, 1.66, -2.340), chrome_mat)
 
-	# Safety label enamel plate on center top rail of pegboard
-	var sign_lbl: Label3D = Label3D.new()
-	sign_lbl.text = "СТЕНД 1 · РЕЗОНАТОР ГЕЛЬМГОЛЬЦА"
-	sign_lbl.font_size = 24
-	sign_lbl.pixel_size = 0.0020
-	sign_lbl.modulate = Color(0.98, 0.80, 0.36)
-	sign_lbl.outline_modulate = Color(0.04, 0.04, 0.05)
-	sign_lbl.outline_size = 6
-	sign_lbl.position = Vector3(0.0, 2.04, -2.34)
-	add_child(sign_lbl)
+	# Red-handled pliers & claw hammer on right side of pegboard
+	_add_box_mesh("PliersA", Vector3(0.016, 0.14, 0.014), Vector3(0.18, 1.32, -2.345), red_handle)
+	_add_box_mesh("PliersB", Vector3(0.016, 0.14, 0.014), Vector3(0.22, 1.32, -2.345), red_handle)
+	_add_box_mesh("HammerShaft", Vector3(0.024, 0.28, 0.016), Vector3(0.62, 1.38, -2.345), frame_mat)
+	_add_box_mesh("HammerHead", Vector3(0.11, 0.036, 0.032), Vector3(0.62, 1.52, -2.345), chrome_mat)
 
-	var warn_plate: StandardMaterial3D = StandardMaterial3D.new()
-	warn_plate.albedo_color = Color(0.10, 0.12, 0.14)
-	warn_plate.roughness = 0.40
-	warn_plate.metallic = 0.45
-	_add_box_mesh("SignPlate", Vector3(0.86, 0.11, 0.012), Vector3(0.0, 2.04, -2.355), warn_plate)
+	# Hanging coil of copper wire on back wall to the left of pegboard (iconic prop!)
+	var copper_mat: StandardMaterial3D = _make_metal_mat(Color(0.84, 0.44, 0.20), 0.92, 0.28)
+	var coil: MeshInstance3D = MeshInstance3D.new()
+	var ct: TorusMesh = TorusMesh.new()
+	ct.inner_radius = 0.10
+	ct.outer_radius = 0.125
+	coil.mesh = ct
+	coil.material_override = copper_mat
+	coil.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	coil.position = Vector3(-1.46, 1.56, -2.36)
+	add_child(coil)
 
 
-func _build_blueprint_board() -> void:
-	# Centered framed Helmholtz schematic mounted cleanly between pegboard tools & right HUD
-	var frame_mat: StandardMaterial3D = _make_metal_mat(Color(0.22, 0.23, 0.26), 0.85, 0.38)
+func _build_overhead_shelf() -> void:
+	# Warm timber shelf directly above pegboard stocked with tins, cans & jars
+	var wood_pbr: Dictionary = ProceduralTextures.make_wood_pbr(256, 109)
+	var wood_mat: StandardMaterial3D = StandardMaterial3D.new()
+	wood_mat.albedo_texture = wood_pbr["albedo"]
+	wood_mat.roughness = 0.80
+	var iron_mat: StandardMaterial3D = _make_metal_mat(Color(0.14, 0.15, 0.16), 0.85, 0.45)
+
+	_add_box_mesh("WallShelf", Vector3(2.02, 0.038, 0.26), Vector3(-0.08, 2.24, -2.26), wood_mat)
+	_add_box_mesh("ShelfBracketL", Vector3(0.025, 0.16, 0.22), Vector3(-0.92, 2.16, -2.28), iron_mat)
+	_add_box_mesh("ShelfBracketR", Vector3(0.025, 0.16, 0.22), Vector3(0.76, 2.16, -2.28), iron_mat)
+
+	var tin_cols: Array[Color] = [
+		Color(0.68, 0.70, 0.72), Color(0.62, 0.18, 0.14), Color(0.20, 0.34, 0.28),
+		Color(0.56, 0.38, 0.20), Color(0.72, 0.42, 0.14), Color(0.54, 0.56, 0.58),
+	]
+	for i: int in range(tin_cols.size()):
+		var tm: StandardMaterial3D = _make_metal_mat(tin_cols[i], 0.55 if i % 2 == 1 else 0.88, 0.42)
+		var h: float = 0.15 + float(i % 3) * 0.045
+		_add_cyl_mesh("ShelfTin_%d" % i, 0.052, h, Vector3(-0.80 + float(i) * 0.28, 2.26 + h * 0.5, -2.25), tm)
+
+
+func _build_blueprint_and_calendar() -> void:
+	# «НОЯБРЬ» wall calendar + vintage cream «ПУЛЬСИРУЮЩИЙ ВРД» schematic poster (right of pegboard!)
+	var cal_mat: StandardMaterial3D = StandardMaterial3D.new()
+	cal_mat.albedo_texture = ProceduralTextures.make_calendar_texture(128, 160)
+	cal_mat.roughness = 0.78
+	var cal_mi: MeshInstance3D = MeshInstance3D.new()
+	var cqm: QuadMesh = QuadMesh.new()
+	cqm.size = Vector2(0.24, 0.32)
+	cal_mi.mesh = cqm
+	cal_mi.material_override = cal_mat
+	cal_mi.position = Vector3(1.12, 1.76, -2.382)
+	add_child(cal_mi)
+
 	var board_mat: StandardMaterial3D = StandardMaterial3D.new()
 	board_mat.albedo_texture = ProceduralTextures.make_schematic_board_texture(320, 180)
-	board_mat.roughness = 0.52
-
-	_add_box_mesh("BlueprintFrame", Vector3(0.76, 0.44, 0.020), Vector3(-0.08, 1.66, -2.355), frame_mat)
-	var quad_mi: MeshInstance3D = MeshInstance3D.new()
-	quad_mi.name = "BlueprintFace"
+	board_mat.roughness = 0.74
 	var qm: QuadMesh = QuadMesh.new()
-	qm.size = Vector2(0.70, 0.39)
-	quad_mi.mesh = qm
-	quad_mi.material_override = board_mat
-	quad_mi.position = Vector3(-0.08, 1.66, -2.342)
-	add_child(quad_mi)
+	qm.size = Vector2(0.68, 0.40)
+	var poster: MeshInstance3D = MeshInstance3D.new()
+	poster.name = "BlueprintFace"
+	poster.mesh = qm
+	poster.material_override = board_mat
+	poster.position = Vector3(1.68, 1.74, -2.382)
+	add_child(poster)
 
-	var formula_lbl: Label3D = Label3D.new()
-	formula_lbl.text = "f = (c / 2π) · √(A / V·Lэфф)  |  ОПАСНОСТЬ: ТЕРМОШОК СТЕКЛА"
-	formula_lbl.font_size = 15
-	formula_lbl.pixel_size = 0.0014
-	formula_lbl.modulate = Color(0.86, 0.94, 1.0)
-	formula_lbl.outline_modulate = Color(0.02, 0.04, 0.08)
-	formula_lbl.outline_size = 4
-	formula_lbl.position = Vector3(-0.08, 1.38, -2.336)
-	add_child(formula_lbl)
+	var title_lbl: Label3D = Label3D.new()
+	title_lbl.text = "ПУЛЬСИРУЮЩИЙ ВРД · ГЕЛЬМГОЛЬЦ"
+	title_lbl.font_size = 15
+	title_lbl.pixel_size = 0.0014
+	title_lbl.modulate = Color(0.14, 0.14, 0.16)
+	title_lbl.position = Vector3(1.68, 1.89, -2.378)
+	add_child(title_lbl)
 
 
-func _build_open_steel_shelf() -> void:
-	# Open industrial shelving unit on the left (replaces flat grey cube)
-	var steel_mat: StandardMaterial3D = _make_metal_mat(Color(0.20, 0.22, 0.25), 0.84, 0.42)
-	var base_pos: Vector3 = Vector3(-2.35, 0.0, -1.92)
-	var w: float = 1.06
-	var d: float = 0.44
-	var h: float = 1.78
+func _build_workshop_story_props() -> void:
+	# 1. Red industrial gas cylinder beside left leg of workbench
+	var red_cyl: StandardMaterial3D = _make_metal_mat(Color(0.58, 0.14, 0.12), 0.38, 0.48)
+	var brass_mat: StandardMaterial3D = _make_metal_mat(Color(0.82, 0.62, 0.24), 0.92, 0.28)
+	_add_cyl_mesh("GasCylinder", 0.125, 0.72, Vector3(-1.42, 0.36, -1.62), red_cyl)
+	var dome: MeshInstance3D = MeshInstance3D.new()
+	var sm: SphereMesh = SphereMesh.new()
+	sm.radius = 0.125
+	sm.height = 0.16
+	dome.mesh = sm
+	dome.material_override = red_cyl
+	dome.position = Vector3(-1.42, 0.72, -1.62)
+	add_child(dome)
+	_add_cyl_mesh("GasValve", 0.025, 0.09, Vector3(-1.42, 0.83, -1.62), brass_mat)
 
-	# Solid invisible collision volume around rack so player never walks inside
-	var sb: StaticBody3D = StaticBody3D.new()
-	sb.position = Vector3(base_pos.x, h * 0.5, base_pos.z)
-	var col: CollisionShape3D = CollisionShape3D.new()
-	var sh: BoxShape3D = BoxShape3D.new()
-	sh.size = Vector3(w, h, d)
-	col.shape = sh
-	sb.add_child(col)
-	add_child(sb)
+	# 2. Blue cast-iron bench vise on front-left edge of bench
+	var vise_blue: StandardMaterial3D = _make_metal_mat(Color(0.16, 0.26, 0.46), 0.42, 0.46)
+	var steel_mat: StandardMaterial3D = _make_metal_mat(Color(0.68, 0.70, 0.72), 0.92, 0.26)
+	var vx: float = BENCH_POS.x - 1.06
+	var vz: float = BENCH_POS.z + 0.30
+	_add_box_mesh("ViseBase", Vector3(0.15, 0.06, 0.16), Vector3(vx, BENCH_TOP_Y + 0.03, vz), vise_blue)
+	_add_box_mesh("ViseJawF", Vector3(0.12, 0.10, 0.035), Vector3(vx, BENCH_TOP_Y + 0.09, vz + 0.055), vise_blue)
+	_add_box_mesh("ViseJawB", Vector3(0.12, 0.10, 0.035), Vector3(vx, BENCH_TOP_Y + 0.09, vz - 0.045), vise_blue)
+	_add_cyl_mesh("ViseScrew", 0.012, 0.16, Vector3(vx, BENCH_TOP_Y + 0.055, vz + 0.11), steel_mat).rotation_degrees = Vector3(90.0, 0.0, 0.0)
 
-	for sx: float in [-0.5, 0.5]:
-		for sz: float in [-0.5, 0.5]:
-			_add_box_mesh("ShelfPost", Vector3(0.036, h, 0.036), Vector3(base_pos.x + sx * (w - 0.04), h * 0.5, base_pos.z + sz * (d - 0.04)), steel_mat)
-	for sy: float in [0.16, 0.72, 1.26, 1.74]:
-		_add_box_mesh("ShelfDeck", Vector3(w, 0.024, d), Vector3(base_pos.x, sy, base_pos.z), steel_mat)
+	# 3. Red fuel jerrycan resting behind left-center vessels on bench
+	var jerry_mat: StandardMaterial3D = _make_metal_mat(Color(0.62, 0.13, 0.10), 0.32, 0.40)
+	_add_box_mesh("BenchJerrycan", Vector3(0.11, 0.15, 0.072), Vector3(BENCH_POS.x - 0.34, BENCH_TOP_Y + 0.075, BENCH_POS.z - 0.24), jerry_mat)
+	_add_box_mesh("BenchJerrySpout", Vector3(0.022, 0.028, 0.022), Vector3(BENCH_POS.x - 0.30, BENCH_TOP_Y + 0.16, BENCH_POS.z - 0.24), brass_mat)
 
-	# Stocked props: blue steel toolbox, red extinguisher canister, spare tin drums, amber bottle
-	var blue_mat: StandardMaterial3D = _make_metal_mat(Color(0.16, 0.34, 0.62), 0.55, 0.36)
-	var red_mat: StandardMaterial3D = _make_metal_mat(Color(0.70, 0.14, 0.12), 0.48, 0.34)
-	var tin_mat: StandardMaterial3D = _make_metal_mat(Color(0.68, 0.70, 0.72), 0.92, 0.28)
-	var amber_glass: StandardMaterial3D = StandardMaterial3D.new()
-	amber_glass.albedo_color = Color(0.68, 0.36, 0.08, 0.72)
-	amber_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	amber_glass.roughness = 0.08
-
-	_add_box_mesh("Toolbox", Vector3(0.42, 0.18, 0.24), Vector3(base_pos.x - 0.20, 0.82, base_pos.z), blue_mat)
-	_add_cyl_mesh("Extinguisher", 0.068, 0.44, Vector3(base_pos.x + 0.32, 0.39, base_pos.z), red_mat)
-	_add_cyl_mesh("SpareDrum1", 0.082, 0.22, Vector3(base_pos.x - 0.24, 1.38, base_pos.z), tin_mat)
-	_add_cyl_mesh("SpareDrum2", 0.068, 0.19, Vector3(base_pos.x + 0.04, 1.365, base_pos.z + 0.03), tin_mat)
-	_add_cyl_mesh("AmberBottle", 0.052, 0.21, Vector3(base_pos.x + 0.28, 1.375, base_pos.z), amber_glass)
+	# 4. Small reagent bottles (amber ethanol / white methanol / dark kerosene) on right edge
+	var amber: StandardMaterial3D = StandardMaterial3D.new()
+	amber.albedo_color = Color(0.52, 0.24, 0.06, 0.88)
+	amber.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	amber.roughness = 0.14
+	var hdpe: StandardMaterial3D = StandardMaterial3D.new()
+	hdpe.albedo_color = Color(0.84, 0.84, 0.82)
+	hdpe.roughness = 0.58
+	var cap_blk: StandardMaterial3D = StandardMaterial3D.new()
+	cap_blk.albedo_color = Color(0.10, 0.10, 0.11)
+	cap_blk.roughness = 0.52
+	_add_cyl_mesh("ReagentAmber", 0.032, 0.13, Vector3(BENCH_POS.x + 0.94, BENCH_TOP_Y + 0.065, BENCH_POS.z + 0.14), amber)
+	_add_cyl_mesh("ReagentAmberCap", 0.015, 0.022, Vector3(BENCH_POS.x + 0.94, BENCH_TOP_Y + 0.14, BENCH_POS.z + 0.14), cap_blk)
+	_add_cyl_mesh("ReagentWhite", 0.030, 0.12, Vector3(BENCH_POS.x + 1.03, BENCH_TOP_Y + 0.060, BENCH_POS.z + 0.20), hdpe)
+	_add_cyl_mesh("ReagentWhiteCap", 0.014, 0.020, Vector3(BENCH_POS.x + 1.03, BENCH_TOP_Y + 0.13, BENCH_POS.z + 0.20), cap_blk)
 
 
 func _build_benchtop_oscilloscope() -> void:
-	# Decorative vintage benchtop analog oscilloscope prop on far right of bench
-	var body_mat: StandardMaterial3D = _make_metal_mat(Color(0.24, 0.27, 0.30), 0.45, 0.48)
-	var bezel_mat: StandardMaterial3D = _make_metal_mat(Color(0.11, 0.12, 0.14), 0.35, 0.55)
-	var knob_mat: StandardMaterial3D = _make_metal_mat(Color(0.76, 0.78, 0.80), 0.90, 0.28)
+	# Compact vintage benchtop CRT oscilloscope tucked cleanly on back-right of bench
+	var body_mat: StandardMaterial3D = _make_metal_mat(Color(0.20, 0.22, 0.24), 0.42, 0.52)
+	var bezel_mat: StandardMaterial3D = _make_metal_mat(Color(0.10, 0.11, 0.12), 0.35, 0.55)
+	var knob_mat: StandardMaterial3D = _make_metal_mat(Color(0.74, 0.72, 0.68), 0.85, 0.32)
 
-	var root_pos: Vector3 = Vector3(BENCH_POS.x + 0.90, BENCH_TOP_Y + 0.135, BENCH_POS.z - 0.16)
 	var scope_node: Node3D = Node3D.new()
-	scope_node.position = root_pos
-	scope_node.rotation_degrees = Vector3(0.0, -26.0, 0.0)
+	scope_node.position = Vector3(BENCH_POS.x + 0.78, BENCH_TOP_Y + 0.115, BENCH_POS.z - 0.24)
+	scope_node.rotation_degrees = Vector3(0.0, -24.0, 0.0)
 	add_child(scope_node)
 
 	var body: MeshInstance3D = MeshInstance3D.new()
 	var bm: BoxMesh = BoxMesh.new()
-	bm.size = Vector3(0.32, 0.22, 0.28)
+	bm.size = Vector3(0.30, 0.21, 0.25)
 	body.mesh = bm
 	body.material_override = body_mat
 	scope_node.add_child(body)
@@ -536,61 +595,64 @@ func _build_benchtop_oscilloscope() -> void:
 	screen_mat.albedo_texture = crt_tex
 	screen_mat.emission_enabled = true
 	screen_mat.emission_texture = crt_tex
-	screen_mat.emission_energy_multiplier = 1.65
-	screen_mat.roughness = 0.12
+	screen_mat.emission_energy_multiplier = 1.35
+	screen_mat.roughness = 0.14
 	var crt: MeshInstance3D = MeshInstance3D.new()
 	var cm: BoxMesh = BoxMesh.new()
-	cm.size = Vector3(0.16, 0.11, 0.012)
+	cm.size = Vector3(0.15, 0.105, 0.010)
 	crt.mesh = cm
 	crt.material_override = screen_mat
-	crt.position = Vector3(-0.055, 0.015, 0.138)
+	crt.position = Vector3(-0.052, 0.014, 0.125)
 	scope_node.add_child(crt)
 
 	var bezel: MeshInstance3D = MeshInstance3D.new()
 	var bzm: BoxMesh = BoxMesh.new()
-	bzm.size = Vector3(0.18, 0.13, 0.010)
+	bzm.size = Vector3(0.17, 0.125, 0.008)
 	bezel.mesh = bzm
 	bezel.material_override = bezel_mat
-	bezel.position = Vector3(-0.055, 0.015, 0.135)
+	bezel.position = Vector3(-0.052, 0.014, 0.122)
 	scope_node.add_child(bezel)
 
-	for ky: float in [0.05, 0.0, -0.05]:
-		for kx: float in [0.075, 0.12]:
+	for ky: float in [0.048, 0.0, -0.048]:
+		for kx: float in [0.072, 0.114]:
 			var knob: MeshInstance3D = MeshInstance3D.new()
 			var km: CylinderMesh = CylinderMesh.new()
-			km.top_radius = 0.013
-			km.bottom_radius = 0.015
+			km.top_radius = 0.012
+			km.bottom_radius = 0.014
 			km.height = 0.018
 			knob.mesh = km
 			knob.material_override = knob_mat
 			knob.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-			knob.position = Vector3(kx, ky, 0.145)
+			knob.position = Vector3(kx, ky, 0.130)
 			scope_node.add_child(knob)
 
 
-func _build_moonlit_window() -> void:
-	# Frosted night-blue industrial window on the right wall for natural depth & cool rim fill
-	var frame_mat: StandardMaterial3D = _make_metal_mat(Color(0.12, 0.13, 0.15), 0.78, 0.45)
+func _build_sunset_window() -> void:
+	# Golden-hour industrial window on the LEFT wall casting warm amber rays across the bench (matches ref!)
+	var frame_mat: StandardMaterial3D = _make_metal_mat(Color(0.16, 0.13, 0.11), 0.55, 0.62)
 	var pane_mat: StandardMaterial3D = StandardMaterial3D.new()
-	pane_mat.albedo_color = Color(0.24, 0.42, 0.72)
+	pane_mat.albedo_color = Color(0.95, 0.68, 0.42)
 	pane_mat.emission_enabled = true
-	pane_mat.emission = Color(0.20, 0.42, 0.78)
-	pane_mat.emission_energy_multiplier = 1.45
+	pane_mat.emission = Color(0.96, 0.66, 0.36)
+	pane_mat.emission_energy_multiplier = 2.0
 	pane_mat.roughness = 0.18
 
-	_add_box_mesh("WinPane", Vector3(0.02, 1.05, 1.45), Vector3(3.185, 1.80, -0.55), pane_mat)
-	_add_box_mesh("WinTop", Vector3(0.07, 0.06, 1.56), Vector3(3.17, 2.34, -0.55), frame_mat)
-	_add_box_mesh("WinBot", Vector3(0.10, 0.06, 1.58), Vector3(3.16, 1.26, -0.55), frame_mat)
-	_add_box_mesh("WinMullionV", Vector3(0.05, 1.08, 0.04), Vector3(3.17, 1.80, -0.55), frame_mat)
-	_add_box_mesh("WinMullionH", Vector3(0.05, 0.04, 1.48), Vector3(3.17, 1.80, -0.55), frame_mat)
+	_add_box_mesh("WinPane", Vector3(0.02, 1.18, 1.85), Vector3(-3.185, 1.88, -0.85), pane_mat)
+	_add_box_mesh("WinTop", Vector3(0.08, 0.07, 1.96), Vector3(-3.16, 2.48, -0.85), frame_mat)
+	_add_box_mesh("WinBot", Vector3(0.14, 0.07, 1.98), Vector3(-3.15, 1.28, -0.85), frame_mat)
+	_add_box_mesh("WinMullionV", Vector3(0.06, 1.20, 0.045), Vector3(-3.16, 1.88, -0.85), frame_mat)
+	_add_box_mesh("WinMullionH", Vector3(0.06, 0.045, 1.86), Vector3(-3.16, 1.96, -0.85), frame_mat)
 
 	window_light = SpotLight3D.new()
-	window_light.light_color = Color(0.45, 0.68, 1.0)
-	window_light.light_energy = 2.6
-	window_light.spot_range = 6.5
-	window_light.spot_angle = 50.0
+	window_light.light_color = Color(1.0, 0.72, 0.42)
+	window_light.light_energy = 8.5
+	window_light.spot_range = 8.0
+	window_light.spot_angle = 58.0
+	window_light.light_volumetric_fog_energy = 3.2
+	window_light.shadow_enabled = true
+	window_light.shadow_blur = 2.2
 	add_child(window_light)
-	window_light.look_at_from_position(Vector3(3.02, 1.82, -0.55), Vector3(0.0, 0.90, -1.55), Vector3.UP)
+	window_light.look_at_from_position(Vector3(-2.98, 1.92, -0.85), Vector3(0.25, 0.86, -1.62), Vector3.UP)
 
 
 func _make_metal_mat(col: Color, metallic: float, rough: float) -> StandardMaterial3D:
@@ -600,8 +662,28 @@ func _make_metal_mat(col: Color, metallic: float, rough: float) -> StandardMater
 	m.roughness = rough
 	m.normal_enabled = true
 	m.normal_texture = ProceduralTextures.make_brushed_metal_normal(128)
-	m.normal_scale = 0.25
+	m.normal_scale = 0.20
 	return m
+
+
+func _add_seg(a: Vector3, b: Vector3, r: float, mat: Material) -> void:
+	var dir: Vector3 = b - a
+	var length: float = dir.length()
+	if length < 0.001:
+		return
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	var cm: CylinderMesh = CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = length
+	mi.mesh = cm
+	mi.material_override = mat
+	var y_axis: Vector3 = dir.normalized()
+	var ref_up: Vector3 = Vector3.FORWARD if absf(y_axis.dot(Vector3.UP)) > 0.98 else Vector3.UP
+	var x_axis: Vector3 = ref_up.cross(y_axis).normalized()
+	var z_axis: Vector3 = x_axis.cross(y_axis).normalized()
+	mi.transform = Transform3D(Basis(x_axis, y_axis, z_axis), (a + b) * 0.5)
+	add_child(mi)
 
 
 func _add_box_mesh(node_name: String, size: Vector3, pos: Vector3, mat: Material) -> void:
@@ -615,7 +697,7 @@ func _add_box_mesh(node_name: String, size: Vector3, pos: Vector3, mat: Material
 	add_child(mi)
 
 
-func _add_cyl_mesh(node_name: String, r: float, h: float, pos: Vector3, mat: Material) -> void:
+func _add_cyl_mesh(node_name: String, r: float, h: float, pos: Vector3, mat: Material) -> MeshInstance3D:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.name = node_name
 	var cm: CylinderMesh = CylinderMesh.new()
@@ -627,6 +709,7 @@ func _add_cyl_mesh(node_name: String, r: float, h: float, pos: Vector3, mat: Mat
 	mi.material_override = mat
 	mi.position = pos
 	add_child(mi)
+	return mi
 
 
 func _add_static_box(node_name: String, size: Vector3, pos: Vector3, mat: Material) -> void:

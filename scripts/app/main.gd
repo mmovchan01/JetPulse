@@ -63,13 +63,21 @@ func _ready() -> void:
 	add_child(hud)
 	_connect_hud_signals()
 
-	player.set_input_locked(false)
-	player.call_deferred("request_mouse_capture")
-	hud.push_toast("Соберите стенд: крепление, сосуд и крышку (ЛКМ / F / G или [%s] → Стенд)." % hud.get_action_key_label(&"pause"))
+	player.set_input_locked(true)
+	time_control.paused = true
+	hud.welcome_dismissed.connect(func() -> void:
+		if not hud._overlay.visible and not hud._summary_modal.visible:
+			player.set_input_locked(false)
+			time_control.paused = false
+			player.call_deferred("request_mouse_capture")
+	)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
+		if hud.is_welcome_open():
+			hud.hide_welcome_screen()
+			return
 		if hud._summary_modal.visible:
 			hud.hide_summary_screen()
 			player.set_input_locked(false)

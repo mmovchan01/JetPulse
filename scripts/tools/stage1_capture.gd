@@ -42,6 +42,18 @@ func _run_sequence() -> void:
 	app.workshop.apply_quality_preset(2)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+	# 0. Capture welcoming onboarding screen over live sunlit golden-hour workshop
+	app.player.global_position = Vector3(-0.32, 0.05, -0.22)
+	app.player.force_crouch_state(false, true)
+	app.player.set_view_angles(-0.22, -0.24)
+	await _wait_frames(8)
+	_save_png(abs_dir + "/stage1_00_welcome.png")
+	app.hud.hide_welcome_screen()
+	await _wait_frames(1)
+	app.player.set_input_locked(true)
+	app.time_control.paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
 	# 1. Mission 1 representative run: assemble Aluminum Can -> run > 5.5 s (unlocks sandbox!)
 	app.sim.set_assembly(true, true, true)
 	app.sim.set_vessel_type(JamJarParams.VesselType.ALUMINUM_CAN, true)
@@ -96,7 +108,7 @@ func _run_sequence() -> void:
 	await _wait_frames(8)
 	_save_png(abs_dir + "/stage1_05_mission_complete.png")
 
-	print("Saved 5 Stage 1 screenshots to " + abs_dir)
+	print("Saved 6 Stage 1 screenshots to " + abs_dir)
 	app.queue_free()
 	await _wait_frames(2)
 	quit(0)
