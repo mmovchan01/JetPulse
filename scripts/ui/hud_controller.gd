@@ -28,6 +28,7 @@ signal strobe_phase_changed(deg: float)
 signal quality_selected(preset: int)
 signal volume_changed(vol: float)
 signal glass_explanation_confirmed
+signal debrief_visibility_changed(visible: bool)
 signal sandbox_start_requested
 signal quit_requested
 
@@ -392,7 +393,8 @@ func update_hud(
 
 	_osc.update_waveforms(dp_hist, v_hist, thrust_hist, wall_c_hist, tc.strobe_enabled, tc.strobe_phase_deg)
 
-	# Failure debrief card (stays open until user clicks «Понятно»)
+	# Failure debrief card (stays open until user clicks «Понятно» — unlocks cursor automatically!)
+	var was_debrief: bool = _debrief_panel.visible
 	if s.failed and s.failure_reason != JamJarState.FailureReason.NONE:
 		if s.failure_reason != _debrief_dismissed_reason:
 			if s.failure_reason != _last_failure_shown or not _debrief_panel.visible:
@@ -405,6 +407,8 @@ func update_hud(
 		_debrief_dismissed_reason = JamJarState.FailureReason.NONE
 		_last_failure_shown = JamJarState.FailureReason.NONE
 		_debrief_panel.visible = false
+	if _debrief_panel.visible != was_debrief:
+		debrief_visibility_changed.emit(_debrief_panel.visible)
 
 	# Keep workbench drawer controls synced when visible
 	if _overlay.visible:
@@ -776,6 +780,7 @@ func _build_hud() -> void:
 	_debrief_ack_btn.pressed.connect(func() -> void:
 		_debrief_dismissed_reason = _last_failure_shown
 		_debrief_panel.visible = false
+		debrief_visibility_changed.emit(false)
 		if _last_failure_shown == JamJarState.FailureReason.THERMAL_SHOCK_SHATTER:
 			glass_explanation_confirmed.emit()
 	)
@@ -834,6 +839,8 @@ func _build_hud() -> void:
 
 	dh.add_child(_make_dock_item("[%s] Меню" % get_action_key_label(&"pause")))
 	dh.add_child(_make_dock_item("[%s] Присед" % get_action_key_label(&"crouch")))
+	dh.add_child(_make_dock_item("[ПКМ] Зум"))
+	dh.add_child(_make_dock_item("[Tab] Курсор"))
 	_dock_cut_lbl = _make_dock_item("[%s] Разрез" % get_action_key_label(&"cutaway"))
 	dh.add_child(_dock_cut_lbl)
 	_dock_slow_lbl = _make_dock_item("[%s] 1×" % get_action_key_label(&"slow_motion"))

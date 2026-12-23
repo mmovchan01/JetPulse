@@ -28,7 +28,7 @@
   - Metal vessels remain strictly opaque unless cutaway (`X`) is active; internal flame mesh is hidden behind opaque metal walls when cutaway is off (only small aperture glow shows inside the open mouth).
   - Slow motion `1×`, `1/10`, `1/100` (`T`); phase-locked strobe (`B`).
 - **FP Controller (Preserved Stage 0 Features)**:
-  - `PlayerController` includes pointer capture, smooth crouch (`1.66 → 0.83 m`), lean with `SphereShape3D` head collision check, subtle head-bob, `LoosePart` hover highlight, raycast-safe drop, and orbit inspection (`V`).
+  - `PlayerController` includes pointer capture, smooth crouch (`1.66 → 1.18 m`), smooth RMB hold-to-zoom (`66° → 30°`), `[Tab]` cursor toggle (plus automatic unlock when bottom-left failure debrief card appears), lean with `SphereShape3D` head collision check, subtle head-bob, `LoosePart` hover highlight, raycast-safe drop, and orbit inspection (`V`).
 - **Exact 3 Stage 1 Career Missions (`MissionEvaluator`, `CareerData`)**:
   1. **«Первый запуск»** — Aluminum can assembled & sustained `> 5.0 s` → unlocks **Песочницу Уровня 1**.
   2. **«Стеклянный урок»** — Glass jar cracked/shattered AND player clicked **«Понятно (прочитано)»** on explanation card.
@@ -113,3 +113,12 @@
 2. Open and visually inspect all 5 PNGs in `artifacts/screenshots/`.
 3. Complete the Russian manual playtest checklist for Stage 1 (assembly, all 3 vessels, 3 lids, lean/rich/flameout/overheat/glass shatter, cutaway, `1/10`, crouch close to glass, all 3 missions & summary screen, Level 2 locked).
 4. Report any `SCRIPT ERROR`/visual/feel tweaks; only after the Stage 1 gate passes, begin **Stage 2 (Lockwood-Hiller U-tube 1D pulsejet)**.
+
+## Playtest Fixes Applied After `84c80a6` (`image-4.png` / `image-5.png`)
+- **Bench plaques (`scripts/visuals/jam_jar_visual.gd`)**: shifted `ИСКРА` (`x=-0.285, z=0.175`), `СТЕНД`/`ГОТОВ` (`x=0, z=0.215`), and `ТОПЛИВО %` (`x=0.245, z=0.175`) cleanly clear of the cast-iron stand base edge; reduced `_brushed_norm` `normal_scale` (`0.22 → 0.05`) to eliminate horizontal normal-map streaks on the stand base.
+- **Shattered glass shards (`scripts/visuals/jam_jar_visual.gd`, `scripts/workshop/player_controller.gd`)**: moved invisible interact triggers (`stand_body`, `valve_body`, `ign_body`) onto `collision_layer = 2, collision_mask = 0` and shards onto `collision_layer = 4, collision_mask = 1` with `linear_damp = 1.6`, `angular_damp = 2.0`, `bounce = 0.06`, `friction = 0.88`, wider spawn ring `r = 0.068` (interact raycast `collision_mask = 3`). Prevents shards from getting trapped/jittering mid-air behind the stand rod.
+- **HV cable rest pose & spare vessel walls (`scripts/visuals/jam_jar_visual.gd`, `scripts/app/main.gd`)**: HV cable rests flat on the bench mat when unassembled instead of pointing into empty air; spare metal & glass `LoosePart` vessels use `CULL_DISABLED` so they render solid/double-sided from above.
+- **Flame realism (`shaders/pulse_flame.gdshader`, `scripts/visuals/jam_jar_visual.gd`)**: upgraded to domain-warped 3-octave FBM turbulence (`fbm3`) driven primarily by `u_phase` (preserving `1/10` and `1/100` slow-motion fidelity) with sapphire-violet core, amber soot tips, organic sway, and a nested inner core exhaust cone.
+- **Clickable bottom-left debrief card & cursor toggle (`scripts/ui/hud_controller.gd`, `scripts/app/main.gd`, `scripts/workshop/player_controller.gd`, `project.godot`)**: added `debrief_visibility_changed` signal to automatically unlock/relock cursor when `_debrief_panel` («Понятно») opens/closes, plus `toggle_cursor` InputMap action (`Tab` / `4194306`).
+- **Crouch height & RMB zoom (`scripts/workshop/player_controller.gd`)**: raised crouch from `0.96 / 0.83 m` to `1.32 / 1.18 m` eye height; added smooth hold-RMB zoom (`66° → 30°`) with FOV-scaled mouse sensitivity.
+- *(Note: user screenshots `image-4.png`/`image-5.png` were taken on `84c80a6`, prior to `a7305b6`; Windows `test_runner.gd` / `stage1_capture.gd` / live playtest still pending on the latest commit.)*

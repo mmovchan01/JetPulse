@@ -120,7 +120,7 @@ func _make_metal(col: Color, metallic: float, rough: float) -> StandardMaterial3
 	m.roughness_texture = _scratch_rough
 	m.normal_enabled = true
 	m.normal_texture = _brushed_norm
-	m.normal_scale = 0.22
+	m.normal_scale = 0.05
 	return m
 
 
@@ -283,8 +283,10 @@ func _build_stand() -> void:
 	outer_band.position = Vector3(0.0, 0.105, 0.0)
 	stand_clamp_group.add_child(outer_band)
 
-	# Interactable socket target on stand base
+	# Interactable socket target on stand base (layer 2 = raycast-only so physics shards never collide with it!)
 	var stand_body: StaticBody3D = StaticBody3D.new()
+	stand_body.collision_layer = 2
+	stand_body.collision_mask = 0
 	stand_body.set_meta("interact_id", "stand_mount")
 	stand_body.set_meta("prompt_ru", "Установить крепление стенда / деталь")
 	var col: CollisionShape3D = CollisionShape3D.new()
@@ -520,6 +522,18 @@ func _build_flames_and_cutaway() -> void:
 	exhaust_flame_mesh.material_override = _flame_ex_mat
 	exhaust_flame_mesh.position = Vector3(0.0, 0.22, 0.0)
 	exhaust_flame_mesh.visible = false
+	var ex_core_mi: MeshInstance3D = MeshInstance3D.new()
+	var ex_core_cone: CylinderMesh = CylinderMesh.new()
+	ex_core_cone.top_radius = 0.002
+	ex_core_cone.bottom_radius = 0.011
+	ex_core_cone.height = 0.135
+	ex_core_cone.radial_segments = 16
+	ex_core_cone.cap_top = false
+	ex_core_cone.cap_bottom = false
+	ex_core_mi.mesh = ex_core_cone
+	ex_core_mi.material_override = _flame_in_mat
+	ex_core_mi.position = Vector3(0.0, -0.042, 0.0)
+	exhaust_flame_mesh.add_child(ex_core_mi)
 	vessel_root.add_child(exhaust_flame_mesh)
 
 	cutaway_mesh = MeshInstance3D.new()
@@ -662,6 +676,8 @@ func _build_controls_props() -> void:
 		valve_wheel.add_child(sp)
 
 	var valve_body: StaticBody3D = StaticBody3D.new()
+	valve_body.collision_layer = 2
+	valve_body.collision_mask = 0
 	valve_body.set_meta("interact_id", "bump_throttle")
 	valve_body.set_meta("prompt_ru", "Подача топлива (+10 %)")
 	var vcol: CollisionShape3D = CollisionShape3D.new()
@@ -743,7 +759,7 @@ func _build_controls_props() -> void:
 	dial_mi.position = Vector3(-0.26, 0.038, 0.0996)
 	add_child(dial_mi)
 
-	# Diegetic crisp bench plaques explaining interactive controls right on the mat
+	# Diegetic crisp bench plaques placed cleanly outside the cast-iron stand base (zero overlap!)
 	lbl_spark = Label3D.new()
 	lbl_spark.text = "ИСКРА"
 	lbl_spark.font_size = 18
@@ -751,7 +767,7 @@ func _build_controls_props() -> void:
 	lbl_spark.modulate = Color(0.95, 0.68, 0.28)
 	lbl_spark.outline_modulate = Color(0.03, 0.03, 0.04)
 	lbl_spark.outline_size = 5
-	lbl_spark.position = Vector3(-0.26, 0.016, 0.145)
+	lbl_spark.position = Vector3(-0.285, 0.018, 0.175)
 	lbl_spark.rotation_degrees = Vector3(-65.0, 0.0, 0.0)
 	add_child(lbl_spark)
 
@@ -762,7 +778,7 @@ func _build_controls_props() -> void:
 	lbl_stand.modulate = Color(0.95, 0.68, 0.28)
 	lbl_stand.outline_modulate = Color(0.03, 0.03, 0.04)
 	lbl_stand.outline_size = 5
-	lbl_stand.position = Vector3(0.0, 0.016, 0.185)
+	lbl_stand.position = Vector3(0.0, 0.018, 0.215)
 	lbl_stand.rotation_degrees = Vector3(-65.0, 0.0, 0.0)
 	add_child(lbl_stand)
 
@@ -773,7 +789,7 @@ func _build_controls_props() -> void:
 	lbl_fuel.modulate = Color(0.95, 0.68, 0.28)
 	lbl_fuel.outline_modulate = Color(0.03, 0.03, 0.04)
 	lbl_fuel.outline_size = 5
-	lbl_fuel.position = Vector3(0.18, 0.016, 0.145)
+	lbl_fuel.position = Vector3(0.245, 0.018, 0.175)
 	lbl_fuel.rotation_degrees = Vector3(-65.0, 0.0, 0.0)
 	add_child(lbl_fuel)
 
@@ -808,6 +824,8 @@ func _build_controls_props() -> void:
 	add_child(sw_tog)
 
 	var ign_body: StaticBody3D = StaticBody3D.new()
+	ign_body.collision_layer = 2
+	ign_body.collision_mask = 0
 	ign_body.set_meta("interact_id", "toggle_igniter")
 	ign_body.set_meta("prompt_ru", "Вкл/выкл искру зажигания")
 	var icol: CollisionShape3D = CollisionShape3D.new()
@@ -907,7 +925,10 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 		throat_mesh.position = Vector3(0.0, h_ref * 0.46 + 0.022, 0.0)
 		throat_mesh.rotation_degrees = Vector3.ZERO
 		electrodes_group.visible = s.vessel_installed and s.lid_installed
-		_orient_pipe_between(hv_cable_mesh, Vector3(-0.23, 0.062, 0.045), Vector3(-0.048, 0.228, 0.0))
+		if s.vessel_installed and s.lid_installed:
+			_orient_pipe_between(hv_cable_mesh, Vector3(-0.23, 0.062, 0.045), Vector3(-0.048, 0.228, 0.0))
+		else:
+			_orient_pipe_between(hv_cable_mesh, Vector3(-0.23, 0.062, 0.045), Vector3(-0.14, 0.016, 0.11))
 
 	var cut_val: float = 1.0 if cutaway_enabled else 0.0
 	var heat_norm: float = clampf(s.wall_heat_norm, 0.0, 1.2)
@@ -1007,12 +1028,22 @@ func _spawn_glass_shards() -> void:
 	shard_mat.clearcoat = 1.0
 	shard_mat.metallic = 0.08
 
+	var shard_phys: PhysicsMaterial = PhysicsMaterial.new()
+	shard_phys.bounce = 0.06
+	shard_phys.friction = 0.88
+
 	for _i: int in range(22):
 		var rb: RigidBody3D = RigidBody3D.new()
 		rb.mass = 0.012
+		# Layer 4 colliding ONLY with layer 1 (bench/floor), NEVER with invisible interact triggers (layer 2) or sibling shards!
+		rb.collision_layer = 4
+		rb.collision_mask = 1
+		rb.linear_damp = 1.6
+		rb.angular_damp = 2.0
+		rb.physics_material_override = shard_phys
 		var angle: float = _shard_rng.randf_range(0.0, TAU)
-		var height: float = _shard_rng.randf_range(0.05, 0.18)
-		rb.position = Vector3(cos(angle) * 0.055, height, sin(angle) * 0.055)
+		var height: float = _shard_rng.randf_range(0.06, 0.17)
+		rb.position = Vector3(cos(angle) * 0.068, height, sin(angle) * 0.068)
 
 		var mi: MeshInstance3D = MeshInstance3D.new()
 		var bm: BoxMesh = BoxMesh.new()

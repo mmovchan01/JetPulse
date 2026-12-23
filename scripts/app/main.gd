@@ -87,6 +87,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.set_overlay_open(open)
 		player.set_input_locked(open)
 		time_control.paused = open
+	elif event.is_action_pressed("toggle_cursor"):
+		if not player.input_locked:
+			player.set_cursor_free(not player.cursor_free)
 	elif event.is_action_pressed("cutaway"):
 		cutaway_enabled = not cutaway_enabled
 		hud.push_toast("Режим разреза: " + ("ВКЛ" if cutaway_enabled else "ВЫКЛ"))
@@ -171,7 +174,7 @@ func _spawn_workbench_parts() -> void:
 			mat.albedo_color = Color(c.r, c.g, c.b, a)
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-			mat.cull_mode = BaseMaterial3D.CULL_BACK
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 			mat.roughness = 0.06
 			mat.metallic = 0.02
 			mat.clearcoat_enabled = true
@@ -182,6 +185,7 @@ func _spawn_workbench_parts() -> void:
 			mat.metallic = 0.86
 			mat.roughness = 0.30 if preset_v == JamJarParams.VesselType.ALUMINUM_CAN else 0.42
 			mat.roughness_texture = scratch_tex
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 			mat.normal_enabled = true
 			mat.normal_texture = norm_tex
 			mat.normal_scale = 0.10
@@ -272,6 +276,10 @@ func _connect_hud_signals() -> void:
 	hud.refuel_requested.connect(func() -> void:
 		sim.refuel_only()
 		hud.push_toast("Резервуар дозаправлен.")
+	)
+	hud.debrief_visibility_changed.connect(func(vis: bool) -> void:
+		if not hud.is_overlay_open() and not hud.is_welcome_open() and not hud._summary_modal.visible:
+			player.set_cursor_free(vis)
 	)
 	hud.stand_toggled.connect(func(on: bool) -> void:
 		sim.set_assembly(on, sim.state.vessel_installed, sim.state.lid_installed)

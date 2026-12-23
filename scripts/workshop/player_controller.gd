@@ -11,9 +11,11 @@ signal part_swap_requested(part: LoosePart)
 signal inspect_state_changed(active: bool, label_ru: String)
 
 const STAND_HEIGHT: float = 1.80
-const CROUCH_HEIGHT: float = 0.96
+const CROUCH_HEIGHT: float = 1.32
 const STAND_EYE_Y: float = 1.66
-const CROUCH_EYE_Y: float = 0.83 # Exact half standing height
+const CROUCH_EYE_Y: float = 1.18 # Natural bent-over workbench eye height
+const BASE_FOV: float = 66.0
+const ZOOM_FOV: float = 30.0
 const CAPSULE_RADIUS: float = 0.26
 const HEAD_RADIUS: float = 0.14
 
@@ -32,7 +34,9 @@ var _capsule: CapsuleShape3D
 var _head_sphere: SphereShape3D
 
 var input_locked: bool = false
+var cursor_free: bool = false
 var is_crouching: bool = false
+var is_zooming: bool = false
 var is_inspecting: bool = false
 var held_part: LoosePart = null
 var current_prompt_ru: String = ""
@@ -99,13 +103,23 @@ func set_inspect_anchor(anchor: Node3D) -> void:
 func set_input_locked(locked: bool) -> void:
 	input_locked = locked
 	if locked:
+		is_zooming = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif DisplayServer.get_name() != "headless":
+	elif not cursor_free and DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func set_cursor_free(free: bool) -> void:
+	cursor_free = free
+	if free:
+		is_zooming = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif not input_locked and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func request_mouse_capture() -> void:
-	if not input_locked and DisplayServer.get_name() != "headless":
+	if not input_locked and not cursor_free and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -150,7 +164,7 @@ func _input(event: InputEvent) -> void:
 		if mb.pressed:
 			var hovered: Control = get_viewport().gui_get_hovered_control()
 			var over_button: bool = hovered is BaseButton or hovered is HSlider or hovered is OptionButton
-			if mb.button_index == MOUSE_BUTTON_LEFT and not over_button:
+			if mb.button_index == MOUSE_BUTTON_LEFT and not over_button and not cursor_free:
 				if DisplayServer.get_name() != "headless" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 					get_viewport().set_input_as_handled()
@@ -171,17 +185,18 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventMouseMotion:
 		var captured: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-		var rmb_drag: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		var rmb_drag: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not cursor_free
 		if captured or rmb_drag:
 			var mm: InputEventMouseMotion = event
 			var rx: float = clampf(mm.relative.x, -160.0, 160.0)
 			var ry: float = clampf(mm.relative.y, -160.0, 160.0)
+			var sens_scale: float = clampf(camera.fov / BASE_FOV, 0.35, 1.0)
 			if is_inspecting:
 				_inspect_target_yaw -= rx * MOUSE_SENS * 1.4
 				_inspect_target_pitch = clampf(_inspect_target_pitch - ry * MOUSE_SENS * 1.4, -1.25, 1.15)
 			else:
-				_target_yaw -= rx * MOUSE_SENS
-				_target_pitch = clampf(_target_pitch - ry * MOUSE_SENS, -1.42, 1.42)
+				_target_yaw -= rx * MOUSE_SENS * sens_scale
+				_target_pitch = clampf(_target_pitch - ry * MOUSE_SENS * sens_scale, -1.42, 1.42)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -207,10 +222,17 @@ func _process(delta: float) -> void:
 		return
 
 	if not input_locked:
-		_yaw = lerpf(_yaw, _target_yaw, smooth_look)
-		_pitch = lerpf(_pitch, _target_pitch, smooth_look)
+		if not cursor_free:
+			_yaw = lerpf(_yaw, _target_yaw, smooth_look)
+			_pitch = lerpf(_pitch, _target_pitch, smooth_look)
+			is_zooming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not is_inspecting
+		else:
+			is_zooming = false
 		_current_lean = lerpf(_current_lean, _target_lean, 1.0 - exp(-12.0 * delta))
 		rotation.y = _yaw
+
+	var target_fov: float = ZOOM_FOV if is_zooming else BASE_FOV
+	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-14.0 * delta))
 
 	var frac: float = Engine.get_physics_interpolation_fraction()
 	var interp_pos: Vector3 = _prev_phys_pos.lerp(_curr_phys_pos, clampf(frac, 0.0, 1.0))
@@ -326,6 +348,7 @@ func _update_look_ray() -> void:
 		var origin: Vector3 = camera.global_position
 		var forward: Vector3 = -camera.global_transform.basis.z
 		var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(origin, origin + forward * 2.6)
+		query.collision_mask = 3
 		query.exclude = [get_rid()]
 		if held_part != null:
 			query.exclude.append(held_part.get_rid())
