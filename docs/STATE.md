@@ -60,7 +60,21 @@
   - `scripts/audio/engine_audio_synth.gd`: added `_exit_tree()` to stop `_player` and release `_playback`.
   - `scripts/tools/stage1_capture.gd`: calls `app.queue_free()` + 2 frames before `quit(0)`.
   - Re-checked in sandbox: `gdparse` OK on all 3 edited files; Python mirror re-checked all 19 previously failing assertions with exact `sim_constants.gd` ethanol values (**19/19 PASS**).
-- **Pending re-run on user's Windows PC:** `test_runner.gd` (expected `Failed: 0`, exit `0`) and `stage1_capture.gd` (re-check ObjectDB leak warning).
+- **Pending re-run on user's Windows PC:** `test_runner.gd` (expected `Failed: 0`, exit `0`) and `stage1_capture.gd` (re-check ObjectDB leak warning + inspect updated visuals).
+
+### Post-playtest overhaul (mouse fix + PBR workshop visual upgrade)
+- **Mouse fix** (user reported «Мышка не работает»):
+  - `scripts/ui/hud_controller.gd` & `scripts/ui/oscilloscope_widget.gd`: set `MOUSE_FILTER_IGNORE` on crosshair dot + all passive HUD panels/labels/graph (17 controls) so they stop swallowing mouse events.
+  - `scripts/workshop/player_controller.gd`: moved mouse look/zoom/click to `_input()` (respects `input_locked` and skips hovered `BaseButton`/`HSlider`/`OptionButton`), added instant `camera_pivot.rotation.x` update, click-to-recapture + LMB interact, and RMB-drag fallback.
+  - `scripts/app/main.gd`: deferred `request_mouse_capture()` after `_ready()`.
+  - `scripts/ui/hud_controller.gd`: shows `"ЛКМ — захват мыши | "` whenever cursor is uncaptured during play.
+- **Visual overhaul** (user reported «графика говно»):
+  - `scripts/visuals/procedural_textures.gd`: fast `PackedByteArray` PBR sets (albedo + height-derived normal + roughness) for butcher-block oak bench, concrete floor, block walls w/ dado stripe, galvanized pegboard, alignment test mat, brushed metal normal, procedural equirectangular HDR workshop reflection sky, Helmholtz blueprint board, CRT oscilloscope screen, and printed can bands. Preserved legacy Stage 0 wrapper functions.
+  - `scripts/workshop/workshop_builder.gd`: `PanoramaSkyMaterial` IBL + `ReflectionProbe` (`BOX_PROJECTION`), warm pendant key + cool ceiling fluorescent + grazing rim light + frosted night-blue window moonlight, steel pilasters, rafters, conduit pipes, baseboards, open steel shelving rack stocked with props, 3D pegboard wrenches/screwdrivers, framed blueprint board, benchtop CRT oscilloscope, under-bench jerrycan/crate, SSAO/SSIL/volumetric dust/4× MSAA on preset `2` (now default in `SaveManager`).
+  - `scripts/visuals/jam_jar_visual.gd` & `scripts/app/main.gd`: 40-segment hero lathe silhouettes (double-walled threaded glass jar, necked rolled-chime aluminum can, corrugated ribbed steel can, stepped hollow flange lids, flared throat), beveled stand w/ feet/bolts/thumbscrew/rubber ring, porcelain spark insulators + HV cable, reagent fuel bottle w/ blue cap, machined needle-valve block w/ spoked wheel; workbench `LoosePart`s reuse the real hero meshes!
+  - `shaders/{glass_vessel,metal_heat,pulse_flame,cutaway_field}.gdshader`: clearcoat Fresnel glass reflections, anisotropic brushed metal w/ temper oxidation + holographic cutaway rim, multi-core dynamic pulse flame, gridded engineering cutaway plane.
+  - `scripts/ui/{hud_controller,oscilloscope_widget}.gd`: rounded obsidian/slate aerospace panels, CRT graticule with glowing trace halo, labeled axes, dashed `5 гс` target line.
+  - Verified in sandbox: `gdparse` OK (29/29 files), zero hardcoded `KEY_*`, shader uniforms/ProceduralTextures/JamJarVisual contracts OK, and Godot `4.8-stable` XML API check passed for all newly used Environment/Sky/ReflectionProbe/Light3D/Material/Image/Viewport properties.
 
 ## Inspected Screenshots
 **Generated on Windows (`artifacts/screenshots/stage1_01..05.png`), NOT yet inspected by agent.** Awaiting user upload of the 5 PNGs.

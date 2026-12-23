@@ -92,6 +92,11 @@ func set_input_locked(locked: bool) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+func request_mouse_capture() -> void:
+	if not input_locked and DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
 func set_view_angles(yaw_rad: float, pitch_rad: float) -> void:
 	_yaw = yaw_rad
 	_pitch = clampf(pitch_rad, -1.42, 1.42)
@@ -116,27 +121,52 @@ func force_inspect_mode(active: bool) -> void:
 		_update_inspect_camera(1.0)
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if input_locked:
 		return
 
-	if event is InputEventMouseMotion:
-		var mm: InputEventMouseMotion = event
-		if is_inspecting:
-			_inspect_yaw -= mm.relative.x * MOUSE_SENS * 1.4
-			_inspect_pitch = clampf(_inspect_pitch - mm.relative.y * MOUSE_SENS * 1.4, -1.25, 1.15)
-		else:
-			_yaw -= mm.relative.x * MOUSE_SENS
-			_pitch = clampf(_pitch - mm.relative.y * MOUSE_SENS, -1.42, 1.42)
-			rotation.y = _yaw
-
-	if event is InputEventMouseButton and is_inspecting:
+	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
 		if mb.pressed:
-			if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-				_inspect_dist = clampf(_inspect_dist - 0.04, 0.22, 0.85)
-			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-				_inspect_dist = clampf(_inspect_dist + 0.04, 0.22, 0.85)
+			var hovered: Control = get_viewport().gui_get_hovered_control()
+			var over_button: bool = hovered is BaseButton or hovered is HSlider or hovered is OptionButton
+			if mb.button_index == MOUSE_BUTTON_LEFT and not over_button:
+				if DisplayServer.get_name() != "headless" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+					get_viewport().set_input_as_handled()
+					return
+				if not is_inspecting:
+					_try_interact()
+					get_viewport().set_input_as_handled()
+					return
+			elif is_inspecting:
+				if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+					_inspect_dist = clampf(_inspect_dist - 0.04, 0.22, 0.85)
+					get_viewport().set_input_as_handled()
+					return
+				elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+					_inspect_dist = clampf(_inspect_dist + 0.04, 0.22, 0.85)
+					get_viewport().set_input_as_handled()
+					return
+
+	if event is InputEventMouseMotion:
+		var captured: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		var rmb_drag: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		if captured or rmb_drag:
+			var mm: InputEventMouseMotion = event
+			if is_inspecting:
+				_inspect_yaw -= mm.relative.x * MOUSE_SENS * 1.4
+				_inspect_pitch = clampf(_inspect_pitch - mm.relative.y * MOUSE_SENS * 1.4, -1.25, 1.15)
+			else:
+				_yaw -= mm.relative.x * MOUSE_SENS
+				_pitch = clampf(_pitch - mm.relative.y * MOUSE_SENS, -1.42, 1.42)
+				rotation.y = _yaw
+				camera_pivot.rotation.x = _pitch
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if input_locked:
+		return
 
 	if event.is_action_pressed("inspect"):
 		_toggle_inspect()

@@ -183,9 +183,11 @@ func update_hud(
 	if inspect_on:
 		_prompt_lbl.text = "Осмотр: %s | Колесо — зум | [%s] Выход" % [inspect_name, get_action_key_label(&"inspect")]
 	elif prompt_ru != "":
-		_prompt_lbl.text = "[%s / %s] %s" % [get_action_key_label(&"interact"), get_action_key_label(&"pickup"), prompt_ru]
+		_prompt_lbl.text = "[ЛКМ / %s / %s] %s" % [get_action_key_label(&"interact"), get_action_key_label(&"pickup"), prompt_ru]
 	else:
-		_prompt_lbl.text = "[%s] Стенд/Карьера | [%s] Присед | [%s] Разрез | [%s] Замедление | [%s] Строб | [%s] Сброс" % [
+		var capture_hint: String = "ЛКМ — захват мыши | " if (DisplayServer.get_name() != "headless" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not is_overlay_open()) else ""
+		_prompt_lbl.text = "%s[%s] Стенд/Карьера | [%s] Присед | [%s] Разрез | [%s] Замедление | [%s] Строб | [%s] Сброс" % [
+			capture_hint,
 			get_action_key_label(&"pause"),
 			get_action_key_label(&"crouch"),
 			get_action_key_label(&"cutaway"),
@@ -374,88 +376,130 @@ func _sync_overlay_state(s: JamJarState, tc: TimeControl, ev: MissionEvaluator, 
 	_syncing_ui = false
 
 
+func _make_panel_style(bg: Color, border: Color, pad_x: float = 10.0, pad_y: float = 7.0) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.border_width_left = 1
+	sb.border_width_top = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
+	sb.corner_radius_top_left = 6
+	sb.corner_radius_top_right = 6
+	sb.corner_radius_bottom_left = 6
+	sb.corner_radius_bottom_right = 6
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	return sb
+
+
 func _build_hud() -> void:
+	var hud_panel_style: StyleBoxFlat = _make_panel_style(Color(0.04, 0.06, 0.09, 0.78), Color(0.28, 0.44, 0.56, 0.65))
+	var warn_panel_style: StyleBoxFlat = _make_panel_style(Color(0.11, 0.04, 0.04, 0.88), Color(0.95, 0.36, 0.24, 0.85), 14.0, 10.0)
+
 	_crosshair = Control.new()
 	_crosshair.anchor_left = 0.5
 	_crosshair.anchor_top = 0.5
 	_crosshair.anchor_right = 0.5
 	_crosshair.anchor_bottom = 0.5
+	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var dot: ColorRect = ColorRect.new()
-	dot.color = Color(0.96, 0.92, 0.80, 0.85)
+	dot.color = Color(0.96, 0.94, 0.82, 0.88)
 	dot.size = Vector2(4.0, 4.0)
 	dot.position = Vector2(-2.0, -2.0)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_crosshair.add_child(dot)
 	add_child(_crosshair)
 
-	# Top-left missions + recent event history
+	# Top-left missions + recent event history (strictly MOUSE_FILTER_IGNORE)
 	var left_vbox: VBoxContainer = VBoxContainer.new()
 	left_vbox.position = Vector2(14.0, 14.0)
+	left_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_vbox.add_theme_constant_override("separation", 6)
 	var mission_panel: PanelContainer = PanelContainer.new()
+	mission_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mission_panel.add_theme_stylebox_override("panel", hud_panel_style)
 	_mission_lbl = Label.new()
+	_mission_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mission_lbl.add_theme_font_size_override("font_size", 12)
 	mission_panel.add_child(_mission_lbl)
 	left_vbox.add_child(mission_panel)
 
 	var ev_panel: PanelContainer = PanelContainer.new()
+	ev_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ev_panel.add_theme_stylebox_override("panel", hud_panel_style)
 	_events_lbl = Label.new()
+	_events_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_events_lbl.add_theme_font_size_override("font_size", 11)
-	_events_lbl.modulate = Color(0.80, 0.86, 0.92)
+	_events_lbl.modulate = Color(0.82, 0.89, 0.95)
 	ev_panel.add_child(_events_lbl)
 	left_vbox.add_child(ev_panel)
 	add_child(left_vbox)
 
-	# Top-right live telemetry + dual-strip graph
+	# Top-right live telemetry + dual-strip graph (strictly MOUSE_FILTER_IGNORE)
 	var tele_vbox: VBoxContainer = VBoxContainer.new()
 	tele_vbox.anchor_left = 1.0
 	tele_vbox.anchor_right = 1.0
-	tele_vbox.offset_left = -365.0
+	tele_vbox.offset_left = -372.0
 	tele_vbox.offset_right = -14.0
 	tele_vbox.offset_top = 14.0
+	tele_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tele_vbox.add_theme_constant_override("separation", 6)
 	var tele_panel: PanelContainer = PanelContainer.new()
+	tele_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tele_panel.add_theme_stylebox_override("panel", hud_panel_style)
 	_telemetry_lbl = Label.new()
+	_telemetry_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_telemetry_lbl.add_theme_font_size_override("font_size", 12)
 	tele_panel.add_child(_telemetry_lbl)
 	tele_vbox.add_child(tele_panel)
 
 	_osc = OscilloscopeWidget.new()
-	_osc.custom_minimum_size = Vector2(345.0, 140.0)
+	_osc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_osc.custom_minimum_size = Vector2(356.0, 148.0)
 	tele_vbox.add_child(_osc)
 	var legend: Label = Label.new()
+	legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	legend.text = "Верх: ΔP (оранж.) и v (голуб.) | Низ: тяга гс (зел., линия 5 гс), стенка °C (красн.)"
 	legend.add_theme_font_size_override("font_size", 10)
-	legend.modulate = Color(0.75, 0.82, 0.88)
+	legend.modulate = Color(0.76, 0.84, 0.90)
 	tele_vbox.add_child(legend)
 	add_child(tele_vbox)
 
 	# Top-center mode badges & toast
 	_mode_lbl = Label.new()
+	_mode_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mode_lbl.anchor_left = 0.5
 	_mode_lbl.anchor_right = 0.5
 	_mode_lbl.offset_left = -260.0
 	_mode_lbl.offset_right = 260.0
 	_mode_lbl.offset_top = 14.0
 	_mode_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_mode_lbl.modulate = Color(1.0, 0.85, 0.38)
+	_mode_lbl.modulate = Color(1.0, 0.85, 0.36)
 	add_child(_mode_lbl)
 
 	_toast_lbl = Label.new()
+	_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_lbl.anchor_left = 0.5
 	_toast_lbl.anchor_right = 0.5
 	_toast_lbl.offset_left = -300.0
 	_toast_lbl.offset_right = 300.0
 	_toast_lbl.offset_top = 48.0
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_lbl.modulate = Color(0.48, 1.0, 0.65)
+	_toast_lbl.modulate = Color(0.45, 1.0, 0.65)
 	_toast_lbl.visible = false
 	add_child(_toast_lbl)
 
 	# Failure / glass-lesson debrief banner (bottom-left)
 	_debrief_panel = PanelContainer.new()
+	_debrief_panel.add_theme_stylebox_override("panel", warn_panel_style)
 	_debrief_panel.anchor_top = 1.0
 	_debrief_panel.anchor_bottom = 1.0
 	_debrief_panel.offset_left = 14.0
-	_debrief_panel.offset_right = 510.0
-	_debrief_panel.offset_top = -188.0
+	_debrief_panel.offset_right = 520.0
+	_debrief_panel.offset_top = -194.0
 	_debrief_panel.offset_bottom = -46.0
 	_debrief_panel.visible = false
 	var dv: VBoxContainer = VBoxContainer.new()
@@ -479,22 +523,25 @@ func _build_hud() -> void:
 
 	# Bottom contextual prompt
 	_prompt_lbl = Label.new()
+	_prompt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt_lbl.anchor_left = 0.5
 	_prompt_lbl.anchor_right = 0.5
 	_prompt_lbl.anchor_top = 1.0
 	_prompt_lbl.anchor_bottom = 1.0
-	_prompt_lbl.offset_left = -490.0
-	_prompt_lbl.offset_right = 490.0
+	_prompt_lbl.offset_left = -540.0
+	_prompt_lbl.offset_right = 540.0
 	_prompt_lbl.offset_top = -34.0
 	_prompt_lbl.offset_bottom = -8.0
 	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_lbl.add_theme_font_size_override("font_size", 13)
+	_prompt_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	_prompt_lbl.add_theme_constant_override("shadow_offset_y", 1)
 	add_child(_prompt_lbl)
 
 
 func _build_overlay() -> void:
 	_overlay = ColorRect.new()
-	_overlay.color = Color(0.03, 0.04, 0.05, 0.82)
+	_overlay.color = Color(0.02, 0.03, 0.05, 0.80)
 	_overlay.anchor_right = 1.0
 	_overlay.anchor_bottom = 1.0
 	add_child(_overlay)
@@ -505,7 +552,8 @@ func _build_overlay() -> void:
 	_overlay.add_child(center)
 
 	var card: PanelContainer = PanelContainer.new()
-	card.custom_minimum_size = Vector2(820.0, 560.0)
+	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.075, 0.11, 0.96), Color(0.30, 0.48, 0.62, 0.88), 18.0, 14.0))
+	card.custom_minimum_size = Vector2(840.0, 570.0)
 	center.add_child(card)
 
 	var main_v: VBoxContainer = VBoxContainer.new()
@@ -834,7 +882,8 @@ func _build_summary_modal() -> void:
 	_summary_modal.add_child(center)
 
 	var card: PanelContainer = PanelContainer.new()
-	card.custom_minimum_size = Vector2(620.0, 380.0)
+	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.045, 0.075, 0.11, 0.96), Color(0.32, 0.78, 0.56, 0.88), 22.0, 18.0))
+	card.custom_minimum_size = Vector2(640.0, 390.0)
 	center.add_child(card)
 
 	var v: VBoxContainer = VBoxContainer.new()

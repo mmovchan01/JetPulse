@@ -63,7 +63,8 @@ func _ready() -> void:
 	_connect_hud_signals()
 
 	player.set_input_locked(false)
-	hud.push_toast("Соберите стенд: крепление, сосуд и крышку (F/G или [%s] → Стенд)." % hud.get_action_key_label(&"pause"))
+	player.call_deferred("request_mouse_capture")
+	hud.push_toast("Соберите стенд: крепление, сосуд и крышку (ЛКМ / F / G или [%s] → Стенд)." % hud.get_action_key_label(&"pause"))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -142,51 +143,58 @@ func _exit_tree() -> void:
 
 
 func _spawn_workbench_parts() -> void:
-	# 3 interchangeable vessels on left side of bench
+	var norm_tex: ImageTexture = ProceduralTextures.make_brushed_metal_normal(128)
+	# 3 detailed interchangeable vessels on left side of bench (actual hero lathe meshes!)
 	var vessel_specs: Array[Dictionary] = [
-		{"id": "v_al", "name": "Алюминиевая банка (0.5 л)", "preset": JamJarParams.VesselType.ALUMINUM_CAN, "x": -0.84, "r": 0.042, "h": 0.125, "col": Color(0.76, 0.79, 0.82), "alpha": 1.0},
-		{"id": "v_gl", "name": "Стеклянная банка (1.2 л)", "preset": JamJarParams.VesselType.GLASS_JAR, "x": -0.68, "r": 0.052, "h": 0.145, "col": Color(0.74, 0.90, 0.92), "alpha": 0.45},
-		{"id": "v_st", "name": "Стальная банка (1.8 л)", "preset": JamJarParams.VesselType.STEEL_CAN, "x": -0.50, "r": 0.060, "h": 0.165, "col": Color(0.45, 0.44, 0.42), "alpha": 1.0},
+		{"id": "v_al", "name": "Алюминиевая банка (0.5 л)", "preset": JamJarParams.VesselType.ALUMINUM_CAN, "x": -0.84, "r": 0.044, "h": 0.130, "col": Color(0.82, 0.85, 0.89), "accent": Color(0.18, 0.44, 0.72), "alpha": 1.0},
+		{"id": "v_gl", "name": "Стеклянная банка (1.2 л)", "preset": JamJarParams.VesselType.GLASS_JAR, "x": -0.68, "r": 0.056, "h": 0.155, "col": Color(0.72, 0.90, 0.92), "accent": Color(0.72, 0.90, 0.92), "alpha": 0.40},
+		{"id": "v_st", "name": "Стальная банка (1.8 л)", "preset": JamJarParams.VesselType.STEEL_CAN, "x": -0.50, "r": 0.064, "h": 0.175, "col": Color(0.46, 0.45, 0.43), "accent": Color(0.72, 0.36, 0.14), "alpha": 1.0},
 	]
 	for vs: Dictionary in vessel_specs:
 		var part: LoosePart = LoosePart.new()
-		var cm: CylinderMesh = CylinderMesh.new()
-		cm.top_radius = float(vs["r"])
-		cm.bottom_radius = float(vs["r"])
-		cm.height = float(vs["h"])
+		var preset_v: int = int(vs["preset"])
+		var vm: ArrayMesh = JamJarVisual.build_vessel_mesh(preset_v, float(vs["r"]), float(vs["h"]))
 		var mat: StandardMaterial3D = StandardMaterial3D.new()
 		var c: Color = vs["col"]
 		var a: float = float(vs["alpha"])
-		mat.albedo_color = Color(c.r, c.g, c.b, a)
 		if a < 1.0:
+			mat.albedo_color = Color(c.r, c.g, c.b, a)
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.roughness = 0.08
+			mat.roughness = 0.04
+			mat.metallic = 0.08
+			mat.clearcoat_enabled = true
+			mat.clearcoat = 1.0
+			mat.clearcoat_roughness = 0.03
 		else:
-			mat.metallic = 0.85
-			mat.roughness = 0.34
-		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(vs["x"]), WorkshopBuilder.BENCH_TOP_Y + float(vs["h"]) * 0.5 + 0.01, WorkshopBuilder.BENCH_POS.z + 0.08)
-		part.setup(str(vs["id"]), str(vs["name"]), "vessel", int(vs["preset"]), cm, mat, pos)
+			mat.albedo_texture = ProceduralTextures.make_can_band_texture(c, vs["accent"])
+			mat.metallic = 0.88
+			mat.roughness = 0.28 if preset_v == JamJarParams.VesselType.ALUMINUM_CAN else 0.38
+			mat.normal_enabled = true
+			mat.normal_texture = norm_tex
+			mat.normal_scale = 0.22
+		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(vs["x"]), WorkshopBuilder.BENCH_TOP_Y + float(vs["h"]) * 0.5 + 0.008, WorkshopBuilder.BENCH_POS.z + 0.08)
+		part.setup(str(vs["id"]), str(vs["name"]), "vessel", preset_v, vm, mat, pos)
 		add_child(part)
 		_loose_parts.append(part)
 
-	# 3 interchangeable lids/necks on right side of bench
+	# 3 detailed hollow flanged lids/necks on right side of bench
 	var lid_specs: Array[Dictionary] = [
-		{"id": "lid_std", "name": "Крышка А (стандартная)", "preset": JamJarParams.LidPreset.STANDARD, "x": 0.48, "col": Color(0.55, 0.52, 0.48)},
-		{"id": "lid_wide", "name": "Крышка Б (широкая)", "preset": JamJarParams.LidPreset.WIDE_THROAT, "x": 0.64, "col": Color(0.68, 0.54, 0.34)},
-		{"id": "lid_long", "name": "Крышка В (длинная узкая)", "preset": JamJarParams.LidPreset.LONG_NECK, "x": 0.80, "col": Color(0.38, 0.52, 0.62)},
+		{"id": "lid_std", "name": "Крышка А (стандартная)", "preset": JamJarParams.LidPreset.STANDARD, "x": 0.46, "in_r": 0.016, "h": 0.036, "col": Color(0.58, 0.56, 0.52)},
+		{"id": "lid_wide", "name": "Крышка Б (широкая)", "preset": JamJarParams.LidPreset.WIDE_THROAT, "x": 0.63, "in_r": 0.022, "h": 0.032, "col": Color(0.78, 0.60, 0.32)},
+		{"id": "lid_long", "name": "Крышка В (длинная узкая)", "preset": JamJarParams.LidPreset.LONG_NECK, "x": 0.80, "in_r": 0.012, "h": 0.056, "col": Color(0.42, 0.56, 0.68)},
 	]
 	for spec: Dictionary in lid_specs:
 		var part: LoosePart = LoosePart.new()
-		var cm: CylinderMesh = CylinderMesh.new()
-		cm.top_radius = 0.048
-		cm.bottom_radius = 0.048
-		cm.height = 0.032
+		var lm: ArrayMesh = JamJarVisual.build_flanged_lid_mesh(float(spec["in_r"]), 0.048, float(spec["h"]))
 		var mat: StandardMaterial3D = StandardMaterial3D.new()
 		mat.albedo_color = spec["col"]
-		mat.metallic = 0.85
-		mat.roughness = 0.38
-		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(spec["x"]), WorkshopBuilder.BENCH_TOP_Y + 0.03, WorkshopBuilder.BENCH_POS.z + 0.14)
-		part.setup(str(spec["id"]), str(spec["name"]), "lid", int(spec["preset"]), cm, mat, pos)
+		mat.metallic = 0.90
+		mat.roughness = 0.30
+		mat.normal_enabled = true
+		mat.normal_texture = norm_tex
+		mat.normal_scale = 0.25
+		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(spec["x"]), WorkshopBuilder.BENCH_TOP_Y + 0.022, WorkshopBuilder.BENCH_POS.z + 0.16)
+		part.setup(str(spec["id"]), str(spec["name"]), "lid", int(spec["preset"]), lm, mat, pos)
 		add_child(part)
 		_loose_parts.append(part)
 

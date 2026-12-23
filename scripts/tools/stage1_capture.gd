@@ -36,6 +36,7 @@ func _run_sequence() -> void:
 	# Keep simulation driven deterministically by this script & mouse free
 	app.time_control.paused = true
 	app.player.input_locked = true
+	app.workshop.apply_quality_preset(2)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 	# 1. Mission 1 representative run: assemble Aluminum Can -> run > 5.5 s (unlocks sandbox!)

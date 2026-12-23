@@ -8,7 +8,7 @@ const MAX_JOURNAL_ENTRIES: int = 80
 
 var save_path: String = DEFAULT_PATH
 var journal: Array[Dictionary] = []
-var quality_preset: int = 1   # 0=Низкое, 1=Среднее, 2=Высокое
+var quality_preset: int = 2   # 0=Низкое, 1=Среднее, 2=Высокое
 var master_volume: float = 0.75
 var total_runs: int = 0
 
@@ -31,7 +31,7 @@ func load_progress(evaluator: MissionEvaluator) -> void:
 	var data: Dictionary = parsed
 	if evaluator != null and data.has("career") and typeof(data["career"]) == TYPE_DICTIONARY:
 		evaluator.load_from_dict(data["career"])
-	quality_preset = clampi(int(data.get("quality_preset", 1)), 0, 2)
+	quality_preset = clampi(int(data.get("quality_preset", 2)), 0, 2)
 	master_volume = clampf(float(data.get("master_volume", 0.75)), 0.0, 1.0)
 	total_runs = int(data.get("total_runs", 0))
 	journal.clear()
