@@ -422,12 +422,12 @@ func _build_controls_and_ruler() -> void:
 	ic.shape = ishp; ign_body.add_child(ic)
 	ign_box.add_child(ign_body)
 
-	# HV wire up to spark plug (positioned dynamically in apply_geometry!)
+	# HV wire routed neatly behind the U-bend from ignition box to spark plug (ZERO obscuring of barrel/cutaway!)
 	_wire_node = MeshInstance3D.new()
 	var wm: CylinderMesh = CylinderMesh.new()
 	wm.top_radius = 0.0028; wm.bottom_radius = 0.0028; wm.height = 1.0
 	_wire_node.mesh = wm; _wire_node.material_override = _make_metal(Color(0.84, 0.18, 0.12), 0.18, 0.56)
-	_wire_node.position = Vector3(-0.20, 0.22, 0.08)
+	_wire_node.position = Vector3(-0.34, 0.22, -0.05)
 	add_child(_wire_node)
 
 	# Subtle copper supply bridge
