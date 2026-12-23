@@ -1,0 +1,146 @@
+class_name FlowParticleSystem
+extends MultiMeshInstance3D
+
+## Single-draw-call MultiMesh renderer driving FlowTracerField inside Level 1 & Level 2
+## X-ray cutaways. Uses ThermoOptics.blackbody_rgb and thermal_opacity as single source of truth.
+
+var field: FlowTracerField = FlowTracerField.new(FlowTracerField.BUDGET_HIGH, 9001)
+var _mm: MultiMesh = MultiMesh.new()
+var _mat: ShaderMaterial = ShaderMaterial.new()
+var _quality_preset: int = 2
+
+
+func _init(seed_val: int = 9001) -> void:
+	field = FlowTracerField.new(FlowTracerField.BUDGET_HIGH, seed_val)
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_setup_multimesh()
+
+
+func _setup_multimesh() -> void:
+	var quad: QuadMesh = QuadMesh.new()
+	quad.size = Vector2(1.0, 1.0)
+	_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_mm.use_colors = true
+	_mm.use_custom_data = true
+	_mm.mesh = quad
+	_mm.instance_count = field.max_particles
+	_mm.visible_instance_count = 0
+	multimesh = _mm
+
+	var sh: Shader = load("res://shaders/flow_particle.gdshader") as Shader
+	_mat.shader = sh
+	material_override = _mat
+
+
+func set_quality_preset(preset: int) -> void:
+	var p: int = clampi(preset, 0, 2)
+	if p == _quality_preset and _mm.instance_count == field.max_particles:
+		return
+	_quality_preset = p
+	field.set_budget_for_quality(p)
+	_mm.instance_count = field.max_particles
+	_mm.visible_instance_count = 0
+
+
+func get_budget() -> int:
+	return field.max_particles
+
+
+func get_active_count() -> int:
+	return field.active_count
+
+
+func reset() -> void:
+	field.reset()
+	_mm.visible_instance_count = 0
+
+
+func update_level1(
+	dt_s: float,
+	neck_velocity_m_s: float,
+	mass_flow_kg_s: float,
+	gas_temp_k: float,
+	pressure_pa: float,
+	burned_frac: float,
+	ignited: bool,
+	chamber_r_m: float,
+	chamber_h_m: float,
+	throat_y_m: float,
+	lights_off: bool
+) -> void:
+	field.step_level1(
+		dt_s, neck_velocity_m_s, mass_flow_kg_s, gas_temp_k, pressure_pa,
+		burned_frac, ignited, chamber_r_m, chamber_h_m, throat_y_m
+	)
+	var out_idx: int = 0
+	var dark_boost: float = 1.65 if lights_off else 1.0
+	for i: int in range(field.max_particles):
+		if field.alive[i] == 0:
+			continue
+		var life_t: float = clampf(field.age_s[i] / maxf(field.max_age_s[i], 0.01), 0.0, 1.0)
+		var fade: float = sin(life_t * PI)
+		var tk: float = field.temp_k[i]
+		var col: Color = ThermoOptics.blackbody_rgb(tk)
+		var alpha: float = ThermoOptics.thermal_opacity(tk, field.density[i], field.mass_frac[i]) * fade
+		var spd: float = sqrt(field.vel_x[i] * field.vel_x[i] + field.vel_y[i] * field.vel_y[i])
+		var dir: Vector3 = Vector3(field.vel_x[i], field.vel_y[i], 0.0)
+		if dir.length_squared() < 1.0e-6:
+			dir = Vector3.UP
+		else:
+			dir = dir.normalized()
+		var side: Vector3 = Vector3(-dir.y, dir.x, 0.0)
+		var streak_len: float = clampf(0.010 + spd * 0.022, 0.010, 0.044)
+		var streak_w: float = clampf(0.0045 + field.mass_frac[i] * 0.004, 0.0045, 0.009)
+		var basis: Basis = Basis(side * streak_w, dir * streak_len, Vector3.FORWARD * streak_w)
+		var xform: Transform3D = Transform3D(basis, Vector3(field.pos_x[i], field.pos_y[i], field.pos_z[i]))
+		_mm.set_instance_transform(out_idx, xform)
+		_mm.set_instance_color(out_idx, Color(col.r, col.g, col.b, alpha))
+		var hdr: float = clampf((tk - 520.0) / 850.0, 0.0, 2.2) * dark_boost
+		_mm.set_instance_custom_data(out_idx, Color(hdr, field.density[i], field.mass_frac[i], alpha))
+		out_idx += 1
+	_mm.visible_instance_count = out_idx
+
+
+func update_level2(
+	dt_s: float,
+	u_profile: PackedFloat32Array,
+	t_profile: PackedFloat32Array,
+	p_profile: PackedFloat32Array,
+	mass_flow_kg_s: float,
+	running: bool,
+	pts: Array[Vector3],
+	radii: Array[float],
+	lights_off: bool
+) -> void:
+	field.step_level2(dt_s, u_profile, t_profile, p_profile, mass_flow_kg_s, running, pts, radii)
+	var out_idx: int = 0
+	var dark_boost: float = 1.65 if lights_off else 1.0
+	var n_pts: int = pts.size()
+	if n_pts < 2:
+		_mm.visible_instance_count = 0
+		return
+	for i: int in range(field.max_particles):
+		if field.alive[i] == 0:
+			continue
+		var life_t: float = clampf(field.age_s[i] / maxf(field.max_age_s[i], 0.01), 0.0, 1.0)
+		var fade: float = sin(life_t * PI)
+		var tk: float = field.temp_k[i]
+		var col: Color = ThermoOptics.blackbody_rgb(tk)
+		var alpha: float = ThermoOptics.thermal_opacity(tk, field.density[i], field.mass_frac[i]) * fade
+		var world_p: Vector3 = field.sample_world_pos_level2(i, pts, radii)
+		var s_clamped: float = clampf(field.pos_x[i], 0.0, 0.999)
+		var ci: int = clampi(int(s_clamped * float(n_pts - 1)), 0, n_pts - 2)
+		var tang: Vector3 = (pts[ci + 1] - pts[ci]).normalized()
+		if field.vel_x[i] < 0.0:
+			tang = -tang
+		var side: Vector3 = Vector3(-tang.y, tang.x, 0.0).normalized()
+		var spd: float = absf(field.vel_x[i])
+		var streak_len: float = clampf(0.014 + spd * 0.0012, 0.014, 0.056)
+		var streak_w: float = clampf(0.0055 + field.mass_frac[i] * 0.004, 0.0055, 0.011)
+		var basis: Basis = Basis(side * streak_w, tang * streak_len, Vector3.FORWARD * streak_w)
+		_mm.set_instance_transform(out_idx, Transform3D(basis, world_p))
+		_mm.set_instance_color(out_idx, Color(col.r, col.g, col.b, alpha))
+		var hdr: float = clampf((tk - 520.0) / 850.0, 0.0, 2.2) * dark_boost
+		_mm.set_instance_custom_data(out_idx, Color(hdr, field.density[i], field.mass_frac[i], alpha))
+		out_idx += 1
+	_mm.visible_instance_count = out_idx

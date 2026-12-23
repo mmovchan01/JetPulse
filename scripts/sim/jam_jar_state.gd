@@ -13,6 +13,7 @@ enum FailureReason {
 	FLAMEOUT = 6,
 	THERMAL_SHOCK_SHATTER = 7,
 	OVERHEAT = 8,
+	OVERPRESSURE = 9,
 }
 
 enum MixtureState {
@@ -114,6 +115,29 @@ var cutaway_flow_norm: float = 0.0
 var wall_heat_norm: float = 0.0
 var combustion_intensity: float = 0.0
 
+# Stage 3.5: Acoustic speed, reduced-order nozzle exhaust & flame optics
+var acoustic_speed_m_s: float = 343.0
+var wave_travel_phase_rad: float = 0.0
+var exit_mach: float = 0.0
+var exit_velocity_m_s: float = 0.0
+var exit_temp_k: float = SimConstants.AMBIENT_TEMP_K
+var nozzle_pressure_ratio: float = 1.0
+var nozzle_critical_ratio: float = 1.881
+var nozzle_mass_flow_kg_s: float = 0.0
+var nozzle_is_choked: bool = false
+var nozzle_is_supersonic: bool = false
+var nozzle_is_underexpanded: bool = false
+var show_shock_diamonds: bool = false
+var flame_luminance: float = 0.0
+var flame_thermal_lum: float = 0.0
+var flame_chemi_lum: float = 0.0
+var flame_color_r: float = 0.0
+var flame_color_g: float = 0.0
+var flame_color_b: float = 0.0
+var shimmer_strength: float = 0.0
+var overpressured: bool = false
+var max_gauge_pressure_pa: float = 85000.0
+
 # Audio event edge counters
 var crack_event_counter: int = 0
 var misfire_event_counter: int = 0
@@ -192,6 +216,27 @@ func copy_from(other: JamJarState) -> void:
 	cutaway_flow_norm = other.cutaway_flow_norm
 	wall_heat_norm = other.wall_heat_norm
 	combustion_intensity = other.combustion_intensity
+	acoustic_speed_m_s = other.acoustic_speed_m_s
+	wave_travel_phase_rad = other.wave_travel_phase_rad
+	exit_mach = other.exit_mach
+	exit_velocity_m_s = other.exit_velocity_m_s
+	exit_temp_k = other.exit_temp_k
+	nozzle_pressure_ratio = other.nozzle_pressure_ratio
+	nozzle_critical_ratio = other.nozzle_critical_ratio
+	nozzle_mass_flow_kg_s = other.nozzle_mass_flow_kg_s
+	nozzle_is_choked = other.nozzle_is_choked
+	nozzle_is_supersonic = other.nozzle_is_supersonic
+	nozzle_is_underexpanded = other.nozzle_is_underexpanded
+	show_shock_diamonds = other.show_shock_diamonds
+	flame_luminance = other.flame_luminance
+	flame_thermal_lum = other.flame_thermal_lum
+	flame_chemi_lum = other.flame_chemi_lum
+	flame_color_r = other.flame_color_r
+	flame_color_g = other.flame_color_g
+	flame_color_b = other.flame_color_b
+	shimmer_strength = other.shimmer_strength
+	overpressured = other.overpressured
+	max_gauge_pressure_pa = other.max_gauge_pressure_pa
 	crack_event_counter = other.crack_event_counter
 	misfire_event_counter = other.misfire_event_counter
 	shatter_event_counter = other.shatter_event_counter

@@ -61,6 +61,8 @@ func reset(preserve_assembly: bool = false) -> void:
 	state.neck_length_m = params.neck_length_m
 	state.wall_temp_limit_k = params.wall_temp_limit_k
 	state.wall_is_brittle_glass = params.wall_is_brittle_glass
+	state.max_gauge_pressure_pa = params.max_gauge_pressure_pa
+	state.overpressured = false
 
 	state.stand_installed = prev_stand
 	state.vessel_installed = prev_vessel
@@ -127,6 +129,8 @@ func set_vessel_type(v_type: int, install_vessel: bool = true) -> void:
 	state.chamber_volume_m3 = params.chamber_volume_m3
 	state.wall_temp_limit_k = params.wall_temp_limit_k
 	state.wall_is_brittle_glass = params.wall_is_brittle_glass
+	state.max_gauge_pressure_pa = params.max_gauge_pressure_pa
+	state.overpressured = false
 	if install_vessel:
 		state.vessel_installed = true
 	state.assembly_complete = state.stand_installed and state.vessel_installed and state.lid_installed
@@ -183,7 +187,7 @@ func set_lid_preset(l_preset: int, install_lid: bool = true) -> void:
 
 
 func set_custom_geometry(volume_m3: float, neck_diam_m: float, neck_len_m: float) -> void:
-	params.chamber_volume_m3 = clampf(volume_m3, 0.0004, 0.0024)
+	params.chamber_volume_m3 = clampf(volume_m3, 0.0002, 0.025)
 	params.neck_diameter_m = clampf(neck_diam_m, 0.012, 0.030)
 	params.neck_length_m = clampf(neck_len_m, 0.020, 0.070)
 	state.chamber_volume_m3 = params.chamber_volume_m3
@@ -215,6 +219,8 @@ func set_igniter_active(active: bool) -> void:
 			_record_failure(JamJarState.FailureReason.THERMAL_SHOCK_SHATTER, "glass_shatter")
 		elif state.overheated:
 			_record_failure(JamJarState.FailureReason.OVERHEAT, "overheat")
+		elif state.overpressured:
+			_record_failure(JamJarState.FailureReason.OVERPRESSURE, "overpressure")
 		elif state.fuel_reserve_kg <= 1.0e-7 and state.fuel_mass_kg <= 1.0e-7:
 			_record_failure(JamJarState.FailureReason.NO_FUEL, "no_fuel")
 	state.igniter_active = active
@@ -256,7 +262,7 @@ func step(dt: float = SimConstants.DEFAULT_FIXED_DT_S) -> void:
 	var rho_amb: float = _ambient_density()
 	var t_amb: float = params.ambient_temp_k
 	var p_amb: float = params.ambient_pressure_pa
-	var broken: bool = state.shattered or state.overheated
+	var broken: bool = state.shattered or state.overheated or state.overpressured
 
 	var m_g: float = maxf(state.air_mass_kg + state.fuel_mass_kg + state.prod_mass_kg, 1.0e-9)
 	var rho_g: float = m_g / vol
@@ -533,7 +539,16 @@ func step(dt: float = SimConstants.DEFAULT_FIXED_DT_S) -> void:
 			state.overheat_event_counter += 1
 			_record_failure(JamJarState.FailureReason.OVERHEAT, "overheat")
 
-	broken = state.shattered or state.overheated
+	# Data-driven structural overpressure check (e.g., 20 L virtual vessel under excess fuel/pressure)
+	if not state.shattered and not state.overheated and not state.overpressured and dp_new >= params.max_gauge_pressure_pa:
+		state.overpressured = true
+		state.ignited = false
+		state.running = false
+		_burn_prog = 0.0
+		_radical_pool = 0.0
+		_record_failure(JamJarState.FailureReason.OVERPRESSURE, "overpressure")
+
+	broken = state.shattered or state.overheated or state.overpressured
 
 	# Unsteady momentum thrust (SI Newtons -> grams-force)
 	var f_n: float = 0.0
@@ -555,7 +570,7 @@ func step(dt: float = SimConstants.DEFAULT_FIXED_DT_S) -> void:
 			state.cycle_count += 1
 			if _last_crossing_t >= 0.0:
 				var period: float = state.time_s - _last_crossing_t
-				if period > 0.0033 and period < 0.08:
+				if period > 0.0028 and period < 0.12:
 					_period_ema_s = period if _period_ema_s <= 0.0 else lerpf(_period_ema_s, period, 0.22)
 					state.pulse_freq_hz = 1.0 / _period_ema_s
 			_last_crossing_t = state.time_s
@@ -593,6 +608,49 @@ func step(dt: float = SimConstants.DEFAULT_FIXED_DT_S) -> void:
 	state.wall_heat_norm = clampf((state.wall_inner_temp_k - t_amb) / maxf(params.wall_temp_limit_k - t_amb, 120.0), 0.0, 1.2)
 	state.combustion_intensity = clampf(q_chem / 4800.0, 0.0, 1.0)
 
+	# Stage 3.5: Real acoustic wave speed, reduced-order nozzle exhaust & flame optics
+	var c_snd: float = ThermoOptics.acoustic_speed_m_s(state.gas_temp_k)
+	state.acoustic_speed_m_s = c_snd
+	var char_len: float = maxf(pow(vol, 1.0 / 3.0) + params.neck_length_m, 0.08)
+	state.wave_travel_phase_rad = fposmod(state.wave_travel_phase_rad + (c_snd / char_len) * dt * 0.035, TAU)
+
+	var p0_stag: float = maxf(p_new + 0.5 * rho_g * v * v, p_amb)
+	var noz: Dictionary = NozzlePhysics.compute_exhaust_state(
+		p0_stag,
+		state.gas_temp_k,
+		p_amb,
+		area,
+		maxf(0.0, q_wall * 0.25),
+		params.discharge_cd,
+		SimConstants.GAMMA_AIR,
+		SimConstants.R_AIR,
+		t_amb
+	)
+	state.exit_mach = float(noz["exit_mach"])
+	state.exit_velocity_m_s = float(noz["exit_velocity_m_s"])
+	state.exit_temp_k = float(noz["exit_temp_k"])
+	state.nozzle_pressure_ratio = float(noz["pressure_ratio"])
+	state.nozzle_critical_ratio = float(noz["critical_ratio"])
+	state.nozzle_mass_flow_kg_s = float(noz["mass_flow_kg_s"])
+	state.nozzle_is_choked = bool(noz["is_choked"])
+	state.nozzle_is_supersonic = bool(noz["is_supersonic"])
+	state.nozzle_is_underexpanded = bool(noz["is_underexpanded"])
+	state.show_shock_diamonds = bool(noz["show_shock_diamonds"])
+
+	var flame_c: Dictionary = ThermoOptics.compute_flame_components(
+		state.gas_temp_k,
+		phi,
+		state.combustion_intensity if (state.ignited and not broken) else 0.0
+	)
+	state.flame_luminance = float(flame_c["total_lum"])
+	state.flame_thermal_lum = float(flame_c["thermal_lum"])
+	state.flame_chemi_lum = float(flame_c["chemi_lum"])
+	var fc_col: Color = flame_c["combined_color"]
+	state.flame_color_r = fc_col.r
+	state.flame_color_g = fc_col.g
+	state.flame_color_b = fc_col.b
+	state.shimmer_strength = ThermoOptics.compute_shimmer_strength(state.exit_temp_k, t_amb, state.neck_velocity_m_s) if (state.ignited and not broken) else 0.0
+
 	# Oscilloscope ring buffer sampling (~2 kHz)
 	_osc_sample_accum += dt
 	if _osc_sample_accum >= 0.0005:
@@ -608,7 +666,7 @@ func step(dt: float = SimConstants.DEFAULT_FIXED_DT_S) -> void:
 		_trend_thrust_gf[_trend_write_idx] = state.avg_thrust_gf
 		_trend_wall_c[_trend_write_idx] = state.wall_inner_temp_k - 273.15
 		_trend_write_idx = (_trend_write_idx + 1) % TREND_CAPACITY
-		var row: String = "%.2f,%d,%d,%.1f,%.2f,%.1f,%.2f,%.1f,%.3f,%.1f,%.1f" % [
+		var row: String = "%.2f,%d,%d,%.1f,%.2f,%.1f,%.2f,%.1f,%.3f,%.1f,%.1f,%.3f,%.2f,%.1f,%.1f,%d" % [
 			state.time_s,
 			state.vessel_type,
 			state.lid_preset,
@@ -620,6 +678,11 @@ func step(dt: float = SimConstants.DEFAULT_FIXED_DT_S) -> void:
 			state.equivalence_ratio,
 			state.fuel_level_frac * 100.0,
 			state.soot_level * 100.0,
+			state.exit_mach,
+			state.exit_velocity_m_s,
+			state.exit_temp_k - 273.15,
+			state.acoustic_speed_m_s,
+			1 if state.nozzle_is_choked else 0,
 		]
 		_csv_rows.append(row)
 		if _csv_rows.size() > CSV_CAPACITY:
@@ -628,7 +691,7 @@ func step(dt: float = SimConstants.DEFAULT_FIXED_DT_S) -> void:
 
 func get_csv_text() -> String:
 	var lines: PackedStringArray = PackedStringArray()
-	lines.append("time_s,vessel_type,lid_preset,freq_hz,thrust_gf,dp_pa,velocity_m_s,wall_temp_c,phi,fuel_pct,soot_pct")
+	lines.append("time_s,vessel_type,lid_preset,freq_hz,thrust_gf,dp_pa,velocity_m_s,wall_temp_c,phi,fuel_pct,soot_pct,exit_mach,exit_vel_m_s,exit_temp_c,c_sound_m_s,is_choked")
 	for r: String in _csv_rows:
 		lines.append(r)
 	return "\n".join(lines) + "\n"

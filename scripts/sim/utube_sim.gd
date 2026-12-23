@@ -127,6 +127,8 @@ func reset(preserve_assembly: bool = false) -> void:
 	state.area_ratio = params.area_ratio
 	state.comb_diameter_m = params.comb_diameter_m
 	state.wall_temp_limit_k = params.wall_temp_limit_k
+	state.max_gauge_pressure_pa = params.max_gauge_pressure_pa
+	state.overpressured = false
 	state.stand_installed = prev_st
 	state.tube_installed = prev_tb
 	state.manifold_installed = prev_mn
@@ -263,7 +265,7 @@ func step(dt_s: float) -> void:
 		return
 
 	# Overheated tube stays softened/inoperable until reset
-	if state.overheated:
+	if state.overheated or state.overpressured:
 		state.running = false
 		state.ignited = false
 		state.spark_flash = 0.0
@@ -414,6 +416,12 @@ func step(dt_s: float) -> void:
 	state.wall_heat_norm = clampf((state.bend_temp_k - params.ambient_temp_k) / maxf(180.0, params.wall_temp_limit_k - params.ambient_temp_k), 0.0, 1.25)
 
 	# Overheat check at hottest U-bend section
+	if absf(_p[BEND_CELL]) >= params.max_gauge_pressure_pa and not state.overpressured and not state.overheated:
+		state.overpressured = true
+		state.running = false
+		state.ignited = false
+		_trigger_failure(UTubeState.FailureReason.OVERPRESSURE, "OVERPRESSURE")
+
 	if state.bend_temp_k >= params.wall_temp_limit_k and not state.overheated:
 		state.overheated = true
 		state.running = false
@@ -484,6 +492,42 @@ func step(dt_s: float) -> void:
 		state.thrust_hold_35gf_s += dt
 	else:
 		state.thrust_hold_35gf_s = maxf(0.0, state.thrust_hold_35gf_s - dt * 0.5)
+
+	# Stage 3.5: Real acoustic speed, nozzle exhaust & flame optics
+	var t_avg_g: float = _avg_gas_temp()
+	var c_u: float = ThermoOptics.acoustic_speed_m_s(t_avg_g, GAMMA_HOT)
+	state.acoustic_speed_m_s = c_u
+	state.wave_travel_phase_rad = fposmod(state.wave_travel_phase_rad + (c_u / maxf(params.total_length_m, 0.25)) * dt * 0.045, TAU)
+	var rho_bend: float = params.ambient_pressure_pa / (SimConstants.R_AIR * maxf(_t_gas[BEND_CELL], 220.0))
+	state.mass_flow_kg_s = rho_in * _area_face[N] * maxf(0.0, _u[N]) + rho_i0 * _area_face[0] * maxf(0.0, -_u[0])
+	var p0_u: float = maxf(params.ambient_pressure_pa + maxf(0.0, _p[BEND_CELL]) + 0.5 * rho_bend * _u[N] * _u[N] * 0.2, params.ambient_pressure_pa)
+	var noz_u: Dictionary = NozzlePhysics.compute_exhaust_state(
+		p0_u,
+		_t_gas[N - 1],
+		params.ambient_pressure_pa,
+		_area_face[N],
+		maxf(0.0, (_t_gas[N - 1] - _t_wall[N - 1]) * 1.4),
+		params.discharge_cd,
+		GAMMA_HOT,
+		SimConstants.R_AIR,
+		params.ambient_temp_k
+	)
+	state.exit_mach = float(noz_u["exit_mach"])
+	state.exit_velocity_m_s = float(noz_u["exit_velocity_m_s"])
+	state.exit_temp_k = float(noz_u["exit_temp_k"])
+	state.nozzle_pressure_ratio = float(noz_u["pressure_ratio"])
+	state.nozzle_critical_ratio = float(noz_u["critical_ratio"])
+	state.nozzle_is_choked = bool(noz_u["is_choked"])
+	state.show_shock_diamonds = bool(noz_u["show_shock_diamonds"])
+	var fc_u: Dictionary = ThermoOptics.compute_flame_components(_t_gas[BEND_CELL], state.equivalence_ratio, state.combustion_intensity if state.running else 0.0)
+	state.flame_luminance = float(fc_u["total_lum"])
+	state.flame_thermal_lum = float(fc_u["thermal_lum"])
+	state.flame_chemi_lum = float(fc_u["chemi_lum"])
+	var u_col: Color = fc_u["combined_color"]
+	state.flame_color_r = u_col.r
+	state.flame_color_g = u_col.g
+	state.flame_color_b = u_col.b
+	state.shimmer_strength = ThermoOptics.compute_shimmer_strength(state.exit_temp_k, params.ambient_temp_k, maxf(absf(_u[0]), absf(_u[N]))) if state.running else 0.0
 
 	_publish_profiles()
 	_record_samples(dt)

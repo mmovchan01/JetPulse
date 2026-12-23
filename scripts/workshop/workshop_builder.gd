@@ -22,6 +22,16 @@ var world_env: WorldEnvironment
 var env_resource: Environment
 var reflection_probe: ReflectionProbe
 var _scratch_rough: ImageTexture
+var _sky_mat: PanoramaSkyMaterial
+var _shade_in_mat: StandardMaterial3D
+var _bulb_mat: StandardMaterial3D
+var _dust_mat: StandardMaterial3D
+var _crt_led_mat: StandardMaterial3D
+var _crt_screen_mat: StandardMaterial3D
+var _win_pane_mat: StandardMaterial3D
+var lights_on: bool = true
+var _exposure_cur: float = ThermoOptics.EXPOSURE_LIGHTS_ON
+var _base_probe_intensity: float = 1.05
 
 
 func build_workshop() -> void:
@@ -39,6 +49,49 @@ func build_workshop() -> void:
 	_build_benchtop_oscilloscope()
 	_build_sunset_window()
 	_build_reflection_probe()
+
+
+func set_lights_on(on: bool) -> void:
+	lights_on = on
+	if main_spot != null: main_spot.visible = on
+	if rim_spot != null: rim_spot.visible = on
+	if fill_light != null: fill_light.visible = on
+	if desk_spot != null: desk_spot.visible = on
+	if window_light != null: window_light.visible = on
+	if _shade_in_mat != null: _shade_in_mat.emission_energy_multiplier = 1.5 if on else 0.0
+	if _bulb_mat != null: _bulb_mat.emission_energy_multiplier = 3.8 if on else 0.0
+	if _dust_mat != null: _dust_mat.emission_energy_multiplier = 0.45 if on else 0.0
+	if _win_pane_mat != null:
+		_win_pane_mat.emission_energy_multiplier = 2.0 if on else 0.04
+		_win_pane_mat.albedo_color = Color(0.95, 0.68, 0.42) if on else Color(0.05, 0.07, 0.12)
+	if _crt_screen_mat != null: _crt_screen_mat.emission_energy_multiplier = 1.45 if on else 0.32
+	if _crt_led_mat != null: _crt_led_mat.emission_energy_multiplier = 2.4 if on else 0.55
+	if env_resource != null:
+		env_resource.ambient_light_energy = 0.22 if on else 0.028
+		env_resource.background_color = Color(0.025, 0.024, 0.026) if on else Color(0.006, 0.007, 0.012)
+	if _sky_mat != null: _sky_mat.energy_multiplier = 0.52 if on else 0.04
+	if reflection_probe != null: reflection_probe.intensity = _base_probe_intensity if on else 0.14
+
+
+func update_exposure_and_glow(dt: float, flame_luminance: float, snap: bool = false) -> void:
+	if env_resource == null:
+		return
+	var target_exp: float = ThermoOptics.EXPOSURE_LIGHTS_ON if lights_on else ThermoOptics.EXPOSURE_LIGHTS_OFF
+	if snap:
+		_exposure_cur = target_exp
+	else:
+		_exposure_cur = lerpf(_exposure_cur, target_exp, minf(1.0, maxf(dt, 0.016) * 5.0))
+	env_resource.tonemap_exposure = _exposure_cur
+	# Glow & bloom driven directly by physical flame luminance (never a fixed multiplier!)
+	var lum_n: float = clampf(flame_luminance / 2.2, 0.0, 1.5)
+	if lights_on:
+		env_resource.glow_intensity = 0.10 + 0.16 * lum_n
+		env_resource.glow_bloom = 0.015 + 0.025 * lum_n
+		env_resource.glow_hdr_threshold = lerpf(2.2, 1.45, clampf(lum_n, 0.0, 1.0))
+	else:
+		env_resource.glow_intensity = 0.16 + 0.48 * lum_n
+		env_resource.glow_bloom = 0.02 + 0.08 * lum_n
+		env_resource.glow_hdr_threshold = lerpf(1.65, 0.95, clampf(lum_n, 0.0, 1.0))
 
 
 func apply_quality_preset(preset: int) -> void:
@@ -103,17 +156,18 @@ func set_sdfgi_enabled(enabled: bool) -> void:
 		env_resource.sdfgi_read_sky_light = true
 		env_resource.sdfgi_energy = 0.85
 		env_resource.sdfgi_cascades = 3
-	if reflection_probe != null:
-		reflection_probe.intensity = 0.65 if enabled else 1.05
+	_base_probe_intensity = 0.65 if enabled else 1.05
+	if reflection_probe != null and lights_on:
+		reflection_probe.intensity = _base_probe_intensity
 
 
 func _build_environment() -> void:
 	env_resource = Environment.new()
-	var sky_mat: PanoramaSkyMaterial = PanoramaSkyMaterial.new()
-	sky_mat.panorama = ProceduralTextures.make_workshop_sky_texture(256, 128)
-	sky_mat.energy_multiplier = 0.52
+	_sky_mat = PanoramaSkyMaterial.new()
+	_sky_mat.panorama = ProceduralTextures.make_workshop_sky_texture(256, 128)
+	_sky_mat.energy_multiplier = 0.52
 	var sky: Sky = Sky.new()
-	sky.sky_material = sky_mat
+	sky.sky_material = _sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 
 	env_resource.background_mode = Environment.BG_COLOR
@@ -304,7 +358,8 @@ func _build_pendant_lamp() -> void:
 	var cord_mat: StandardMaterial3D = StandardMaterial3D.new()
 	cord_mat.albedo_color = Color(0.06, 0.06, 0.06)
 	var shade_mat: StandardMaterial3D = _make_metal_mat(Color(0.14, 0.20, 0.16), 0.65, 0.42)
-	var shade_in_mat: StandardMaterial3D = StandardMaterial3D.new()
+	_shade_in_mat = StandardMaterial3D.new()
+	var shade_in_mat: StandardMaterial3D = _shade_in_mat
 	shade_in_mat.albedo_color = Color(0.96, 0.90, 0.78)
 	shade_in_mat.emission_enabled = true
 	shade_in_mat.emission = Color(1.0, 0.78, 0.46)
@@ -340,7 +395,8 @@ func _build_pendant_lamp() -> void:
 	shade_inner.position = lamp_pos + Vector3(0.0, -0.004, 0.0)
 	add_child(shade_inner)
 
-	var bulb_mat: StandardMaterial3D = StandardMaterial3D.new()
+	_bulb_mat = StandardMaterial3D.new()
+	var bulb_mat: StandardMaterial3D = _bulb_mat
 	bulb_mat.albedo_color = Color(1.0, 0.88, 0.64)
 	bulb_mat.emission_enabled = true
 	bulb_mat.emission = Color(1.0, 0.76, 0.42)
@@ -867,7 +923,8 @@ func _build_workshop_story_props() -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.instance_count = 64
 	var m_sp: SphereMesh = SphereMesh.new(); m_sp.radius = 0.0014; m_sp.height = 0.0028
-	var m_mat: StandardMaterial3D = StandardMaterial3D.new()
+	_dust_mat = StandardMaterial3D.new()
+	var m_mat: StandardMaterial3D = _dust_mat
 	m_mat.albedo_color = Color(1.0, 0.86, 0.62, 0.15)
 	m_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m_mat.emission_enabled = true; m_mat.emission = Color(1.0, 0.82, 0.52); m_mat.emission_energy_multiplier = 0.45
@@ -890,7 +947,8 @@ func _build_benchtop_oscilloscope() -> void:
 	var chrome_mat: StandardMaterial3D = _make_metal_mat(Color(0.80, 0.82, 0.84), 0.94, 0.22)
 	var knob_mat: StandardMaterial3D = _make_metal_mat(Color(0.16, 0.17, 0.19), 0.28, 0.42)
 	var cap_mat: StandardMaterial3D = _make_metal_mat(Color(0.76, 0.74, 0.70), 0.88, 0.28)
-	var led_mat: StandardMaterial3D = StandardMaterial3D.new()
+	_crt_led_mat = StandardMaterial3D.new()
+	var led_mat: StandardMaterial3D = _crt_led_mat
 	led_mat.albedo_color = Color(0.20, 0.95, 0.48)
 	led_mat.emission_enabled = true; led_mat.emission = Color(0.18, 0.95, 0.45); led_mat.emission_energy_multiplier = 2.4
 
@@ -927,7 +985,8 @@ func _build_benchtop_oscilloscope() -> void:
 	fplate.position = Vector3(0.0, 0.0, 0.129); scope_node.add_child(fplate)
 
 	# Recessed CRT screen + 4-piece deep hood bezel
-	var screen_mat: StandardMaterial3D = StandardMaterial3D.new()
+	_crt_screen_mat = StandardMaterial3D.new()
+	var screen_mat: StandardMaterial3D = _crt_screen_mat
 	var crt_tex: ImageTexture = ProceduralTextures.make_crt_oscilloscope_texture(512, 320)
 	screen_mat.albedo_texture = crt_tex
 	screen_mat.emission_enabled = true; screen_mat.emission_texture = crt_tex; screen_mat.emission_energy_multiplier = 1.45
@@ -980,7 +1039,8 @@ func _build_benchtop_oscilloscope() -> void:
 func _build_sunset_window() -> void:
 	# Golden-hour industrial window on the LEFT wall casting warm amber rays across the bench (matches ref!)
 	var frame_mat: StandardMaterial3D = _make_metal_mat(Color(0.16, 0.13, 0.11), 0.55, 0.62)
-	var pane_mat: StandardMaterial3D = StandardMaterial3D.new()
+	_win_pane_mat = StandardMaterial3D.new()
+	var pane_mat: StandardMaterial3D = _win_pane_mat
 	pane_mat.albedo_color = Color(0.95, 0.68, 0.42)
 	pane_mat.emission_enabled = true
 	pane_mat.emission = Color(0.96, 0.66, 0.36)

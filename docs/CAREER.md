@@ -37,3 +37,9 @@ All player-facing titles, descriptions, unlock requirements, and debriefs are in
 - Автоматический журнал событий (замеры частоты по парам «сосуд/крышка», бедный/богатый отказы, срыв пламени, трещины/термошок стекла, перегрев металла, выполнение миссий).
 - Компактная лента последних 3 событий на HUD + полная история в меню паузы.
 - 8 достижений на русском: «Первый импульс», «Грамм-сила — тоже тяга», «Тонкая смесь», «Чёрный дым», «Предел металла», «Слышу резонанс», «Урок термошока», «Инженер разреза».
+
+## Stage 3.5 — Data-Driven Vessel Variants & Hazard Boundary
+- **5 Level 1 vessels** (`data/vessels.json`) & **5 Level 2 variants** (`data/utube_vessels.json`) populate `[Esc] → Стенд` dropdowns dynamically.
+- **`SMALL_TIN_CAN`** (`0.25 L` L1 / `0.78 m` L2) is selectable directly in normal play to observe higher resonance frequency and faster thin-wall heating.
+- **`VIRTUAL_20L`** (`20.0 L` L1 / `1.65 m` `0.020 m³` L2) is locked with **`[ПЕСОЧНИЦА]`** until Sandbox is unlocked, and displays a plain Russian hazard warning in both the stand drawer and `OVERPRESSURE` failure debrief (real large heated/pressurized vessels are hazardous; no DIY dimensions or instructions; virtual model only).
+- **Stage 3.5 controls**: `toggle_lights` (`L` in `project.godot` Input Map) toggles workshop lights for observing emission-driven flame; `particle_density` (`Низкая 180` / `Средняя 360` / `Высокая 640`) adjusts cutaway tracer budget under Settings.

@@ -83,3 +83,37 @@
 - **Acoustic contrast vs Level 1**: Level 1 jam jar acts as a lumped Helmholtz resonator (`f ∝ √(A / (V·L_neck))`, one open end). Level 2 U-tube forms a half-wave (`λ/2`) open-open mode (`f ≈ c / (2·L_eff)`) with pressure nodes near **both** open ends and a pressure antinode inside the curved U-bend.
 - **Python mirror check (`N=20, sub=4`)**: Short `0.85 m` → `172.2 Hz` / `107.9 gf`; Standard `1.15 m` → `137.6 Hz` / `90.9 gf`; Long `1.55 m` → `102.0 Hz` / `96.4 gf` (`+68.8%` shift, bend `~8.7 kPa` vs open ends `~0.73 kPa`); Lean `thr=0.14` (`φ=0.39`) fails misfire; Rich `thr=0.92` (`φ=2.54`) fails flood; Thin Al `thr=0.68` overheats at `410 °C` in `10.3 s`.
 - **Known approximations / non-claims**: No 3D turbulence, no detailed finite-rate chemistry, no shock-capturing Riemann solver, empirical Rayleigh heat-release gate and friction constants. Intended purely for qualitative educational contrast.
+
+---
+
+## Stage 3.5 — Thermo-Optics, Tracer Flow, Nozzle Physics & Data-Driven Vessel Variants
+
+> **Scope honesty:** Level 3 (valved reed pulsejet) does **not** exist in the repository yet. Stage 3.5 applies exclusively to existing **Levels 1 & 2** without adding any new engine.
+
+### A. Acoustic Speed & Calibrated Blackbody Lookup Table (`scripts/sim/thermo_optics.gd`)
+- **Acoustic wave speed**: $c = \sqrt{\gamma R T}$ (`SimConstants.GAMMA_AIR = 1.38` for L1, `GAMMA_HOT = 1.36` for L2, `R = 287.05 J/(kg·K)`). Drives both cutaway pressure-band propagation (`wave_travel_phase_rad`) and Helmholtz / half-wave frequencies.
+- **Blackbody chromaticity LUT (`BB_TEMPS` → `BB_COLORS`, linear-ish sRGB)**:
+  `300 K (0.28,0.38,0.56)` → `520 K (0.28,0.08,0.06)` → `750 K (0.55,0.06,0.01)` → `1000 K (0.92,0.14,0.02)` → `1300 K (1.00,0.32,0.05)` → `1600 K (1.00,0.52,0.14)` → `1950 K (1.00,0.70,0.34)` → `2400 K (1.00,0.85,0.60)` → `3000 K (1.00,0.94,0.84)` → `4000 K (0.98,0.98,1.00)`.
+- **Tracer opacity**: $\alpha = \text{clamp}\big((0.08 + 0.72\cdot v_T^{0.85} + 0.14\cdot Y_b)(0.48 + 0.52\cdot \rho/\rho_{\text{amb}}),\;0.05,\;0.96\big)$, where $v_T = \text{clamp}((T - 360)/1050, 0, 1)$. Cold air stays near-invisible; hot dense combustion products glow strongly.
+- **Flow tracer engine (`scripts/sim/flow_tracer_field.gd` + `MultiMeshInstance3D` `scripts/visuals/flow_particle_system.gd`)**: Single draw call, deterministic seed (`9001`/`9002`), spawn rate strictly proportional to `|mass_flow_kg_s|`, velocity/temperature/density advected from simulation state (zero noise advection), preset budgets **`180 / 360 / 640`** tied to `particle_density` (`0/1/2`). All legacy sine-arrow chevrons removed from `shaders/cutaway_field.gdshader` and `shaders/utube_cutaway.gdshader`.
+
+### B. Flame Luminosity & Lights-Off Exposure Model
+- **Thermal soot radiation (Stefan–Boltzmann-like)**: $L_{\text{th}} = I_{\text{comb}} \cdot \varepsilon_{\text{soot}}(\phi) \cdot (T / 1650)^4 \cdot 1.45$, where $\varepsilon_{\text{soot}}(\phi)$ rises smoothly from `0.24` ($\phi \le 1.05$) through `0.65` ($\phi = 1.45$) to `1.25–1.35` (rich soot zone).
+- **Blue premixed chemiluminescence ($\text{CH}^*/\text{C}_2^*$ proxy)**: $L_{\text{ch}} = I_{\text{comb}} \cdot \exp(-(\phi - 0.88)^2 / 0.36^2) \cdot \text{clamp}((T-460)/680, 0, 1) \cdot 0.58$.
+- **Exposure & glow coupling**: `toggle_lights` (`L` via `project.godot` Input Map) shuts off **all** practical room lights and fixture emissives (`shade_in_mat`, `bulb_mat`, `dust_mat`, `win_pane_mat`, dims CRT). Manual exposure smoothly adapts `0.92 → 1.85`; HDR `glow_intensity` / `glow_bloom` / `glow_hdr_threshold` scale dynamically from `flame_luminance` (no fixed multiplier). A co-located `OmniLight3D` bounce proxy scales strictly by `flame_luminance` (no hidden fake lamp) to approximate indirect illumination of the dark stand without real-time ray tracing.
+- **Heat shimmer**: `ThermoOptics.compute_shimmer_strength` scales refractive distortion proportionally to $(T_{\text{exit}} - T_{\text{amb}})$ and convective velocity (gated off at Quality `Низкое`).
+
+### C. Reduced-Order Nozzle & Exhaust Physics (`scripts/sim/nozzle_physics.gd`)
+- **Critical pressure ratio**: $(p_0/p_e)_{\text{crit}} = \left(\frac{\gamma+1}{2}\right)^{\gamma/(\gamma-1)}$ — equals **`1.893`** for ideal air (`γ=1.40`), **`1.881`** for L1 `SimConstants.GAMMA_AIR = 1.38`, and **`1.869`** for L2 `GAMMA_HOT = 1.36`.
+- **Isentropic exit Mach & velocity**:
+  - Unchoked ($p_0/p_e < \text{pr}_{\text{crit}}$): $M = \sqrt{\frac{2}{\gamma-1}\big((p_0/p_e)^{(\gamma-1)/\gamma}-1\big)}$, $v = \sqrt{2 c_p T_0 \big(1 - (p_e/p_0)^{(\gamma-1)/\gamma}\big)}$.
+  - Choked ($p_0/p_e \ge \text{pr}_{\text{crit}}$): $M = 1.0$, $p_{\text{exit}} = p_0/\text{pr}_{\text{crit}}$, $v$ capped at sonic $c^* = \sqrt{\gamma R T^*}$, `is_choked = true`.
+- **Mass flow with choked ceiling**: $\dot{m} = C_d A \frac{p_0}{\sqrt{T_0}} \Phi(p_0/p_e, \gamma, R)$ with default $C_d = 0.78$.
+- **Exit temperature energy balance**: $T_{\text{exit}} = \text{clamp}\big(T_0 (p_{\text{exit}}/p_0)^{(\gamma-1)/\gamma} - Q_{\text{loss}}/(\max(\dot{m}, 0.0025)\,c_p),\; T_{\text{amb}},\, T_0\big)$ so wall losses guarantee $T_{\text{exit}} < T_{\text{chamber}}$.
+- **Strict Mach-diamond gate**: `show_shock_diamonds = is_choked && is_underexpanded && is_supersonic`. **Always `false`** for subsonic jam-jar and U-tube exhaust — zero decorative shock diamonds.
+
+### D. Data-Driven Vessel Variants (`data/vessels.json`, `data/utube_vessels.json`)
+- Zero per-vessel special-case branches in `JamJarSim` / `UTubeSim`; all geometry, wall mass, $c_p$, conductivity, softening limit, `max_gauge_pressure_pa`, visual albedo/roughness, `sandbox_only` flag, and Russian hazard notes come directly from JSON:
+  - **Level 1 (`data/vessels.json`)**: `ALUMINUM_CAN` (`0.50 L`, `85 kPa`), `GLASS_JAR` (`1.20 L`, `45 kPa`, brittle `36 MPa`), `STEEL_CAN` (`1.80 L`, `110 kPa`), **`SMALL_TIN_CAN`** (`0.25 L`, `0.022 kg`, `763 K`, `65 kPa` — faster Hz & faster heating), and sandbox-only **`VIRTUAL_20L`** (`20.0 L`, `2.60 kg`, `1023 K`, **`18 kPa`** — dramatically lower Hz `~26–41 Hz`, ultra-slow thermal response, high peak pressure triggering **`OVERPRESSURE`** failure when fuel charge exceeds structural limit).
+  - **Level 2 (`data/utube_vessels.json`)**: `STAINLESS_STEEL` (`1.15 m`), `MILD_STEEL` (`1.15 m`), `THIN_ALUMINUM` (`1.15 m`), **`SMALL_TIN_CAN`** (`0.78 m`, `0.17 kg`), and sandbox-only **`VIRTUAL_20L`** (`1.65 m`, `0.020 m³`, `2.90 kg`, `22 kPa`). Thermal heat-rate multiplier derives directly from `REF_THERMAL_MASS_J_K / (wall_mass_kg * wall_cp_j_kg_k)`.
+- **Explicit safety disclaimer:** Real large heated/pressurized vessels carry severe explosion hazard. The simulator provides **no** real-world build dimensions, instructions, or safety bypass guidance; `VIRTUAL_20L` is a purely virtual educational model showing how volume scales frequency, thermal inertia, and pressure risk.

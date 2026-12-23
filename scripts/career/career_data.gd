@@ -97,27 +97,15 @@ static func get_achievements_catalog() -> Array[Dictionary]:
 
 
 static func get_vessel_label_ru(v_type: int) -> String:
-	match v_type:
-		JamJarParams.VesselType.ALUMINUM_CAN:
-			return "Алюминиевая банка (0.5 л, предел ~410 °C)"
-		JamJarParams.VesselType.GLASS_JAR:
-			return "Стеклянная банка (1.2 л, термошок)"
-		JamJarParams.VesselType.STEEL_CAN:
-			return "Стальная банка (1.8 л, предел ~900 °C)"
-		_:
-			return "Неизвестный сосуд"
+	return str(JamJarParams.get_vessel_entry(v_type).get("label_ru", "Неизвестный сосуд"))
 
 
 static func get_vessel_short_ru(v_type: int) -> String:
-	match v_type:
-		JamJarParams.VesselType.ALUMINUM_CAN:
-			return "Алюминий 0.5 л"
-		JamJarParams.VesselType.GLASS_JAR:
-			return "Стекло 1.2 л"
-		JamJarParams.VesselType.STEEL_CAN:
-			return "Сталь 1.8 л"
-		_:
-			return "—"
+	return str(JamJarParams.get_vessel_entry(v_type).get("short_ru", "—"))
+
+
+static func get_vessel_hazard_ru(v_type: int) -> String:
+	return str(JamJarParams.get_vessel_entry(v_type).get("hazard_note_ru", ""))
 
 
 static func get_lid_label_ru(l_preset: int) -> String:
@@ -186,6 +174,11 @@ static func get_failure_text(reason: int) -> Dictionary:
 				"title": "Перегрев металлической стенки",
 				"body": "Температура стенки достигла порога разупрочнения материала (для тонкой алюминиевой модели ~410 °C, для стали ~900 °C). В отличие от стекла, металл не растрескивается от термошока, но теряет прочность при перегреве.",
 			}
+		JamJarState.FailureReason.OVERPRESSURE:
+			return {
+				"title": "Избыточное давление — предел сосуда",
+				"body": "Пиковый скачок давления превысил заданный в данных предел прочности оболочки. Крупные нагретые или находящиеся под давлением ёмкости (например, виртуальный сосуд 20 л) крайне опасны в реальности! Симулятор не содержит рабочих размеров или инструкций и используется только для изучения влияния объёма на частоту и давление.",
+			}
 		_:
 			return {"title": "", "body": ""}
 
@@ -249,6 +242,18 @@ static func get_glossary_entries() -> Array[Dictionary]:
 			"text": "Все размеры и объёмы являются абстрактными параметрами виртуальной модели для изучения физических принципов и опасностей, а не инструкцией по изготовлению.",
 		},
 		{
+			"term": "Рентген-частицы и спектр чёрного тела",
+			"text": "Частицы-трассеры рождаются пропорционально массовому расходу газа: холодный воздух почти прозрачен, горячие продукты меняют цвет по откалиброванной таблице излучения чёрного тела (тёмно-красный → оранжевый → жёлто-белый). Полосы давления движутся с расчётной скоростью звука c = √(γRT).",
+		},
+		{
+			"term": "Дозвуковое сопло и отсутствие скачков Маха",
+			"text": "Реактивные диски (ромбы Маха) возникают только в недорасширенной сверхзвуковой струе при критическом перепаде давления p0/pe ≥ ((γ+1)/2)^(γ/(γ−1)) ≈ 1.893 (γ=1.4; для воздуха симуляции γ=1.38 → 1.881). Бесклапанные банка и U-труба работают дозвуковым потоком, поэтому дисков Маха у них нет.",
+		},
+		{
+			"term": "Крупный сосуд 20 л (только песочница)",
+			"text": "ОПАСНОСТЬ: реальные крупные сосуды под давлением или при нагреве взрывоопасны. Виртуальная ёмкость 20 л даёт только учебное сравнение: частота падает как ~1/√V, тепловая инерция резко растёт, а пиковое давление при избытке топлива может превысить предел стенки.",
+		},
+		{
 			"term": "U-труба Локвуда–Хиллера (λ/2) против банки (Гельмгольц)",
 			"text": "В банке давление почти однородно по объёму, а частота задаётся «массой» газа в горле и «пружиной» полости. В U-образной бесклапанной трубе два открытых конца образуют узлы давления (ΔP≈0), а в изгибе формируется пучность ΔP — полуволновая стоячая волна (f ≈ c / (2·L_eff)). Обе струи направлены назад и складывают тягу. Модель является учебным 1D-приближением, а не точным инженерным расчётом.",
 		},
@@ -256,15 +261,15 @@ static func get_glossary_entries() -> Array[Dictionary]:
 
 
 static func get_utube_material_short_ru(m_type: int) -> String:
-	match m_type:
-		UTubeParams.MaterialType.STAINLESS_STEEL:
-			return "Нержавейка"
-		UTubeParams.MaterialType.MILD_STEEL:
-			return "Констр. сталь"
-		UTubeParams.MaterialType.THIN_ALUMINUM:
-			return "Тонкий Al"
-		_:
-			return "—"
+	return str(UTubeParams.get_variant_entry(m_type).get("short_ru", "—"))
+
+
+static func get_utube_material_label_ru(m_type: int) -> String:
+	return str(UTubeParams.get_variant_entry(m_type).get("label_ru", "—"))
+
+
+static func get_utube_hazard_ru(m_type: int) -> String:
+	return str(UTubeParams.get_variant_entry(m_type).get("hazard_note_ru", ""))
 
 
 static func get_utube_length_short_ru(l_preset: int) -> String:
@@ -326,6 +331,11 @@ static func get_utube_failure_text(reason: int) -> Dictionary:
 			return {
 				"title": "Акустический срыв стоячей волны",
 				"body": "Дисбаланс сечений впуска/выхлопа или малая подача нарушили фазировку волн давления между двумя открытыми концами (узел ΔP ↔ пучность в изгибе). В отличие от банки, здесь критична полная длина и асимметрия каналов!\n\nЧестное ограничение: это качественная 1D-модель, а не точный расчёт.",
+			}
+		UTubeState.FailureReason.OVERPRESSURE:
+			return {
+				"title": "Избыточное давление в изгибе U-трубы",
+				"body": "Амплитуда волны давления превысила конструктивный предел данной оболочки. ВНИМАНИЕ: крупные герметичные/нагреваемые сосуды (включая виртуальную модель 20 л) крайне опасны в реальности! Модель учебная, без чертежей и инструкций.",
 			}
 		_:
 			return {"title": "", "body": ""}

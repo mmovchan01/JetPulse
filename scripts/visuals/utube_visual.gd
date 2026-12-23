@@ -47,6 +47,11 @@ var _intake_flame_mat: ShaderMaterial
 var _tail_flame_mat: ShaderMaterial
 var _intake_shimmer_mat: ShaderMaterial
 var _tail_shimmer_mat: ShaderMaterial
+var flow_particles: FlowParticleSystem
+var _lights_off: bool = false
+var _last_sim_t: float = 0.0
+var _cached_pts: Array[Vector3] = []
+var _cached_radii: Array[float] = []
 var _led_mat: StandardMaterial3D
 var _valve_mat: StandardMaterial3D
 var _ign_box_mat: StandardMaterial3D
@@ -85,10 +90,8 @@ func _init_materials() -> void:
 	var flame_sh: Shader = load("res://shaders/pulse_flame.gdshader")
 	_intake_flame_mat = ShaderMaterial.new()
 	_intake_flame_mat.shader = flame_sh
-	_intake_flame_mat.set_shader_parameter("u_is_exhaust", 1.0)
 	_tail_flame_mat = ShaderMaterial.new()
 	_tail_flame_mat.shader = flame_sh
-	_tail_flame_mat.set_shader_parameter("u_is_exhaust", 1.0)
 
 	var sh_sh: Shader = load("res://shaders/heat_shimmer.gdshader")
 	_intake_shimmer_mat = ShaderMaterial.new()
@@ -197,6 +200,8 @@ func _build_tube_assembly() -> void:
 	cutaway_ribbon_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cutaway_ribbon_mesh.visible = false
 	add_child(cutaway_ribbon_mesh)
+	flow_particles = FlowParticleSystem.new(9002)
+	add_child(flow_particles)
 
 	# Removable fuel injector + ceramic spark-plug manifold collar on upper intake/barrel neck (Part 3)
 	manifold_group = Node3D.new()
@@ -483,17 +488,11 @@ func apply_geometry(mat_type: int, length_m: float, area_ratio: float, comb_diam
 		return
 	_active_geo_sig = sig
 
-	match mat_type:
-		UTubeParams.MaterialType.STAINLESS_STEEL:
-			# Gunmetal heat-blued welded steel matching Lockwood-Hiller reference with crisp specular sheen!
-			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.38, 0.40, 0.44))
-			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.24)
-		UTubeParams.MaterialType.MILD_STEEL:
-			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.24, 0.24, 0.26))
-			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.36)
-		UTubeParams.MaterialType.THIN_ALUMINUM:
-			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.76, 0.79, 0.84))
-			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.20)
+	var m_entry: Dictionary = UTubeParams.get_variant_entry(mat_type)
+	var cr: Variant = m_entry.get("color_rgb", [0.38, 0.40, 0.44])
+	if typeof(cr) == TYPE_ARRAY and (cr as Array).size() >= 3:
+		_tube_metal_mat.set_shader_parameter("u_base_color", Color(float(cr[0]), float(cr[1]), float(cr[2])))
+	_tube_metal_mat.set_shader_parameter("u_base_roughness", float(m_entry.get("roughness", 0.24)))
 
 	# Build authentic Lockwood-Hiller silhouette (matching reference photo):
 	#   s 0.00..0.06  flared intake bellmouth horn (+X upper, shorter leg!)
@@ -560,6 +559,8 @@ func apply_geometry(mat_type: int, length_m: float, area_ratio: float, comb_diam
 			rad = r_tail * (1.12 + 0.07 * sin(a4 * PI * 0.7))
 		radii.append(rad)
 
+	_cached_pts = pts.duplicate()
+	_cached_radii = radii.duplicate()
 	var built_tube: ArrayMesh = _build_swept_utube_mesh(pts, radii, 36, 0.0032)
 	tube_mesh.mesh = built_tube
 	ghost_tube_mesh.mesh = built_tube
@@ -652,6 +653,20 @@ func apply_geometry(mat_type: int, length_m: float, area_ratio: float, comb_diam
 	lbl_tail_end.position = _tail_tip_pos + Vector3(0.025, -0.068, 0.02)
 
 
+func set_lights_off(off: bool) -> void:
+	_lights_off = off
+
+
+func set_particle_density(preset: int) -> void:
+	if flow_particles != null:
+		flow_particles.set_quality_preset(preset)
+
+
+func reset_particles() -> void:
+	if flow_particles != null:
+		flow_particles.reset()
+
+
 func update_from_state(s: UTubeState, cutaway_enabled: bool) -> void:
 	apply_geometry(s.material_type, s.total_length_m, s.area_ratio, s.comb_diameter_m)
 
@@ -675,12 +690,22 @@ func update_from_state(s: UTubeState, cutaway_enabled: bool) -> void:
 			var bu: float = clampf(0.5 + 0.5 * s.u_profile[i], 0.0, 1.0)
 			_wave_img.set_pixel(i, 0, Color(rp, gt, bu))
 		_wave_tex.update(_wave_img)
-	cutaway_ribbon_mesh.visible = cutaway_enabled and s.tube_installed
-	_cutaway_mat.set_shader_parameter("u_enabled", cut_val)
-	_cutaway_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
+	var dt_vis: float = clampf(s.time_s - _last_sim_t, 0.0, 0.05)
+	_last_sim_t = s.time_s
+	var l_off_f: float = 1.0 if _lights_off else 0.0
+	var show_cut: bool = cutaway_enabled and s.tube_installed
+	cutaway_ribbon_mesh.visible = show_cut
+	_cutaway_mat.set_shader_parameter("u_active", cut_val)
+	_cutaway_mat.set_shader_parameter("u_wave_phase", s.wave_travel_phase_rad)
+	_cutaway_mat.set_shader_parameter("u_combustion_intensity", s.combustion_intensity)
+	_cutaway_mat.set_shader_parameter("u_lights_off", l_off_f)
+	if flow_particles != null:
+		flow_particles.visible = show_cut
+		if show_cut:
+			flow_particles.update_level2(dt_vis if dt_vis > 0.0 else 0.016, s.u_profile, s.t_profile, s.p_profile, s.mass_flow_kg_s, s.running, _cached_pts, _cached_radii, _lights_off)
 
 	# Twin open-end exhaust plumes driven by real PDE velocities (u_in < 0 discharges rearward, u_tail > 0 discharges rearward!)
-	var active_jet: bool = s.running and s.assembly_complete and not s.overheated
+	var active_jet: bool = s.running and s.assembly_complete and not s.overheated and not s.overpressured
 	var in_jet: float = clampf(maxf(0.0, -s.u_intake_m_s) / 28.0, 0.0, 1.2)
 	var tl_jet: float = clampf(maxf(0.0, s.u_tail_m_s) / 28.0, 0.0, 1.2)
 	intake_flame_mesh.visible = active_jet and in_jet > 0.04
@@ -690,28 +715,35 @@ func update_from_state(s: UTubeState, cutaway_enabled: bool) -> void:
 
 	if active_jet:
 		var intens: float = clampf(s.combustion_intensity * 1.05, 0.0, 1.15)
-		_intake_flame_mat.set_shader_parameter("u_intensity", intens * maxf(0.25, in_jet))
-		_intake_flame_mat.set_shader_parameter("u_phi", clampf(s.equivalence_ratio, 0.0, 4.0))
-		_intake_flame_mat.set_shader_parameter("u_velocity_norm", in_jet)
-		_intake_flame_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
-		_intake_flame_mat.set_shader_parameter("u_soot", s.soot_level)
+		var th_comp: Dictionary = ThermoOptics.compute_flame_components(s.bend_temp_k, s.equivalence_ratio, s.combustion_intensity)
+		var th_col: Color = th_comp["thermal_color"]
+		var ch_col: Color = th_comp["chemi_color"]
+		var shock_f: float = 1.0 if s.show_shock_diamonds else 0.0
+		for pair: Array in [[_intake_flame_mat, maxf(0.25, in_jet)], [_tail_flame_mat, maxf(0.30, tl_jet)]]:
+			var fm: ShaderMaterial = pair[0]
+			var sc: float = float(pair[1])
+			fm.set_shader_parameter("u_intensity", intens * sc)
+			fm.set_shader_parameter("u_pulse_phase", s.cycle_phase_rad)
+			fm.set_shader_parameter("u_phi", clampf(s.equivalence_ratio, 0.0, 4.0))
+			fm.set_shader_parameter("u_thermal_lum", s.flame_thermal_lum)
+			fm.set_shader_parameter("u_chemi_lum", s.flame_chemi_lum)
+			fm.set_shader_parameter("u_thermal_color", th_col)
+			fm.set_shader_parameter("u_chemi_color", ch_col)
+			fm.set_shader_parameter("u_lights_off", l_off_f)
+			fm.set_shader_parameter("u_soot", s.soot_level)
+			fm.set_shader_parameter("u_spark", s.spark_flash)
+			fm.set_shader_parameter("u_show_shock_diamonds", shock_f)
 
-		_tail_flame_mat.set_shader_parameter("u_intensity", intens * maxf(0.30, tl_jet))
-		_tail_flame_mat.set_shader_parameter("u_phi", clampf(s.equivalence_ratio, 0.0, 4.0))
-		_tail_flame_mat.set_shader_parameter("u_velocity_norm", tl_jet)
-		_tail_flame_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
-		_tail_flame_mat.set_shader_parameter("u_soot", s.soot_level)
-
-		_intake_shimmer_mat.set_shader_parameter("u_intensity", clampf(in_jet * 0.78, 0.0, 1.0))
-		_intake_shimmer_mat.set_shader_parameter("u_velocity_norm", in_jet)
-		_intake_shimmer_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
-		_tail_shimmer_mat.set_shader_parameter("u_intensity", clampf(tl_jet * 0.85, 0.0, 1.0))
-		_tail_shimmer_mat.set_shader_parameter("u_velocity_norm", tl_jet)
-		_tail_shimmer_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
+		_intake_shimmer_mat.set_shader_parameter("u_strength", s.shimmer_strength * clampf(in_jet, 0.0, 1.0))
+		_intake_shimmer_mat.set_shader_parameter("u_time", s.time_s)
+		_tail_shimmer_mat.set_shader_parameter("u_strength", s.shimmer_strength * clampf(tl_jet, 0.0, 1.0))
+		_tail_shimmer_mat.set_shader_parameter("u_time", s.time_s)
 
 		intake_flame_mesh.scale = Vector3(0.85 + 0.30 * in_jet, 0.65 + 0.65 * in_jet, 0.85 + 0.30 * in_jet)
 		tail_flame_mesh.scale = Vector3(0.90 + 0.30 * tl_jet, 0.70 + 0.70 * tl_jet, 0.90 + 0.30 * tl_jet)
-		bend_glow_light.light_energy = clampf((s.wall_heat_norm - 0.35) * 1.4, 0.0, 0.95)
+		bend_glow_light.light_color = Color(s.flame_color_r, s.flame_color_g, s.flame_color_b)
+		var dark_gain: float = 1.65 if _lights_off else 0.45
+		bend_glow_light.light_energy = clampf(s.flame_luminance * 0.55 * dark_gain + maxf(0.0, s.wall_heat_norm - 0.35) * 0.9, 0.0, 3.0)
 	else:
 		bend_glow_light.light_energy = lerpf(bend_glow_light.light_energy, 0.0, 0.15)
 

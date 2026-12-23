@@ -1,82 +1,74 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 
-// Contoured engineering cross-section airflow, temperature, and PROPAGATING
-// Helmholtz acoustic pressure field strictly fitted inside the sliced vessel cavity.
-// Shows standing/traveling wave fronts between the closed chamber base (pressure
-// antinode) and the open neck (velocity antinode) — never one flat color.
+// Stage 3.5 Level 1 X-ray cutaway interior field (pressure bands + blackbody heat).
+// Shows propagating acoustic pressure bands advancing at simulated speed c = sqrt(gamma*R*T)
+// via u_wave_phase, overlaid with calibrated blackbody thermal gas radiance.
+// Physical gas motion itself is rendered by FlowParticleSystem (MultiMesh tracers).
+
 uniform float u_pressure_norm : hint_range(-1.0, 1.0) = 0.0;
 uniform float u_temp_norm : hint_range(0.0, 1.0) = 0.0;
 uniform float u_mixture_norm : hint_range(0.0, 1.0) = 0.0;
 uniform float u_flow_norm : hint_range(-1.0, 1.0) = 0.0;
-uniform float u_phase : hint_range(0.0, 6.283185) = 0.0;
-uniform float u_enabled : hint_range(0.0, 1.0) = 0.0;
+uniform float u_wave_phase : hint_range(0.0, 6.2832) = 0.0;
+uniform float u_acoustic_speed : hint_range(200.0, 1200.0) = 343.0;
+uniform float u_combustion_intensity : hint_range(0.0, 1.0) = 0.0;
+uniform float u_active : hint_range(0.0, 1.0) = 0.0;
+uniform float u_lights_off : hint_range(0.0, 1.0) = 0.0;
+
+varying vec2 v_uv;
+
+vec3 blackbody_lut(float t_norm) {
+	vec3 c0 = vec3(0.08, 0.16, 0.30); // cold ambient air (~293 K)
+	vec3 c1 = vec3(0.55, 0.06, 0.01); // ~750 K faint red
+	vec3 c2 = vec3(0.98, 0.32, 0.05); // ~1300 K orange
+	vec3 c3 = vec3(1.00, 0.72, 0.36); // ~1950 K amber-yellow
+	vec3 c4 = vec3(1.00, 0.94, 0.84); // ~2800 K hot white
+	if (t_norm < 0.25) return mix(c0, c1, t_norm / 0.25);
+	if (t_norm < 0.55) return mix(c1, c2, (t_norm - 0.25) / 0.30);
+	if (t_norm < 0.82) return mix(c2, c3, (t_norm - 0.55) / 0.27);
+	return mix(c3, c4, clamp((t_norm - 0.82) / 0.18, 0.0, 1.0));
+}
+
+void vertex() {
+	v_uv = UV;
+}
 
 void fragment() {
-	if (u_enabled < 0.05) {
-		discard;
-	}
+	float x = v_uv.x * 2.0 - 1.0;
+	float y = v_uv.y; // 0 = top neck, 1 = chamber floor (PlaneMesh UV orientation)
+	float inv_y = 1.0 - y;
 
-	vec2 p = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y);
-	float radial = abs(p.x);
+	// Propagating acoustic pressure band advancing upward on exhaust, downward on suction
+	float wave_dir = u_flow_norm >= 0.0 ? -1.0 : 1.0;
+	float band_coord = inv_y * 12.0 + wave_dir * u_wave_phase * 2.0;
+	float p_wave = 0.5 + 0.5 * sin(band_coord);
+	float p_band = pow(p_wave, 2.6);
 
-	// Smooth jar/can half-profile width mask (cylinder -> curved shoulder -> narrow neck)
-	float half_w = 0.88;
-	if (p.y > 0.72) {
-		float t = clamp((p.y - 0.72) / 0.28, 0.0, 1.0);
-		half_w = mix(0.88, 0.68, smoothstep(0.0, 1.0, t));
-	}
-	if (p.y < 0.06 || p.y > 0.96 || radial > half_w) {
-		discard;
-	}
+	vec3 raref_col = vec3(0.08, 0.42, 0.98);
+	vec3 comp_col = vec3(1.00, 0.26, 0.08);
+	vec3 p_col = u_pressure_norm >= 0.0 ? comp_col : raref_col;
+	float p_amp = abs(u_pressure_norm);
 
-	float rn = radial / max(half_w, 0.1);
-	float edge_fade = smoothstep(half_w, half_w - 0.09, radial) * smoothstep(0.06, 0.12, p.y) * smoothstep(0.96, 0.88, p.y);
+	// Soft radial gas temperature distribution (hottest core inside upper chamber)
+	float core_r = length(vec2(x * 1.15, (inv_y - 0.42) * 1.45));
+	float core_mask = smoothstep(0.95, 0.05, core_r);
+	vec3 therm_col = blackbody_lut(u_temp_norm * (0.45 + 0.55 * core_mask));
 
-	// 1D acoustic standing + traveling wave along chamber axis:
-	//   closed bottom (y=0) holds highest ΔP amplitude, open throat (y=1) carries velocity wave.
-	float standing_mode = cos(clamp(p.y, 0.0, 1.0) * 1.48);
-	float wave_travel = sin(p.y * 5.2 - u_phase * 1.0);
-	float wave_echo = cos(p.y * 3.8 + u_phase * 0.75) * 0.35;
-	float dp_mag = max(abs(u_pressure_norm), 0.16 * abs(u_flow_norm));
-	float local_dp = clamp(
-		u_pressure_norm * (0.45 + 0.72 * standing_mode) + (wave_travel + wave_echo) * 0.68 * dp_mag,
-		-1.0,
-		1.0
-	);
+	// Subtle horizontal iso-pressure contour lines + soft mixture tint when cold
+	float fine_ring = smoothstep(0.92, 0.99, abs(sin(band_coord * 0.5)));
+	vec3 cold_mix_tint = mix(vec3(0.10, 0.34, 0.72), vec3(0.88, 0.46, 0.14), clamp(u_mixture_norm * 1.15, 0.0, 1.0));
+	vec3 base_col = mix(cold_mix_tint * 0.45, therm_col, clamp(u_temp_norm * 1.35 + u_combustion_intensity * 0.5, 0.0, 1.0));
 
-	// Diverging pressure palette: deep suction cyan (-ΔP) -> neutral slate -> warm coral/red (+ΔP)
-	vec3 p_neg = vec3(0.06, 0.72, 0.96);
-	vec3 p_mid = vec3(0.08, 0.16, 0.26);
-	vec3 p_pos = vec3(0.98, 0.28, 0.10);
-	vec3 p_col = local_dp >= 0.0
-		? mix(p_mid, p_pos, smoothstep(0.0, 0.85, local_dp))
-		: mix(p_mid, p_neg, smoothstep(0.0, 0.85, -local_dp));
+	// Combine propagating pressure bands + thermal field + luminous core
+	vec3 col = mix(base_col, p_col, clamp(p_amp * (0.28 + 0.42 * p_band), 0.0, 0.65));
+	col += p_col * fine_ring * p_amp * 0.28;
+	col += vec3(1.0, 0.76, 0.42) * u_combustion_intensity * core_mask * (0.45 + 0.85 * u_lights_off);
 
-	// Propagating wavefront contour bands (subtle isobars so motion reads instantly in slow-mo/strobe!)
-	float front = smoothstep(0.86, 0.99, sin(p.y * 14.0 - u_phase * 1.0 - rn * 1.1)) * dp_mag;
-
-	// Localized combustion thermal kernel near chamber mid-axis
-	float kernel = exp(-pow((p.y - 0.38) / 0.34, 2.0) - pow(rn / 0.72, 2.0));
-	float local_temp = clamp(u_temp_norm * (0.42 + 0.78 * kernel), 0.0, 1.0);
-	vec3 temp_col = mix(vec3(0.04, 0.12, 0.32), vec3(0.92, 0.38, 0.06), smoothstep(0.08, 0.60, local_temp));
-	temp_col = mix(temp_col, vec3(1.0, 0.78, 0.24), smoothstep(0.60, 1.0, local_temp));
-
-	vec3 field = mix(p_col, temp_col, 0.42 * local_temp + 0.18 * kernel);
-	field = mix(field, vec3(1.0, 0.92, 0.68), front * 0.42);
-
-	// Crisp animated streamline chevrons showing inflow (down/cyan) vs exhaust (up/gold)
-	float dir = sign(u_flow_norm == 0.0 ? 1.0 : u_flow_norm);
-	float flow_speed = abs(u_flow_norm);
-	float chev = sin((p.y * 1.1 - radial * 0.38 * dir) * 28.0 - u_phase * dir * 2.0);
-	float arrow = smoothstep(0.68, 0.95, chev) * smoothstep(0.04, 0.28, flow_speed);
-	vec3 arrow_col = u_flow_norm >= 0.0 ? vec3(1.0, 0.86, 0.36) : vec3(0.32, 0.90, 1.0);
-	field = mix(field, arrow_col, arrow * 0.80);
-
-	// Subtle horizontal axial tick marks at chamber wall (0.25, 0.50, 0.75) for engineering scale
-	float tick = smoothstep(0.014, 0.0, abs(fract(p.y * 4.0) - 0.5)) * smoothstep(half_w - 0.16, half_w - 0.04, radial);
-	field = mix(field, vec3(0.85, 0.90, 0.94), tick * 0.30);
-
-	ALBEDO = field;
-	ALPHA = clamp(edge_fade * (0.26 + 0.28 * max(abs(local_dp), local_temp * 0.85) + arrow * 0.28 + front * 0.16) * u_enabled, 0.0, 0.70);
+	float edge_fade = smoothstep(1.0, 0.58, abs(x)) * smoothstep(0.0, 0.08, inv_y) * smoothstep(1.0, 0.90, inv_y);
+	float alpha = edge_fade * (0.12 + 0.38 * max(p_amp, u_temp_norm * 0.8) + 0.22 * u_combustion_intensity);
+	// Slightly dimmer field in dark mode so glowing tracers and flame take center stage
+	float dark_trim = mix(1.0, 0.82, u_lights_off);
+	ALBEDO = col * (0.85 + 0.75 * u_combustion_intensity) * dark_trim;
+	ALPHA = clamp(alpha * u_active, 0.0, 0.68);
 }

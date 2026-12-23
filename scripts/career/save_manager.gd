@@ -9,6 +9,7 @@ const MAX_JOURNAL_ENTRIES: int = 80
 var save_path: String = DEFAULT_PATH
 var journal: Array[Dictionary] = []
 var quality_preset: int = 2   # 0=Низкое, 1=Среднее, 2=Высокое
+var particle_density: int = 2 # 0=Низкая (180), 1=Средняя (360), 2=Высокая (640)
 var sdfgi_enabled: bool = false
 var master_volume: float = 0.75
 var total_runs: int = 0
@@ -35,6 +36,7 @@ func load_progress(evaluator: MissionEvaluator, utube_evaluator: UTubeMissionEva
 	if utube_evaluator != null and data.has("utube_career") and typeof(data["utube_career"]) == TYPE_DICTIONARY:
 		utube_evaluator.load_from_dict(data["utube_career"])
 	quality_preset = clampi(int(data.get("quality_preset", 2)), 0, 2)
+	particle_density = clampi(int(data.get("particle_density", quality_preset)), 0, 2)
 	sdfgi_enabled = bool(data.get("sdfgi_enabled", false))
 	master_volume = clampf(float(data.get("master_volume", 0.75)), 0.0, 1.0)
 	total_runs = int(data.get("total_runs", 0))
@@ -50,6 +52,7 @@ func save_progress(evaluator: MissionEvaluator, utube_evaluator: UTubeMissionEva
 	var payload: Dictionary = {
 		"version": 2,
 		"quality_preset": quality_preset,
+		"particle_density": particle_density,
 		"sdfgi_enabled": sdfgi_enabled,
 		"master_volume": master_volume,
 		"total_runs": total_runs,

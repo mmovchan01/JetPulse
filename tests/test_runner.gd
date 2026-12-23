@@ -6,6 +6,7 @@ extends SceneTree
 const TestStage0 = preload("res://tests/test_stage0.gd")
 const TestJamJarSim = preload("res://tests/test_jam_jar_sim.gd")
 const TestUTubeSim = preload("res://tests/test_utube_sim.gd")
+const TestStage35 = preload("res://tests/test_stage35.gd")
 
 
 func _init() -> void:
@@ -15,20 +16,24 @@ func _init() -> void:
 	var r1: Dictionary = s1.run_all()
 	var s2: TestUTubeSim = TestUTubeSim.new()
 	var r2: Dictionary = s2.run_all()
+	var s35: TestStage35 = TestStage35.new()
+	var r35: Dictionary = s35.run_all()
 
-	var passed: int = int(r0.get("passed", 0)) + int(r1.get("passed", 0)) + int(r2.get("passed", 0))
-	var failed: int = int(r0.get("failed", 0)) + int(r1.get("failed", 0)) + int(r2.get("failed", 0))
+	var passed: int = int(r0.get("passed", 0)) + int(r1.get("passed", 0)) + int(r2.get("passed", 0)) + int(r35.get("passed", 0))
+	var failed: int = int(r0.get("failed", 0)) + int(r1.get("failed", 0)) + int(r2.get("failed", 0)) + int(r35.get("failed", 0))
 	var errors: Array = []
 	errors.append_array(r0.get("errors", []))
 	errors.append_array(r1.get("errors", []))
 	errors.append_array(r2.get("errors", []))
+	errors.append_array(r35.get("errors", []))
 
 	print("========================================")
-	print("JetPulse Headless Unit Tests (Stage 0 + Level 1 + Level 2)")
-	print("Stage 0 -> Passed: %d | Failed: %d" % [int(r0.get("passed", 0)), int(r0.get("failed", 0))])
-	print("Level 1 -> Passed: %d | Failed: %d" % [int(r1.get("passed", 0)), int(r1.get("failed", 0))])
-	print("Level 2 -> Passed: %d | Failed: %d" % [int(r2.get("passed", 0)), int(r2.get("failed", 0))])
-	print("TOTAL   -> Passed: %d | Failed: %d" % [passed, failed])
+	print("JetPulse Headless Unit Tests (Stage 0 + L1 + L2 + Stage 3.5)")
+	print("Stage 0   -> Passed: %d | Failed: %d" % [int(r0.get("passed", 0)), int(r0.get("failed", 0))])
+	print("Level 1   -> Passed: %d | Failed: %d" % [int(r1.get("passed", 0)), int(r1.get("failed", 0))])
+	print("Level 2   -> Passed: %d | Failed: %d" % [int(r2.get("passed", 0)), int(r2.get("failed", 0))])
+	print("Stage 3.5 -> Passed: %d | Failed: %d" % [int(r35.get("passed", 0)), int(r35.get("failed", 0))])
+	print("TOTAL     -> Passed: %d | Failed: %d" % [passed, failed])
 	for err: Variant in errors:
 		printerr("FAIL: " + str(err))
 	print("========================================")

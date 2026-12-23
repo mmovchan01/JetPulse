@@ -22,6 +22,8 @@ signal throttle_changed(value: float)
 signal igniter_toggled(active: bool)
 signal sandbox_geometry_changed(vol_l: float, diam_mm: float, len_mm: float)
 signal cutaway_toggled(active: bool)
+signal lights_toggled(on: bool)
+signal particle_density_selected(preset: int)
 signal slow_motion_selected(scale_idx: int)
 signal strobe_toggled(active: bool)
 signal strobe_phase_changed(deg: float)
@@ -56,6 +58,7 @@ var _prompt_lbl: Label
 var _dock_bar: PanelContainer
 var _dock_capture_chip: PanelContainer
 var _dock_cut_lbl: Label
+var _dock_lights_lbl: Label
 var _dock_slow_lbl: Label
 var _dock_strobe_lbl: Label
 var _mode_pill: PanelContainer
@@ -148,11 +151,14 @@ var _throttle_slider: HSlider
 var _throttle_val_lbl: Label
 var _igniter_btn: CheckButton
 var _cutaway_btn: CheckButton
+var _lights_btn: CheckButton
+var _hazard_lbl: Label
 var _strobe_btn: CheckButton
 var _strobe_slider: HSlider
 var _strobe_val_lbl: Label
 var _slow_opt: OptionButton
 var _quality_opt: OptionButton
+var _particle_opt: OptionButton
 var _sdfgi_btn: CheckButton
 var _vol_slider: HSlider
 
@@ -371,7 +377,8 @@ func update_hud(
 	dp_hist: PackedFloat32Array,
 	v_hist: PackedFloat32Array,
 	thrust_hist: PackedFloat32Array,
-	wall_c_hist: PackedFloat32Array
+	wall_c_hist: PackedFloat32Array,
+	lights_on: bool = true
 ) -> void:
 	if s.assembly_complete and _toast_lbl.text.begins_with("Соберите стенд"):
 		_toast_pill.visible = false
@@ -392,6 +399,9 @@ func update_hud(
 
 	# Dock active highlights
 	_dock_cut_lbl.modulate = COL_AMBER if cutaway_on else COL_TEXT
+	if _dock_lights_lbl != null:
+		_dock_lights_lbl.modulate = COL_AMBER if not lights_on else COL_TEXT
+		_dock_lights_lbl.text = "[%s] Свет %s" % [get_action_key_label(&"toggle_lights"), "ВЫКЛ" if not lights_on else "ВКЛ"]
 	var slow_txt: String = "1×"
 	if tc.scale_index == 1:
 		slow_txt = "1/10×"
@@ -419,7 +429,7 @@ func update_hud(
 	# Russian overlay legends for Cutaway, Slow-Mo, and Strobe (always explain what colors & arrows mean!)
 	var legend_parts: PackedStringArray = PackedStringArray()
 	if cutaway_on:
-		legend_parts.append("РАЗРЕЗ: голуб. −ΔP (всасыв.) · красн. +ΔP (импульс) · жёлт. T° ядро · стрелки: поток · кромка: срез стенки")
+		legend_parts.append("РАЗРЕЗ: голуб. −ΔP / красн. +ΔP (%.2f кПа) · частицы: холод. прозрачн. → оранж./бел. (%.0f K) · v=%.1f м/с · ṁ=%.2f г/с · c=%.0f м/с · M=%.2f (дозв.)" % [s.gauge_pressure_pa / 1000.0, s.gas_temp_k, s.exit_velocity_m_s, maxf(absf(s.mass_flow_kg_s), s.nozzle_mass_flow_kg_s) * 1000.0, s.acoustic_speed_m_s, s.exit_mach])
 	if tc.strobe_enabled:
 		legend_parts.append("СТРОБ %.0f° (%s) · [ / ] — сдвиг фазы ±15°" % [tc.strobe_phase_deg, _phase_name_ru(tc.strobe_phase_deg)])
 	if tc.scale_index > 0:
@@ -535,17 +545,25 @@ func update_hud(
 	if _overlay.visible:
 		_syncing_ui = true
 		_stand_btn.button_pressed = s.stand_installed
-		_vessel_opt.selected = s.vessel_type
+		for vi: int in range(_vessel_opt.item_count):
+			var vid: int = _vessel_opt.get_item_id(vi)
+			var ventry: Dictionary = JamJarParams.get_vessel_entry(vid)
+			_vessel_opt.set_item_disabled(vi, bool(ventry.get("sandbox_only", false)) and not ev.sandbox_unlocked)
+		_vessel_opt.selected = _vessel_opt.get_item_index(s.vessel_type)
+		_hazard_lbl.text = CareerData.get_vessel_hazard_ru(s.vessel_type)
+		_hazard_lbl.visible = not _hazard_lbl.text.is_empty()
 		_lid_opt.selected = s.lid_preset
 		_throttle_slider.value = s.throttle
 		_throttle_val_lbl.text = "%.0f %%" % (s.throttle * 100.0)
 		_igniter_btn.button_pressed = s.igniter_active
 		_cutaway_btn.button_pressed = cutaway_on
+		_lights_btn.button_pressed = lights_on
 		_strobe_btn.button_pressed = tc.strobe_enabled
 		_strobe_slider.value = tc.strobe_phase_deg
 		_strobe_val_lbl.text = "%.0f°" % tc.strobe_phase_deg
 		_slow_opt.selected = tc.scale_index
 		_quality_opt.selected = save_mgr.quality_preset
+		_particle_opt.selected = save_mgr.particle_density
 		_sdfgi_btn.button_pressed = save_mgr.sdfgi_enabled
 		_vol_slider.value = save_mgr.master_volume
 
@@ -586,7 +604,8 @@ func update_utube_hud(
 	dp_hist: PackedFloat32Array,
 	u_hist: PackedFloat32Array,
 	thrust_hist: PackedFloat32Array,
-	bend_c_hist: PackedFloat32Array
+	bend_c_hist: PackedFloat32Array,
+	lights_on: bool = true
 ) -> void:
 	_utube_ev_ref = ev2
 	_l1_ev_ref = ev1
@@ -601,6 +620,9 @@ func update_utube_hud(
 	var needs_capture: bool = (DisplayServer.get_name() != "headless" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not is_overlay_open())
 	_dock_capture_chip.visible = needs_capture
 	_dock_cut_lbl.modulate = COL_AMBER if cutaway_on else COL_TEXT
+	if _dock_lights_lbl != null:
+		_dock_lights_lbl.modulate = COL_AMBER if not lights_on else COL_TEXT
+		_dock_lights_lbl.text = "[%s] Свет %s" % [get_action_key_label(&"toggle_lights"), "ВЫКЛ" if not lights_on else "ВКЛ"]
 	var slow_txt: String = "1×"
 	if tc.scale_index == 1: slow_txt = "1/10×"
 	elif tc.scale_index == 2: slow_txt = "1/100×"
@@ -619,7 +641,7 @@ func update_utube_hud(
 
 	var legend_parts: PackedStringArray = PackedStringArray()
 	if cutaway_on:
-		legend_parts.append("РАЗРЕЗ λ/2: красн. +ΔP пучность (изгиб) · голуб. −ΔP всасыв. · узлы у концов · стрелки: поток из 2 сопел")
+		legend_parts.append("РАЗРЕЗ λ/2: голуб. −ΔP / красн. +ΔP (%.2f кПа) · частицы: холод. → оранж./бел. (%.0f K) · v=%.1f м/с · ṁ=%.2f г/с · c=%.0f м/с · M=%.2f (дозв.)" % [s.p_bend_pa / 1000.0, s.bend_temp_k, s.exit_velocity_m_s, s.mass_flow_kg_s * 1000.0, s.acoustic_speed_m_s, s.exit_mach])
 	if tc.strobe_enabled:
 		legend_parts.append("СТРОБ %.0f° (%s) · [ / ] — сдвиг фазы ±15°" % [tc.strobe_phase_deg, _phase_name_ru(tc.strobe_phase_deg)])
 	if tc.scale_index > 0:
@@ -722,17 +744,25 @@ func update_utube_hud(
 		_syncing_ui = true
 		_dev_level_opt.selected = 1
 		_stand_btn.button_pressed = s.stand_installed
-		_l2_mat_opt.selected = s.material_type
+		for mi: int in range(_l2_mat_opt.item_count):
+			var mid: int = _l2_mat_opt.get_item_id(mi)
+			var mentry: Dictionary = UTubeParams.get_variant_entry(mid)
+			_l2_mat_opt.set_item_disabled(mi, bool(mentry.get("sandbox_only", false)) and not ev2.sandbox_unlocked)
+		_l2_mat_opt.selected = _l2_mat_opt.get_item_index(s.material_type)
+		_hazard_lbl.text = CareerData.get_utube_hazard_ru(s.material_type)
+		_hazard_lbl.visible = not _hazard_lbl.text.is_empty()
 		_l2_len_opt.selected = s.length_preset
 		_throttle_slider.value = s.throttle
 		_throttle_val_lbl.text = "%.0f %%" % (s.throttle * 100.0)
 		_igniter_btn.button_pressed = s.igniter_active
 		_cutaway_btn.button_pressed = cutaway_on
+		_lights_btn.button_pressed = lights_on
 		_strobe_btn.button_pressed = tc.strobe_enabled
 		_strobe_slider.value = tc.strobe_phase_deg
 		_strobe_val_lbl.text = "%.0f°" % tc.strobe_phase_deg
 		_slow_opt.selected = tc.scale_index
 		_quality_opt.selected = save_mgr.quality_preset
+		_particle_opt.selected = save_mgr.particle_density
 		_sdfgi_btn.button_pressed = save_mgr.sdfgi_enabled
 		_vol_slider.value = save_mgr.master_volume
 
@@ -955,8 +985,8 @@ func _build_hud() -> void:
 	_legend_pill.add_theme_stylebox_override("panel", _make_style(Color(0.042, 0.052, 0.068, 0.90), Color(0.95, 0.65, 0.22, 0.45), 10.0, 12.0, 6.0))
 	_legend_pill.anchor_left = 0.5
 	_legend_pill.anchor_right = 0.5
-	_legend_pill.offset_left = -280.0
-	_legend_pill.offset_right = 280.0
+	_legend_pill.offset_left = -320.0
+	_legend_pill.offset_right = 320.0
 	_legend_pill.offset_top = 46.0
 	_legend_pill.visible = false
 	_legend_lbl = Label.new()
@@ -1160,8 +1190,8 @@ func _build_hud() -> void:
 	_dock_bar.anchor_right = 0.5
 	_dock_bar.anchor_top = 1.0
 	_dock_bar.anchor_bottom = 1.0
-	_dock_bar.offset_left = -480.0
-	_dock_bar.offset_right = 480.0
+	_dock_bar.offset_left = -520.0
+	_dock_bar.offset_right = 520.0
 	_dock_bar.offset_top = -52.0
 	_dock_bar.offset_bottom = -14.0
 	var dh: HBoxContainer = HBoxContainer.new()
@@ -1188,6 +1218,8 @@ func _build_hud() -> void:
 	dh.add_child(_make_dock_item("[Tab] Курсор"))
 	_dock_cut_lbl = _make_dock_item("[%s] Разрез" % get_action_key_label(&"cutaway"))
 	dh.add_child(_dock_cut_lbl)
+	_dock_lights_lbl = _make_dock_item("[%s] Свет" % get_action_key_label(&"toggle_lights"))
+	dh.add_child(_dock_lights_lbl)
 	_dock_slow_lbl = _make_dock_item("[%s] 1×" % get_action_key_label(&"slow_motion"))
 	dh.add_child(_dock_slow_lbl)
 	_dock_strobe_lbl = _make_dock_item("[%s] Строб" % get_action_key_label(&"strobe"))
@@ -1480,11 +1512,13 @@ func _build_bench_tab() -> Control:
 	var vr: HBoxContainer = HBoxContainer.new()
 	vr.add_child(_mk_lbl("Сосуд (камера):", 190.0))
 	_vessel_opt = OptionButton.new()
-	_vessel_opt.add_item("Алюминиевая банка (0.5 л)", JamJarParams.VesselType.ALUMINUM_CAN)
-	_vessel_opt.add_item("Стеклянная банка (1.2 л)", JamJarParams.VesselType.GLASS_JAR)
-	_vessel_opt.add_item("Стальная банка (1.8 л)", JamJarParams.VesselType.STEEL_CAN)
+	for ventry: Dictionary in JamJarParams.get_vessel_catalog():
+		var vlbl: String = str(ventry.get("label_ru", "Сосуд"))
+		if bool(ventry.get("sandbox_only", false)):
+			vlbl += " [ПЕСОЧНИЦА]"
+		_vessel_opt.add_item(vlbl, int(ventry.get("id", 0)))
 	_vessel_opt.item_selected.connect(func(idx: int) -> void:
-		if not _syncing_ui: vessel_selected.emit(idx)
+		if not _syncing_ui: vessel_selected.emit(_vessel_opt.get_item_id(idx))
 	)
 	vr.add_child(_vessel_opt)
 	_l1_bench_box.add_child(vr)
@@ -1508,11 +1542,13 @@ func _build_bench_tab() -> Control:
 	var l2m_r: HBoxContainer = HBoxContainer.new()
 	l2m_r.add_child(_mk_lbl("Материал U-трубы:", 190.0))
 	_l2_mat_opt = OptionButton.new()
-	_l2_mat_opt.add_item("Нержавеющая сталь (~920 °C)", UTubeParams.MaterialType.STAINLESS_STEEL)
-	_l2_mat_opt.add_item("Конструкционная сталь (~590 °C)", UTubeParams.MaterialType.MILD_STEEL)
-	_l2_mat_opt.add_item("Тонкий алюминий (~410 °C)", UTubeParams.MaterialType.THIN_ALUMINUM)
+	for mentry: Dictionary in UTubeParams.get_variant_catalog():
+		var mlbl: String = str(mentry.get("label_ru", "Вариант"))
+		if bool(mentry.get("sandbox_only", false)):
+			mlbl += " [ПЕСОЧНИЦА]"
+		_l2_mat_opt.add_item(mlbl, int(mentry.get("id", 0)))
 	_l2_mat_opt.item_selected.connect(func(idx: int) -> void:
-		if not _syncing_ui: utube_material_selected.emit(idx)
+		if not _syncing_ui: utube_material_selected.emit(_l2_mat_opt.get_item_id(idx))
 	)
 	l2m_r.add_child(_l2_mat_opt)
 	_l2_bench_box.add_child(l2m_r)
@@ -1608,6 +1644,21 @@ func _build_bench_tab() -> Control:
 		if not _syncing_ui: cutaway_toggled.emit(on)
 	)
 	v.add_child(_cutaway_btn)
+
+	_lights_btn = CheckButton.new()
+	_lights_btn.text = "Свет в мастерской ([%s] — темнота для наблюдения пламени)" % get_action_key_label(&"toggle_lights")
+	_lights_btn.button_pressed = true
+	_lights_btn.toggled.connect(func(on: bool) -> void:
+		if not _syncing_ui: lights_toggled.emit(on)
+	)
+	v.add_child(_lights_btn)
+
+	_hazard_lbl = Label.new()
+	_hazard_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hazard_lbl.modulate = COL_AMBER
+	_hazard_lbl.add_theme_font_size_override("font_size", 11)
+	_hazard_lbl.visible = false
+	v.add_child(_hazard_lbl)
 
 	var slr: HBoxContainer = HBoxContainer.new()
 	slr.add_child(_mk_lbl("Скорость симуляции:", 190.0))
@@ -1753,6 +1804,17 @@ func _build_settings_tab() -> Control:
 	)
 	qr.add_child(_quality_opt)
 	v.add_child(qr)
+	var pr: HBoxContainer = HBoxContainer.new()
+	pr.add_child(_mk_lbl("Плотность частиц (разрез):", 190.0))
+	_particle_opt = OptionButton.new()
+	_particle_opt.add_item("Низкая (180)", 0)
+	_particle_opt.add_item("Средняя (360)", 1)
+	_particle_opt.add_item("Высокая (640)", 2)
+	_particle_opt.item_selected.connect(func(idx: int) -> void:
+		if not _syncing_ui: particle_density_selected.emit(idx)
+	)
+	pr.add_child(_particle_opt)
+	v.add_child(pr)
 	_sdfgi_btn = CheckButton.new()
 	_sdfgi_btn.text = "SDFGI (динамическое глобальное освещение, выше нагрузка на GPU)"
 	_sdfgi_btn.toggled.connect(func(on: bool) -> void:
@@ -1772,7 +1834,7 @@ func _build_settings_tab() -> Control:
 	var ctrl_l: Label = Label.new()
 	ctrl_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ctrl_l.modulate = COL_MUTED
-	ctrl_l.text = "Управление:\nWASD — ходьба · ЛКМ — обзор и клик по стенду · ПКМ (зажать) — зум без захвата\nC — присед · Q/E — наклон · Пробел — прыжок · E — действие · F — взять/поставить · G — вернуть на стол · R — вращать деталь\nV — осмотр (колесо — зум) · X — разрез · T — замедление (1/10, 1/100) · B — стробоскоп · [ / ] — фаза строба · F5 — сброс · Esc — меню"
+	ctrl_l.text = "Управление:\nWASD — ходьба · ЛКМ — обзор и клик по стенду · ПКМ (зажать) — зум без захвата\nC — присед · Q/E — наклон · Пробел — прыжок · E — действие · F — взять/поставить · G — вернуть на стол · R — вращать деталь\nV — осмотр (колесо — зум) · X — разрез · %s — свет · T — замедление (1/10, 1/100) · B — стробоскоп · [ / ] — фаза строба · F5 — сброс · Esc — меню" % get_action_key_label(&"toggle_lights")
 	v.add_child(ctrl_l)
 	return v
 

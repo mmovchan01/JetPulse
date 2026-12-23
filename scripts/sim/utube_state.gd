@@ -14,6 +14,7 @@ enum FailureReason {
 	FLAMEOUT = 5,
 	OVERHEAT = 6,
 	ACOUSTIC_STALL = 7,
+	OVERPRESSURE = 8,
 }
 
 enum MixtureState {
@@ -102,6 +103,27 @@ var p_profile: PackedFloat32Array = PackedFloat32Array()
 var t_profile: PackedFloat32Array = PackedFloat32Array()
 var u_profile: PackedFloat32Array = PackedFloat32Array()
 
+# Stage 3.5: Acoustic wave speed, nozzle exhaust model & flame optics
+var acoustic_speed_m_s: float = 343.0
+var wave_travel_phase_rad: float = 0.0
+var mass_flow_kg_s: float = 0.0
+var exit_mach: float = 0.0
+var exit_velocity_m_s: float = 0.0
+var exit_temp_k: float = SimConstants.AMBIENT_TEMP_K
+var nozzle_pressure_ratio: float = 1.0
+var nozzle_critical_ratio: float = 1.869
+var nozzle_is_choked: bool = false
+var show_shock_diamonds: bool = false
+var flame_luminance: float = 0.0
+var flame_thermal_lum: float = 0.0
+var flame_chemi_lum: float = 0.0
+var flame_color_r: float = 0.0
+var flame_color_g: float = 0.0
+var flame_color_b: float = 0.0
+var shimmer_strength: float = 0.0
+var overpressured: bool = false
+var max_gauge_pressure_pa: float = 110000.0
+
 
 func _init() -> void:
 	p_profile.resize(UTubeParams.CELL_COUNT)
@@ -170,4 +192,23 @@ func duplicate_state() -> UTubeState:
 	c.p_profile = p_profile.duplicate()
 	c.t_profile = t_profile.duplicate()
 	c.u_profile = u_profile.duplicate()
+	c.acoustic_speed_m_s = acoustic_speed_m_s
+	c.wave_travel_phase_rad = wave_travel_phase_rad
+	c.mass_flow_kg_s = mass_flow_kg_s
+	c.exit_mach = exit_mach
+	c.exit_velocity_m_s = exit_velocity_m_s
+	c.exit_temp_k = exit_temp_k
+	c.nozzle_pressure_ratio = nozzle_pressure_ratio
+	c.nozzle_critical_ratio = nozzle_critical_ratio
+	c.nozzle_is_choked = nozzle_is_choked
+	c.show_shock_diamonds = show_shock_diamonds
+	c.flame_luminance = flame_luminance
+	c.flame_thermal_lum = flame_thermal_lum
+	c.flame_chemi_lum = flame_chemi_lum
+	c.flame_color_r = flame_color_r
+	c.flame_color_g = flame_color_g
+	c.flame_color_b = flame_color_b
+	c.shimmer_strength = shimmer_strength
+	c.overpressured = overpressured
+	c.max_gauge_pressure_pa = max_gauge_pressure_pa
 	return c

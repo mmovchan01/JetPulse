@@ -21,6 +21,7 @@ var utube_evaluator: UTubeMissionEvaluator
 var save_manager: SaveManager
 
 var cutaway_enabled: bool = false
+var lights_on: bool = true
 var skip_save_on_exit: bool = false
 var _inspect_active: bool = false
 var _inspect_label_ru: String = ""
@@ -53,12 +54,14 @@ func _ready() -> void:
 	stand_visual.position = Vector3(WorkshopBuilder.BENCH_POS.x, WorkshopBuilder.BENCH_TOP_Y, WorkshopBuilder.BENCH_POS.z)
 	add_child(stand_visual)
 	stand_visual.set_shimmer_enabled(save_manager.quality_preset >= 1)
+	stand_visual.set_particle_density(save_manager.particle_density)
 
 	utube_visual = UTubeVisual.new()
 	utube_visual.position = Vector3(WorkshopBuilder.BENCH_POS.x, WorkshopBuilder.BENCH_TOP_Y, WorkshopBuilder.BENCH_POS.z)
 	utube_visual.visible = false
 	add_child(utube_visual)
 	utube_visual.set_shimmer_enabled(save_manager.quality_preset >= 1)
+	utube_visual.set_particle_density(save_manager.particle_density)
 
 	_spawn_workbench_parts()
 	_spawn_utube_parts()
@@ -112,6 +115,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("cutaway"):
 		cutaway_enabled = not cutaway_enabled
 		hud.push_toast("Режим разреза: " + ("ВКЛ" if cutaway_enabled else "ВЫКЛ"))
+	elif event.is_action_pressed("toggle_lights"):
+		set_lights_on(not lights_on)
+		hud.push_toast("Свет в мастерской: " + ("ВКЛ" if lights_on else "ВЫКЛ"))
 	elif event.is_action_pressed("slow_motion"):
 		var sc: float = time_control.cycle_slow_motion()
 		var txt: String = "1×"
@@ -158,12 +164,14 @@ func _process(delta: float) -> void:
 		var ds2: UTubeState = time_control.get_display_utube_state(utube_sim)
 		utube_visual.set_hovered_interact(hov_id)
 		utube_visual.update_from_state(ds2, cutaway_enabled)
+		workshop.update_exposure_and_glow(delta, ds2.flame_luminance)
 		audio_synth.synthesize_utube(utube_sim.state, time_control.get_time_scale(), time_control.paused)
 		hud.update_utube_hud(
 			ds2, time_control, utube_evaluator, evaluator, save_manager,
 			player.current_prompt_ru, cutaway_enabled, _inspect_active, _inspect_label_ru,
 			utube_sim.get_osc_dp_history(), utube_sim.get_osc_v_history(),
-			utube_sim.get_trend_thrust_history(), utube_sim.get_trend_bend_c_history()
+			utube_sim.get_trend_thrust_history(), utube_sim.get_trend_bend_c_history(),
+			lights_on
 		)
 	else:
 		var steps: int = time_control.advance(sim, delta)
@@ -184,13 +192,15 @@ func _process(delta: float) -> void:
 		var display_state: JamJarState = time_control.get_display_state(sim)
 		stand_visual.set_hovered_interact(hov_id)
 		stand_visual.update_from_state(display_state, cutaway_enabled)
+		workshop.update_exposure_and_glow(delta, display_state.flame_luminance)
 		audio_synth.synthesize(sim.state, time_control.get_time_scale(), time_control.paused)
 
 		hud.update_hud(
 			display_state, time_control, evaluator, save_manager,
 			player.current_prompt_ru, cutaway_enabled, _inspect_active, _inspect_label_ru,
 			sim.get_osc_dp_history(), sim.get_osc_v_history(),
-			sim.get_trend_thrust_history(), sim.get_trend_wall_c_history()
+			sim.get_trend_thrust_history(), sim.get_trend_wall_c_history(),
+			lights_on
 		)
 
 	_save_timer_s += delta
@@ -474,10 +484,23 @@ func _on_inspect_changed(active: bool, label_ru: String) -> void:
 	_inspect_label_ru = label_ru
 
 
+func set_lights_on(on: bool, snap_exposure: bool = false) -> void:
+	lights_on = on
+	if workshop != null:
+		workshop.set_lights_on(on)
+		var active_lum: float = utube_sim.state.flame_luminance if active_level == 2 else sim.state.flame_luminance
+		workshop.update_exposure_and_glow(0.016, active_lum, snap_exposure)
+	if stand_visual != null:
+		stand_visual.set_lights_off(not on)
+	if utube_visual != null:
+		utube_visual.set_lights_off(not on)
+
+
 func _reset_experiment() -> void:
 	time_control.reset()
 	if active_level == 2:
 		utube_sim.reset(true)
+		utube_visual.reset_particles()
 		audio_synth.reset_utube_counters(utube_sim.state)
 		for up: LoosePart in _utube_parts:
 			up.reset_home()
@@ -485,6 +508,7 @@ func _reset_experiment() -> void:
 		return
 	sim.reset(true)
 	stand_visual.reset_visual_counters()
+	stand_visual.reset_particles()
 	audio_synth.reset_counters(sim.state)
 	for lp: LoosePart in _loose_parts:
 		lp.reset_home()
@@ -578,6 +602,13 @@ func _connect_hud_signals() -> void:
 			sim.set_custom_geometry(vol_l / 1000.0, diam_mm / 1000.0, len_mm / 1000.0)
 	)
 	hud.cutaway_toggled.connect(func(on: bool) -> void: cutaway_enabled = on)
+	hud.lights_toggled.connect(func(on: bool) -> void: set_lights_on(on))
+	hud.particle_density_selected.connect(func(pd: int) -> void:
+		save_manager.particle_density = pd
+		stand_visual.set_particle_density(pd)
+		utube_visual.set_particle_density(pd)
+		save_manager.save_progress(evaluator, utube_evaluator)
+	)
 	hud.slow_motion_selected.connect(func(idx: int) -> void: time_control.set_scale_index(idx))
 	hud.strobe_toggled.connect(func(on: bool) -> void: time_control.set_strobe_enabled(on))
 	hud.strobe_phase_changed.connect(func(deg: float) -> void: time_control.set_strobe_phase_deg(deg))
@@ -586,6 +617,9 @@ func _connect_hud_signals() -> void:
 		workshop.apply_quality_preset(q)
 		stand_visual.set_shimmer_enabled(q >= 1)
 		utube_visual.set_shimmer_enabled(q >= 1)
+		save_manager.particle_density = q
+		stand_visual.set_particle_density(q)
+		utube_visual.set_particle_density(q)
 		save_manager.save_progress(evaluator, utube_evaluator)
 	)
 	hud.sdfgi_toggled.connect(func(on: bool) -> void:

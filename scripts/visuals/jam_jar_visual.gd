@@ -51,6 +51,9 @@ var _flame_ex_mat: ShaderMaterial
 var _shimmer_mat: ShaderMaterial
 var _shimmer_allowed: bool = true
 var _cutaway_mat: ShaderMaterial
+var flow_particles: FlowParticleSystem
+var _lights_off: bool = false
+var _last_sim_t: float = 0.0
 var _spark_mat: StandardMaterial3D
 var _led_mat: StandardMaterial3D
 var _valve_mat: StandardMaterial3D
@@ -94,11 +97,9 @@ func _init_materials() -> void:
 	var flame_shader: Shader = load("res://shaders/pulse_flame.gdshader")
 	_flame_in_mat = ShaderMaterial.new()
 	_flame_in_mat.shader = flame_shader
-	_flame_in_mat.set_shader_parameter("u_is_exhaust", 0.0)
 
 	_flame_ex_mat = ShaderMaterial.new()
 	_flame_ex_mat.shader = flame_shader
-	_flame_ex_mat.set_shader_parameter("u_is_exhaust", 1.0)
 
 	var shimmer_shader: Shader = load("res://shaders/heat_shimmer.gdshader")
 	_shimmer_mat = ShaderMaterial.new()
@@ -571,6 +572,8 @@ func _build_flames_and_cutaway() -> void:
 	cutaway_mesh.material_override = _cutaway_mat
 	cutaway_mesh.position = Vector3(0.0, 0.002, 0.001)
 	vessel_root.add_child(cutaway_mesh)
+	flow_particles = FlowParticleSystem.new(9001)
+	vessel_root.add_child(flow_particles)
 
 	# Place flame light slightly in front of jar so inverse-square falloff never blasts glass white
 	flame_light = OmniLight3D.new()
@@ -858,9 +861,10 @@ func apply_geometry(vessel_type: int, vol_m3: float, neck_diam_m: float, neck_le
 		return
 	_active_geo_sig = sig
 
-	var vol_scale: float = pow(clampf(vol_m3 / 0.0012, 0.35, 2.2), 1.0 / 3.0)
+	var vol_scale: float = pow(clampf(vol_m3 / 0.0012, 0.20, 6.4), 1.0 / 3.0)
 	var outer_r: float = 0.058 * vol_scale
 	var height: float = 0.17 * vol_scale
+	vessel_root.position.y = 0.043 + height * 0.5
 	var throat_r: float = clampf(neck_diam_m * 0.88, 0.010, 0.028)
 	var throat_h: float = clampf(neck_len_m * 1.15, 0.024, 0.075)
 
@@ -868,12 +872,11 @@ func apply_geometry(vessel_type: int, vol_m3: float, neck_diam_m: float, neck_le
 	glass_vessel_mesh.mesh = vessel_mesh_res
 	metal_vessel_mesh.mesh = vessel_mesh_res
 
-	if vessel_type == JamJarParams.VesselType.ALUMINUM_CAN:
-		_vessel_metal_mat.set_shader_parameter("u_base_color", Color(0.82, 0.85, 0.89))
-		_vessel_metal_mat.set_shader_parameter("u_base_roughness", 0.22)
-	elif vessel_type == JamJarParams.VesselType.STEEL_CAN:
-		_vessel_metal_mat.set_shader_parameter("u_base_color", Color(0.46, 0.45, 0.43))
-		_vessel_metal_mat.set_shader_parameter("u_base_roughness", 0.38)
+	var v_entry: Dictionary = JamJarParams.get_vessel_entry(vessel_type)
+	var cr: Variant = v_entry.get("color_rgb", [0.75, 0.78, 0.82])
+	if typeof(cr) == TYPE_ARRAY and (cr as Array).size() >= 3:
+		_vessel_metal_mat.set_shader_parameter("u_base_color", Color(float(cr[0]), float(cr[1]), float(cr[2])))
+	_vessel_metal_mat.set_shader_parameter("u_base_roughness", float(v_entry.get("roughness", 0.32)))
 
 	lid_mesh.mesh = build_flanged_lid_mesh(throat_r, maxf(outer_r * 0.90, throat_r + 0.012), 0.028)
 	lid_mesh.position = Vector3(0.0, height * 0.46, 0.0)
@@ -933,7 +936,7 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 		_ign_box_mat.emission_energy_multiplier = (0.62 if hov_spark else 0.36 * pulse_h) if (need_spark or hov_spark) else 0.0
 
 	# Drop lid & throat onto the stand base when glass shatters (never hover in mid-air!)
-	var vol_scale: float = pow(clampf(s.chamber_volume_m3 / 0.0012, 0.35, 2.2), 1.0 / 3.0)
+	var vol_scale: float = pow(clampf(s.chamber_volume_m3 / 0.0012, 0.20, 6.4), 1.0 / 3.0)
 	var h_ref: float = 0.17 * vol_scale
 	if s.shattered:
 		lid_mesh.position = Vector3(0.045, -0.090, 0.032)
@@ -950,7 +953,7 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 		throat_mesh.rotation_degrees = Vector3.ZERO
 		electrodes_group.visible = s.vessel_installed and s.lid_installed
 		if s.vessel_installed and s.lid_installed:
-			_orient_pipe_between(hv_cable_mesh, Vector3(-0.23, 0.062, 0.045), Vector3(-0.048, 0.228, 0.0))
+			_orient_pipe_between(hv_cable_mesh, Vector3(-0.23, 0.062, 0.045), Vector3(-0.048, vessel_root.position.y + lid_mesh.position.y + 0.024, 0.0))
 		else:
 			_orient_pipe_between(hv_cable_mesh, Vector3(-0.23, 0.062, 0.045), Vector3(-0.14, 0.016, 0.11))
 
@@ -974,48 +977,70 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 
 	metal_vessel_mesh.scale = Vector3(1.045, 0.96, 1.045) if s.overheated else Vector3.ONE
 
-	var active_flame: bool = (s.combustion_intensity > 0.02 or (s.ignited and s.running)) and not s.shattered and not s.overheated and s.vessel_installed
+	var dt_vis: float = clampf(s.time_s - _last_sim_t, 0.0, 0.05)
+	_last_sim_t = s.time_s
+	var active_flame: bool = (s.combustion_intensity > 0.02 or (s.ignited and s.running)) and not s.shattered and not s.overheated and not s.overpressured and s.vessel_installed
 	inner_flame_mesh.visible = active_flame and (is_glass or cutaway_enabled)
 	throat_glow_mesh.visible = active_flame and s.lid_installed
 	exhaust_flame_mesh.visible = active_flame and s.cutaway_flow_norm > 0.03
 	shimmer_mesh.visible = _shimmer_allowed and active_flame and s.lid_installed and (s.cutaway_flow_norm > 0.02 or s.combustion_intensity > 0.12)
 
+	var l_off_f: float = 1.0 if _lights_off else 0.0
+	var f_col: Color = Color(s.flame_color_r, s.flame_color_g, s.flame_color_b)
+	var th_comp: Dictionary = ThermoOptics.compute_flame_components(s.gas_temp_k, s.equivalence_ratio, s.combustion_intensity if active_flame else 0.0)
+	var th_col: Color = th_comp["thermal_color"]
+	var ch_col: Color = th_comp["chemi_color"]
+	var shock_f: float = 1.0 if s.show_shock_diamonds else 0.0
 	if active_flame:
 		var intens: float = clampf(s.combustion_intensity * 0.98 + (0.14 if s.running else 0.0), 0.0, 1.15)
-		_flame_in_mat.set_shader_parameter("u_intensity", intens)
-		_flame_in_mat.set_shader_parameter("u_phi", clampf(s.equivalence_ratio, 0.0, 4.0))
-		_flame_in_mat.set_shader_parameter("u_velocity_norm", s.cutaway_flow_norm)
-		_flame_in_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
-		_flame_in_mat.set_shader_parameter("u_soot", s.soot_level)
+		for fm: ShaderMaterial in [_flame_in_mat, _flame_ex_mat]:
+			fm.set_shader_parameter("u_intensity", intens)
+			fm.set_shader_parameter("u_pulse_phase", s.cycle_phase_rad)
+			fm.set_shader_parameter("u_phi", clampf(s.equivalence_ratio, 0.0, 4.0))
+			fm.set_shader_parameter("u_thermal_lum", s.flame_thermal_lum)
+			fm.set_shader_parameter("u_chemi_lum", s.flame_chemi_lum)
+			fm.set_shader_parameter("u_thermal_color", th_col)
+			fm.set_shader_parameter("u_chemi_color", ch_col)
+			fm.set_shader_parameter("u_lights_off", l_off_f)
+			fm.set_shader_parameter("u_soot", s.soot_level)
+			fm.set_shader_parameter("u_spark", s.spark_flash)
+			fm.set_shader_parameter("u_show_shock_diamonds", shock_f)
 
-		_flame_ex_mat.set_shader_parameter("u_intensity", intens)
-		_flame_ex_mat.set_shader_parameter("u_phi", clampf(s.equivalence_ratio, 0.0, 4.0))
-		_flame_ex_mat.set_shader_parameter("u_velocity_norm", s.cutaway_flow_norm)
-		_flame_ex_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
-		_flame_ex_mat.set_shader_parameter("u_soot", s.soot_level)
+		_shimmer_mat.set_shader_parameter("u_strength", s.shimmer_strength)
+		_shimmer_mat.set_shader_parameter("u_time", s.time_s)
 
-		_shimmer_mat.set_shader_parameter("u_intensity", clampf(intens * 0.85, 0.0, 1.0))
-		_shimmer_mat.set_shader_parameter("u_velocity_norm", s.cutaway_flow_norm)
-		_shimmer_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
-
-		var lean_mix: float = clampf(1.0 - (s.equivalence_ratio - 0.55) / 1.4, 0.0, 1.0)
-		var pulse_wave: float = pow(0.5 + 0.5 * sin(s.cycle_phase_rad), 2.0)
-		flame_light.light_color = Color(0.42, 0.78, 1.0).lerp(Color(1.0, 0.56, 0.16), 1.0 - lean_mix)
-		var vis_mult: float = 1.0 if (is_glass or cutaway_enabled) else 0.30
-		flame_light.light_energy = intens * (0.025 + 0.065 * pulse_wave) * vis_mult
+		# Honest co-located emission proxy OmniLight3D scaled STRICTLY by physical flame_luminance (no fake lamp!)
+		flame_light.light_color = f_col if s.flame_luminance > 0.01 else th_col
+		var vis_mult: float = 1.0 if (is_glass or cutaway_enabled) else 0.32
+		var dark_gain: float = 1.65 if _lights_off else 0.35
+		flame_light.light_energy = clampf(s.flame_luminance * 0.55 * vis_mult * dark_gain, 0.0, 3.2)
 	else:
 		flame_light.light_energy = lerpf(flame_light.light_energy, 0.0, 0.25)
 
 	spark_mesh.visible = s.spark_flash > 0.15 and not s.shattered and not s.overheated and s.assembly_complete
 	spark_light.light_energy = s.spark_flash * 0.65 if spark_mesh.visible else 0.0
 
-	cutaway_mesh.visible = cutaway_enabled and s.vessel_installed and not s.shattered
-	_cutaway_mat.set_shader_parameter("u_enabled", cut_val)
+	var show_cut: bool = cutaway_enabled and s.vessel_installed and not s.shattered
+	cutaway_mesh.visible = show_cut
+	_cutaway_mat.set_shader_parameter("u_active", cut_val)
 	_cutaway_mat.set_shader_parameter("u_pressure_norm", s.cutaway_pressure_norm)
 	_cutaway_mat.set_shader_parameter("u_temp_norm", s.cutaway_temp_norm)
 	_cutaway_mat.set_shader_parameter("u_mixture_norm", s.cutaway_mixture_norm)
 	_cutaway_mat.set_shader_parameter("u_flow_norm", s.cutaway_flow_norm)
-	_cutaway_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
+	_cutaway_mat.set_shader_parameter("u_wave_phase", s.wave_travel_phase_rad)
+	_cutaway_mat.set_shader_parameter("u_acoustic_speed", s.acoustic_speed_m_s)
+	_cutaway_mat.set_shader_parameter("u_combustion_intensity", s.combustion_intensity)
+	_cutaway_mat.set_shader_parameter("u_lights_off", l_off_f)
+	if flow_particles != null:
+		flow_particles.visible = show_cut
+		if show_cut:
+			var eff_mdot: float = maxf(absf(s.mass_flow_kg_s), s.nozzle_mass_flow_kg_s)
+			var burned_frac: float = clampf(s.prod_mass_kg / maxf(s.air_mass_kg + s.fuel_mass_kg + s.prod_mass_kg, 1.0e-6), 0.0, 1.0)
+			flow_particles.update_level1(
+				dt_vis if dt_vis > 0.0 else 0.016,
+				s.neck_velocity_m_s, eff_mdot, s.gas_temp_k, s.pressure_pa,
+				burned_frac, s.ignited and not s.overpressured, 0.058 * vol_scale, 0.17 * vol_scale, 0.085 * vol_scale + 0.024, _lights_off
+			)
 
 	valve_wheel.rotation_degrees = Vector3(0.0, 0.0, -s.throttle * 270.0)
 	fuel_bottle_liquid.scale = Vector3(1.0, maxf(0.02, s.fuel_level_frac), 1.0)
@@ -1035,6 +1060,20 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 		_spawn_glass_shards()
 	elif not s.shattered and shards_root.get_child_count() > 0:
 		clear_shards()
+
+
+func set_lights_off(off: bool) -> void:
+	_lights_off = off
+
+
+func set_particle_density(preset: int) -> void:
+	if flow_particles != null:
+		flow_particles.set_quality_preset(preset)
+
+
+func reset_particles() -> void:
+	if flow_particles != null:
+		flow_particles.reset()
 
 
 func clear_shards() -> void:
