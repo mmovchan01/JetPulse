@@ -48,15 +48,22 @@
 4. **`CLAUDE.md` vs `AGENTS.md`**: verified identical (`81` lines each, `< 200`).
 5. **Cross-file contract checks**: all shader uniforms in `jam_jar_visual.gd` match `shaders/*.gdshader`; all `HudController` signals connected in `main.gd` exist; zero stale `GeometryPreset`/`M1_FIRST_IGNITION` references; all `set_assembly` calls pass 3 arguments; `update_waveforms` signature matches.
 
-### NOT Executed in this sandbox (environment blockers)
-- **`godot --headless --path . --import`** — Godot 4.8 binary unavailable (`release-assets.githubusercontent.com` blocked).
-- **`godot --headless --path . --script res://tests/test_runner.gd`** — same blocker.
-- **`godot --headless --path . --script res://tests/test_intentional_fail.gd`** — same blocker.
-- **`godot --headless --path . --quit-after 120`** — same blocker.
-- **`godot --path . --script res://scripts/tools/stage1_capture.gd`** — no Godot binary, no `DISPLAY`, no Vulkan/GPU, no `Xvfb`.
+### Executed on user's Windows PC (Godot v4.8.stable.official.6b1d9928d, Vulkan 1.4.341 Forward+, NVIDIA GeForce RTX 3060 Laptop GPU)
+- Before fix (`2946128`):
+  - `--headless --path . --import`: exit `0`, zero errors/warnings.
+  - `--headless --path . --script res://tests/test_runner.gd`: exit `1` (`Stage 0 -> Passed: 23 | Failed: 0`, `Stage 1 -> Passed: 32 | Failed: 19`). Root cause: `JamJarSim._init()` called `reset(true)`, preserving `JamJarState` defaults (`stand/vessel/lid = false`).
+  - `--headless --path . --script res://tests/test_intentional_fail.gd`: exit `1` (`Passed: 0 | Failed: 1`).
+  - `--headless --path . --quit-after 120`: exit `0`, zero `SCRIPT ERROR`/`ERROR`.
+  - `--path . --script res://scripts/tools/stage1_capture.gd`: exit `0`, all 5 Forward+ PNGs saved to `artifacts/screenshots/`; `WARNING: 2 ObjectDB instances were leaked at exit`.
+- Fix applied after Windows log:
+  - `scripts/sim/jam_jar_sim.gd`: `JamJarSim._init()` changed `reset(true)` → `reset(false)` (`MainApp._ready()` still calls `sim.set_assembly(false, false, false)` so workshop opens unassembled).
+  - `scripts/audio/engine_audio_synth.gd`: added `_exit_tree()` to stop `_player` and release `_playback`.
+  - `scripts/tools/stage1_capture.gd`: calls `app.queue_free()` + 2 frames before `quit(0)`.
+  - Re-checked in sandbox: `gdparse` OK on all 3 edited files; Python mirror re-checked all 19 previously failing assertions with exact `sim_constants.gd` ethanol values (**19/19 PASS**).
+- **Pending re-run on user's Windows PC:** `test_runner.gd` (expected `Failed: 0`, exit `0`) and `stage1_capture.gd` (re-check ObjectDB leak warning).
 
 ## Inspected Screenshots
-**None.** Zero PNGs were rendered or inspected because no Godot 4.8 binary or display/Vulkan GPU exists in this sandbox.
+**Generated on Windows (`artifacts/screenshots/stage1_01..05.png`), NOT yet inspected by agent.** Awaiting user upload of the 5 PNGs.
 
 ## Unverified Runtime / Player-Feel Claims
 - Shader compilation under Godot 4.8 Forward+ (`glass_vessel`, `metal_heat`, `pulse_flame`, `cutaway_field`).

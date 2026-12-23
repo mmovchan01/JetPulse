@@ -93,6 +93,8 @@ func _run_sequence() -> void:
 	_save_png(abs_dir + "/stage1_05_mission_complete.png")
 
 	print("Saved 5 Stage 1 screenshots to " + abs_dir)
+	app.queue_free()
+	await _wait_frames(2)
 	quit(0)
 
 

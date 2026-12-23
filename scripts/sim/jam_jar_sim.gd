@@ -42,7 +42,7 @@ func _init(initial_params: JamJarParams = null) -> void:
 	_osc_samples_v.resize(OSC_CAPACITY)
 	_trend_thrust_gf.resize(TREND_CAPACITY)
 	_trend_wall_c.resize(TREND_CAPACITY)
-	reset(true)
+	reset(false)
 
 
 func reset(preserve_assembly: bool = false) -> void:

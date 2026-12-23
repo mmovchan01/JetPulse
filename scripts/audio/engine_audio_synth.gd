@@ -41,6 +41,14 @@ func _ready() -> void:
 	_active = _playback != null
 
 
+func _exit_tree() -> void:
+	_active = false
+	_playback = null
+	if _player != null:
+		_player.stop()
+		_player.stream = null
+
+
 func reset_counters(s: JamJarState) -> void:
 	_last_crack_cnt = s.crack_event_counter
 	_last_shatter_cnt = s.shatter_event_counter
