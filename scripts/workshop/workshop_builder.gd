@@ -103,9 +103,9 @@ func _build_environment() -> void:
 	env_resource.tonemap_white = 1.25
 
 	env_resource.glow_enabled = true
-	env_resource.glow_intensity = 0.42
-	env_resource.glow_bloom = 0.12
-	env_resource.glow_hdr_threshold = 1.05
+	env_resource.glow_intensity = 0.28
+	env_resource.glow_bloom = 0.05
+	env_resource.glow_hdr_threshold = 1.45
 	env_resource.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 
 	env_resource.adjustment_enabled = true
@@ -353,7 +353,7 @@ func _build_pendant_lamp() -> void:
 	# Primary warm tungsten key light directly over the rig
 	main_spot = SpotLight3D.new()
 	main_spot.light_color = Color(1.0, 0.87, 0.68)
-	main_spot.light_energy = 10.5
+	main_spot.light_energy = 7.8
 	main_spot.spot_range = 6.2
 	main_spot.spot_angle = 56.0
 	main_spot.spot_angle_attenuation = 1.15
@@ -392,7 +392,7 @@ func _build_pegboard_and_tools() -> void:
 	peg_mat.normal_enabled = true
 	peg_mat.normal_texture = peg_pbr["normal"]
 	peg_mat.normal_scale = 1.2
-	peg_mat.uv1_scale = Vector3(4.2, 2.0, 1.0)
+	peg_mat.uv1_scale = Vector3(11.75, 5.4, 1.0)
 	peg_mat.metallic = 0.42
 	peg_mat.roughness = 0.62
 

@@ -52,37 +52,37 @@ func _run_sequence() -> void:
 	app.sim.set_throttle(0.45)
 	_step_sim(app, 3.6, 0.7, 1.9, true)
 	app.cutaway_enabled = true
-	app.player.global_position = Vector3(0.18, 0.05, -0.82)
+	app.player.global_position = Vector3(-0.18, 0.05, -0.78)
 	app.player.force_crouch_state(true, true)
-	app.player.set_view_angles(0.20, 0.14)
+	app.player.set_view_angles(-0.16, 0.14)
 	await _wait_frames(8)
 	_save_png(abs_dir + "/stage1_03_metal_cutaway.png")
 
-	# 2. Switch to Glass Jar: capture ignition spark moment
+	# 2. Switch to Glass Jar: capture ignition spark moment (wide workbench framing)
 	app.cutaway_enabled = false
 	app.sim.set_vessel_type(JamJarParams.VesselType.GLASS_JAR, true)
 	app.sim.set_lid_preset(JamJarParams.LidPreset.STANDARD, true)
 	app.sim.set_throttle(0.45)
 	_step_sim(app, 0.85, 0.7, 1.9, false)
-	app.player.global_position = Vector3(0.35, 0.05, -0.60)
+	app.player.global_position = Vector3(-0.28, 0.05, -0.35)
 	app.player.force_crouch_state(false, true)
-	app.player.set_view_angles(0.30, -0.24)
+	app.player.set_view_angles(-0.22, -0.32)
 	await _wait_frames(8)
 	_save_png(abs_dir + "/stage1_01_ignition.png")
 
 	# 3. Crouched close to Glass Jar during stable pulsing combustion (keep spark on briefly like real ignition!)
 	_step_sim(app, 2.5, 0.0, 0.8, false)
-	app.player.global_position = Vector3(0.0, 0.05, -0.90)
+	app.player.global_position = Vector3(0.08, 0.05, -0.86)
 	app.player.force_crouch_state(true, true)
-	app.player.set_view_angles(0.0, 0.14)
+	app.player.set_view_angles(0.08, 0.12)
 	await _wait_frames(8)
 	_save_png(abs_dir + "/stage1_02_stable_glass_pulses.png")
 
 	# 4. Continue running Glass Jar until thermal shock cracks & shatters with Russian debrief
 	_step_sim(app, 7.0, -1.0, -1.0, false)
-	app.player.global_position = Vector3(0.12, 0.05, -0.84)
+	app.player.global_position = Vector3(0.14, 0.05, -0.82)
 	app.player.force_crouch_state(true, true)
-	app.player.set_view_angles(0.12, 0.10)
+	app.player.set_view_angles(0.14, 0.08)
 	await _wait_frames(10)
 	_save_png(abs_dir + "/stage1_04_glass_failure.png")
 

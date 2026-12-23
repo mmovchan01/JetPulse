@@ -32,10 +32,10 @@ void fragment() {
 		smoothstep(0.04, 0.0, abs(fract(UV.y * 20.0) - 0.5))
 	);
 
-	// Temperature gradient (cool sapphire -> amber -> incandescent cream)
-	vec3 col_cool = vec3(0.08, 0.38, 0.88);
-	vec3 col_mid = vec3(0.98, 0.56, 0.12);
-	vec3 col_hot = vec3(1.0, 0.94, 0.76);
+	// Temperature gradient (rich sapphire -> fiery amber -> warm gold, avoiding whiteout)
+	vec3 col_cool = vec3(0.06, 0.30, 0.78);
+	vec3 col_mid = vec3(0.92, 0.44, 0.08);
+	vec3 col_hot = vec3(0.98, 0.76, 0.28);
 	float local_temp = clamp(u_temp_norm * (0.72 + 0.32 * (1.0 - radial)), 0.0, 1.0);
 	vec3 temp_col = mix(col_cool, col_mid, smoothstep(0.0, 0.55, local_temp));
 	temp_col = mix(temp_col, col_hot, smoothstep(0.55, 1.0, local_temp));
@@ -61,5 +61,5 @@ void fragment() {
 	field = mix(field, vec3(0.55, 0.90, 1.0), outline * 0.85 + grid * 0.14);
 
 	ALBEDO = field;
-	ALPHA = clamp((in_chamber * (0.30 + 0.38 * max(local_temp, flow_speed)) + outline * 0.65) * u_enabled, 0.0, 0.86);
+	ALPHA = clamp((in_chamber * (0.28 + 0.36 * max(local_temp, flow_speed)) + outline * 0.58) * u_enabled, 0.0, 0.76);
 }

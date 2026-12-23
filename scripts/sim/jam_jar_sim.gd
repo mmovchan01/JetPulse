@@ -149,6 +149,16 @@ func set_vessel_type(v_type: int, install_vessel: bool = true) -> void:
 	_thrust_ema_gf = 0.0
 	_last_crossing_t = -1.0
 	_period_ema_s = 0.0
+	_prev_dp = 0.0
+	state.pulse_freq_hz = 0.0
+	state.avg_thrust_gf = 0.0
+	state.peak_thrust_gf = 0.0
+	state.thrust_gf = 0.0
+	state.thrust_n = 0.0
+	state.peak_gauge_pressure_pa = 0.0
+	state.cycle_count = 0
+	state.pressure_pa = params.ambient_pressure_pa
+	state.gauge_pressure_pa = 0.0
 	state.air_mass_kg = _ambient_density() * params.chamber_volume_m3
 	state.fuel_mass_kg = 0.0
 	state.prod_mass_kg = 0.0
@@ -459,9 +469,13 @@ func step(dt: float = SimConstants.DEFAULT_FIXED_DT_S) -> void:
 	u_gas += (q_chem - q_wall * 0.72) * dt
 	state.gas_temp_k = clampf(u_gas / (m_g_new * SimConstants.CV_AIR), 250.0, 2400.0)
 
-	# Pressure update
+	# Pressure update (equalize cleanly to ambient when vessel is broken/open!)
 	var p_new: float = (m_g_new / vol) * SimConstants.R_AIR * state.gas_temp_k
 	var dp_new: float = p_new - p_amb
+	if broken:
+		state.gas_temp_k = lerpf(state.gas_temp_k, t_amb, minf(1.0, dt * 8.0))
+		p_new = p_amb
+		dp_new = 0.0
 	state.pressure_pa = p_new
 	state.gauge_pressure_pa = dp_new
 	if absf(dp_new) > absf(state.peak_gauge_pressure_pa):
@@ -532,13 +546,13 @@ func step(dt: float = SimConstants.DEFAULT_FIXED_DT_S) -> void:
 	if state.thrust_gf > state.peak_thrust_gf:
 		state.peak_thrust_gf = state.thrust_gf
 
-	# Cycle zero-crossing detector & mission timers
+	# Cycle zero-crossing detector & mission timers (60 Pa hysteresis + debounce > 3.3 ms)
 	if state.ignited and not broken:
-		if _prev_dp <= 20.0 and dp_new > 20.0:
+		if _prev_dp <= 60.0 and dp_new > 60.0:
 			state.cycle_count += 1
 			if _last_crossing_t >= 0.0:
 				var period: float = state.time_s - _last_crossing_t
-				if period > 0.002 and period < 0.08:
+				if period > 0.0033 and period < 0.08:
 					_period_ema_s = period if _period_ema_s <= 0.0 else lerpf(_period_ema_s, period, 0.22)
 					state.pulse_freq_hz = 1.0 / _period_ema_s
 			_last_crossing_t = state.time_s

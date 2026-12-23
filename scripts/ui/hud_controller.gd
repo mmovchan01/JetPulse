@@ -120,8 +120,11 @@ func get_action_key_label(action_name: StringName) -> String:
 
 func set_overlay_open(open: bool) -> void:
 	_overlay.visible = open
-	_crosshair.visible = not open and not _summary_modal.visible
-	_prompt_lbl.visible = not open and not _summary_modal.visible
+	var hud_vis: bool = not open and not _summary_modal.visible
+	_crosshair.visible = hud_vis
+	_prompt_lbl.visible = hud_vis
+	if _prompt_lbl.get_parent() is PanelContainer:
+		(_prompt_lbl.get_parent() as PanelContainer).visible = hud_vis
 
 
 func is_overlay_open() -> bool:
@@ -132,13 +135,15 @@ func show_mission_complete_screen(ev: MissionEvaluator) -> void:
 	_overlay.visible = false
 	_crosshair.visible = false
 	_prompt_lbl.visible = false
+	if _prompt_lbl.get_parent() is PanelContainer:
+		(_prompt_lbl.get_parent() as PanelContainer).visible = false
 	_summary_body.text = (
 		"Поздравляем! Вы выполнили все 3 миссии Уровня 1:\n\n"
 		+ "  [✓] «Первый запуск» — алюминиевая банка > 5 с\n"
 		+ "  [✓] «Стеклянный урок» — термошок стекла и разбор изучены\n"
 		+ "  [✓] «Тяга» — удержание ≥ 5 гс в течение 3 с\n\n"
 		+ "Измеренные результаты:\n"
-		+ "• Макс. средняя тяга: %.2f гс (пик %.1f гс)\n" % [ev.max_avg_thrust_gf, ev.max_peak_thrust_gf]
+		+ "• Макс. средняя тяга: %.2f гс (пик запуска %.1f гс)\n" % [ev.max_avg_thrust_gf, ev.max_peak_thrust_gf]
 		+ "• Диапазон частот: %.1f – %.1f Гц (сдвиг %.1f %%)\n" % [ev.min_freq_hz, ev.max_freq_hz, ev.max_freq_shift_pct]
 		+ "• Макс. температура стенки: %.0f °C\n\n" % ev.max_wall_temp_c
 		+ "Песочница Уровня 1 открыта (настройка диаметра, длины горловины и объёма).\n"
@@ -149,13 +154,18 @@ func show_mission_complete_screen(ev: MissionEvaluator) -> void:
 
 func hide_summary_screen() -> void:
 	_summary_modal.visible = false
-	_crosshair.visible = not _overlay.visible
-	_prompt_lbl.visible = not _overlay.visible
+	var hud_vis: bool = not _overlay.visible
+	_crosshair.visible = hud_vis
+	_prompt_lbl.visible = hud_vis
+	if _prompt_lbl.get_parent() is PanelContainer:
+		(_prompt_lbl.get_parent() as PanelContainer).visible = hud_vis
 
 
 func push_toast(msg: String) -> void:
 	_toast_lbl.text = msg
 	_toast_lbl.visible = true
+	if _toast_lbl.get_parent() is PanelContainer:
+		(_toast_lbl.get_parent() as PanelContainer).visible = true
 	_toast_timer = 4.2
 
 
@@ -164,6 +174,8 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
 			_toast_lbl.visible = false
+	if _toast_lbl.get_parent() is PanelContainer:
+		(_toast_lbl.get_parent() as PanelContainer).visible = _toast_lbl.visible
 
 
 func update_hud(
@@ -180,6 +192,11 @@ func update_hud(
 	thrust_hist: PackedFloat32Array,
 	wall_c_hist: PackedFloat32Array
 ) -> void:
+	if s.assembly_complete and _toast_lbl.text.begins_with("Соберите стенд"):
+		_toast_lbl.visible = false
+		_toast_timer = 0.0
+		if _toast_lbl.get_parent() is PanelContainer:
+			(_toast_lbl.get_parent() as PanelContainer).visible = false
 	if inspect_on:
 		_prompt_lbl.text = "Осмотр: %s | Колесо — зум | [%s] Выход" % [inspect_name, get_action_key_label(&"inspect")]
 	elif prompt_ru != "":
@@ -462,35 +479,45 @@ func _build_hud() -> void:
 	tele_vbox.add_child(_osc)
 	var legend: Label = Label.new()
 	legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	legend.text = "Верх: ΔP (оранж.) и v (голуб.) | Низ: тяга гс (зел., линия 5 гс), стенка °C (красн.)"
+	legend.text = "Верх: ΔP (оранж.), v (голуб.)\nНиз: тяга гс (зел., цель 5 гс), стенка °C (красн.)"
+	legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	legend.add_theme_font_size_override("font_size", 10)
 	legend.modulate = Color(0.76, 0.84, 0.90)
 	tele_vbox.add_child(legend)
 	add_child(tele_vbox)
 
-	# Top-center mode badges & toast
+	# Top-center mode badges & toast pill
 	_mode_lbl = Label.new()
 	_mode_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mode_lbl.anchor_left = 0.5
 	_mode_lbl.anchor_right = 0.5
 	_mode_lbl.offset_left = -260.0
 	_mode_lbl.offset_right = 260.0
-	_mode_lbl.offset_top = 14.0
+	_mode_lbl.offset_top = 12.0
 	_mode_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_mode_lbl.modulate = Color(1.0, 0.85, 0.36)
+	_mode_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.90))
+	_mode_lbl.add_theme_constant_override("shadow_offset_y", 1)
 	add_child(_mode_lbl)
 
+	var toast_pill: PanelContainer = PanelContainer.new()
+	toast_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_pill.add_theme_stylebox_override("panel", _make_panel_style(Color(0.03, 0.06, 0.08, 0.84), Color(0.32, 0.82, 0.56, 0.72), 12.0, 4.0))
+	toast_pill.anchor_left = 0.5
+	toast_pill.anchor_right = 0.5
+	toast_pill.offset_left = -285.0
+	toast_pill.offset_right = 285.0
+	toast_pill.offset_top = 42.0
+	toast_pill.visible = false
 	_toast_lbl = Label.new()
 	_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast_lbl.anchor_left = 0.5
-	_toast_lbl.anchor_right = 0.5
-	_toast_lbl.offset_left = -300.0
-	_toast_lbl.offset_right = 300.0
-	_toast_lbl.offset_top = 48.0
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_lbl.modulate = Color(0.45, 1.0, 0.65)
+	_toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_toast_lbl.add_theme_font_size_override("font_size", 12)
+	_toast_lbl.modulate = Color(0.55, 1.0, 0.72)
 	_toast_lbl.visible = false
-	add_child(_toast_lbl)
+	toast_pill.add_child(_toast_lbl)
+	add_child(toast_pill)
 
 	# Failure / glass-lesson debrief banner (bottom-left)
 	_debrief_panel = PanelContainer.new()
@@ -521,22 +548,25 @@ func _build_hud() -> void:
 	_debrief_panel.add_child(dv)
 	add_child(_debrief_panel)
 
-	# Bottom contextual prompt
+	# Bottom contextual prompt inside crisp dark translucent pill
+	var prompt_pill: PanelContainer = PanelContainer.new()
+	prompt_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prompt_pill.add_theme_stylebox_override("panel", _make_panel_style(Color(0.03, 0.05, 0.08, 0.82), Color(0.28, 0.44, 0.56, 0.55), 14.0, 4.0))
+	prompt_pill.anchor_left = 0.5
+	prompt_pill.anchor_right = 0.5
+	prompt_pill.anchor_top = 1.0
+	prompt_pill.anchor_bottom = 1.0
+	prompt_pill.offset_left = -490.0
+	prompt_pill.offset_right = 490.0
+	prompt_pill.offset_top = -38.0
+	prompt_pill.offset_bottom = -8.0
 	_prompt_lbl = Label.new()
 	_prompt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompt_lbl.anchor_left = 0.5
-	_prompt_lbl.anchor_right = 0.5
-	_prompt_lbl.anchor_top = 1.0
-	_prompt_lbl.anchor_bottom = 1.0
-	_prompt_lbl.offset_left = -540.0
-	_prompt_lbl.offset_right = 540.0
-	_prompt_lbl.offset_top = -34.0
-	_prompt_lbl.offset_bottom = -8.0
 	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_lbl.add_theme_font_size_override("font_size", 13)
-	_prompt_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
-	_prompt_lbl.add_theme_constant_override("shadow_offset_y", 1)
-	add_child(_prompt_lbl)
+	_prompt_lbl.add_theme_font_size_override("font_size", 12)
+	_prompt_lbl.modulate = Color(0.94, 0.96, 0.98)
+	prompt_pill.add_child(_prompt_lbl)
+	add_child(prompt_pill)
 
 
 func _build_overlay() -> void:
@@ -871,7 +901,7 @@ func _build_tab_settings() -> void:
 
 func _build_summary_modal() -> void:
 	_summary_modal = ColorRect.new()
-	_summary_modal.color = Color(0.02, 0.04, 0.06, 0.88)
+	_summary_modal.color = Color(0.02, 0.035, 0.055, 0.94)
 	_summary_modal.anchor_right = 1.0
 	_summary_modal.anchor_bottom = 1.0
 	add_child(_summary_modal)

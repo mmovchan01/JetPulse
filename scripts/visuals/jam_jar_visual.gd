@@ -305,17 +305,8 @@ func _build_vessel_assembly() -> void:
 		rod.rotation_degrees = Vector3(0.0, 0.0, side * 52.0)
 		vessel_root.add_child(rod)
 
-	# HV cable run connecting ignition box to left electrode
-	var hv: MeshInstance3D = MeshInstance3D.new()
-	var hvm: CylinderMesh = CylinderMesh.new()
-	hvm.top_radius = 0.0038
-	hvm.bottom_radius = 0.0038
-	hvm.height = 0.26
-	hv.mesh = hvm
-	hv.material_override = hv_cable
-	hv.position = Vector3(-0.145, 0.025, 0.018)
-	hv.rotation_degrees = Vector3(4.0, 0.0, -48.0)
-	vessel_root.add_child(hv)
+	# HV cable run connecting ignition box cleanly to left porcelain electrode
+	_add_pipe_between(self, Vector3(-0.23, 0.062, 0.045), Vector3(-0.048, 0.228, 0.0), 0.0036, hv_cable)
 
 	spark_mesh = MeshInstance3D.new()
 	var sp_sphere: SphereMesh = SphereMesh.new()
@@ -356,9 +347,9 @@ func _build_flames_and_cutaway() -> void:
 
 	exhaust_flame_mesh = MeshInstance3D.new()
 	var ex_cone: CylinderMesh = CylinderMesh.new()
-	ex_cone.top_radius = 0.036
-	ex_cone.bottom_radius = 0.012
-	ex_cone.height = 0.19
+	ex_cone.top_radius = 0.005
+	ex_cone.bottom_radius = 0.015
+	ex_cone.height = 0.21
 	ex_cone.radial_segments = 24
 	ex_cone.cap_top = false
 	ex_cone.cap_bottom = false
@@ -547,17 +538,9 @@ func _build_controls_props() -> void:
 	ign_body.add_child(icol)
 	ign_box.add_child(ign_body)
 
-	# Copper fuel line running from bottle -> needle valve -> chamber base
-	var tube: MeshInstance3D = MeshInstance3D.new()
-	var tm: CylinderMesh = CylinderMesh.new()
-	tm.top_radius = 0.0045
-	tm.bottom_radius = 0.0045
-	tm.height = 0.27
-	tube.mesh = tm
-	tube.material_override = copper
-	tube.position = Vector3(0.15, 0.105, 0.015)
-	tube.rotation_degrees = Vector3(0.0, 0.0, 74.0)
-	add_child(tube)
+	# Copper fuel line routed cleanly in 2 exact segments: bottle -> valve block -> chamber base
+	_add_pipe_between(self, Vector3(0.236, 0.092, -0.02), Vector3(0.17, 0.080, 0.045), 0.0042, copper)
+	_add_pipe_between(self, Vector3(0.17, 0.080, 0.045), Vector3(0.056, 0.098, 0.012), 0.0042, copper)
 
 	var nut: MeshInstance3D = MeshInstance3D.new()
 	var nm: CylinderMesh = CylinderMesh.new()
@@ -567,8 +550,8 @@ func _build_controls_props() -> void:
 	nm.radial_segments = 6
 	nut.mesh = nm
 	nut.material_override = brass_mat
-	nut.position = Vector3(0.17, 0.105, 0.025)
-	nut.rotation_degrees = Vector3(0.0, 0.0, 74.0)
+	nut.position = Vector3(0.150, 0.084, 0.039)
+	nut.rotation_degrees = Vector3(0.0, 0.0, 82.0)
 	add_child(nut)
 
 
@@ -618,6 +601,20 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 	lid_mesh.visible = s.lid_installed
 	throat_mesh.visible = s.lid_installed
 
+	# Drop lid & throat onto the stand base when glass shatters (never hover in mid-air!)
+	var vol_scale: float = pow(clampf(s.chamber_volume_m3 / 0.0012, 0.35, 2.2), 1.0 / 3.0)
+	var h_ref: float = 0.17 * vol_scale
+	if s.shattered:
+		lid_mesh.position = Vector3(0.045, -0.090, 0.032)
+		lid_mesh.rotation_degrees = Vector3(14.0, 0.0, -24.0)
+		throat_mesh.position = Vector3(0.054, -0.072, 0.036)
+		throat_mesh.rotation_degrees = Vector3(14.0, 0.0, -24.0)
+	else:
+		lid_mesh.position = Vector3(0.0, h_ref * 0.46, 0.0)
+		lid_mesh.rotation_degrees = Vector3.ZERO
+		throat_mesh.position = Vector3(0.0, h_ref * 0.46 + 0.022, 0.0)
+		throat_mesh.rotation_degrees = Vector3.ZERO
+
 	var cut_val: float = 1.0 if cutaway_enabled else 0.0
 	var heat_norm: float = clampf(s.wall_heat_norm, 0.0, 1.2)
 	var glass_heat_norm: float = clampf((s.wall_inner_temp_k - 293.15) / 550.0, 0.0, 1.0)
@@ -660,13 +657,13 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 		var lean_mix: float = clampf(1.0 - (s.equivalence_ratio - 0.55) / 1.4, 0.0, 1.0)
 		var pulse_wave: float = pow(0.5 + 0.5 * sin(s.cycle_phase_rad), 2.0)
 		flame_light.light_color = Color(0.42, 0.78, 1.0).lerp(Color(1.0, 0.56, 0.16), 1.0 - lean_mix)
-		var vis_mult: float = 1.0 if (is_glass or cutaway_enabled) else 0.35
-		flame_light.light_energy = intens * (0.35 + 2.35 * pulse_wave) * vis_mult
+		var vis_mult: float = 1.0 if (is_glass or cutaway_enabled) else 0.30
+		flame_light.light_energy = intens * (0.18 + 0.85 * pulse_wave) * vis_mult
 	else:
 		flame_light.light_energy = lerpf(flame_light.light_energy, 0.0, 0.25)
 
 	spark_mesh.visible = s.spark_flash > 0.15 and not s.shattered and not s.overheated and s.assembly_complete
-	spark_light.light_energy = s.spark_flash * 2.0 if spark_mesh.visible else 0.0
+	spark_light.light_energy = s.spark_flash * 0.95 if spark_mesh.visible else 0.0
 
 	cutaway_mesh.visible = cutaway_enabled and s.vessel_installed and not s.shattered
 	_cutaway_mat.set_shader_parameter("u_enabled", cut_val)
@@ -849,6 +846,27 @@ static func _build_flared_throat_mesh(inner_r: float, outer_r: float, height: fl
 		Vector2(inner_r, 0.0),
 	]
 	return _lathe_profile(profile, 32)
+
+
+static func _add_pipe_between(parent: Node3D, a: Vector3, b: Vector3, radius: float, mat: Material) -> void:
+	var dir: Vector3 = b - a
+	var length: float = dir.length()
+	if length < 0.001:
+		return
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	var cm: CylinderMesh = CylinderMesh.new()
+	cm.top_radius = radius
+	cm.bottom_radius = radius
+	cm.height = length
+	cm.radial_segments = 14
+	mi.mesh = cm
+	mi.material_override = mat
+	var y_axis: Vector3 = dir.normalized()
+	var ref_up: Vector3 = Vector3.FORWARD if absf(y_axis.dot(Vector3.UP)) > 0.98 else Vector3.UP
+	var x_axis: Vector3 = ref_up.cross(y_axis).normalized()
+	var z_axis: Vector3 = x_axis.cross(y_axis).normalized()
+	mi.transform = Transform3D(Basis(x_axis, y_axis, z_axis), (a + b) * 0.5)
+	parent.add_child(mi)
 
 
 static func _lathe_profile(profile: Array[Vector2], segments: int) -> ArrayMesh:
