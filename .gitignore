@@ -1,0 +1,21 @@
+# Godot 4.8
+.godot/
+*.translation
+.mono/
+data_*/
+mono_crash.*.json
+
+# Export & verification artifacts
+artifacts/
+builds/
+*.pck
+*.zip
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*~
+*.swp
+.vscode/
+.idea/

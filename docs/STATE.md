@@ -1,0 +1,77 @@
+# JetPulse — State Report (Stage 1)
+
+**Active stage:** **Stage 1 — Playable Jam-Jar Slice (Level 1)** (`scenes/main.tscn` → `res://scripts/app/main.gd`).
+*(Stage 0 modules `sim_shell.gd`, `stage0_*.gd`, `generic_part.gd`, `capture_screenshots.gd`, and `test_stage0.gd` remain preserved on disk; `test_runner.gd` runs both Stage 0 and Stage 1 suites.)*
+
+## Implemented Work (Stage 1)
+- **3-Part Assembly on Workbench (`MainApp`, `JamJarVisual`, `LoosePart`)**:
+  - Starts ready to assemble (`stand_installed=false`, `vessel_installed=false`, `lid_installed=false`).
+  - Pick up & install physical parts (`F`/`G`) OR assemble step-by-step in `Esc` → **Стенд** (`1. Крепление стенда`, `2. Сосуд`, `3. Крышка / горловина`).
+- **3 Distinct Vessels (`JamJarParams.VesselType`)**:
+  - **Алюминиевая банка (`0.5 л`)** — opaque metal (`u_cutaway=0`), higher Hz, `OVERHEAT` softening limit `~410 °C`.
+  - **Стеклянная банка (`1.2 л`)** — translucent glass showing strong rhythmic combustion pulses (`pulse_flame.gdshader` `0.12..1.37` modulation), heating, stress, Voronoi cracks, shatter shards.
+  - **Стальная банка (`1.8 л`)** — opaque metal showing temper oxidation colors & heat glow, lower Hz, `OVERHEAT` limit `~900 °C`.
+- **3 Lids / Necks (`JamJarParams.LidPreset`) + Sandbox Geometry Sliders**:
+  - `STANDARD` (`18/36 mm`), `WIDE_THROAT` (`25/30 mm`), `LONG_NECK` (`14/56 mm`).
+  - Unlocked Level 1 Sandbox exposes continuous sliders (`0.4–2.4 л`, `12–30 мм`, `20–70 мм`).
+- **Fuel Charge & Mixture Preparation**:
+  - Initial fuel charge (`0–25 г`), live liquid bottle indicator, throttle/mixture preparation (`0–100%`), ignition switch box + electrodes + spark tick.
+- **Coupled Helmholtz Simulation (`JamJarSim`)**:
+  - No-start (unassembled / no fuel / lean / rich), sustained run, flameout (fuel cut), metal `OVERHEAT`, glass `THERMAL_SHOCK_SHATTER`, clean reset.
+  - Realistic gram-force thrust (`~7–24 gf` avg across vessels/lids), NO Mach diamonds.
+  - 4-channel history buffers (`ΔP`, `v`, `avg_thrust_gf`, `wall_inner_c`).
+- **Graphs, Event History & Procedural Audio**:
+  - `OscilloscopeWidget` upgraded to dual-strip graph (top: `ΔP` & `v`; bottom: 12 s trend of thrust `гс` with `5 гс` target line & wall temp `°C`).
+  - Compact recent event history (3 entries) on HUD + full journal & 8 achievements in pause menu.
+  - `EngineAudioSynth` synthesizes live pulse tone/noise, spark ticks, lean/rich misfires, glass crack ping, shatter burst, and metal overheat sizzle.
+- **Cutaway, Slow Motion & Strobe**:
+  - Metal vessels remain strictly opaque unless cutaway (`X`) is active; internal flame mesh is hidden behind opaque metal walls when cutaway is off (only small aperture glow shows inside the open mouth).
+  - Slow motion `1×`, `1/10`, `1/100` (`T`); phase-locked strobe (`B`).
+- **FP Controller (Preserved Stage 0 Features)**:
+  - `PlayerController` includes pointer capture, smooth crouch (`1.66 → 0.83 m`), lean with `SphereShape3D` head collision check, subtle head-bob, `LoosePart` hover highlight, raycast-safe drop, and orbit inspection (`V`).
+- **Exact 3 Stage 1 Career Missions (`MissionEvaluator`, `CareerData`)**:
+  1. **«Первый запуск»** — Aluminum can assembled & sustained `> 5.0 s` → unlocks **Песочницу Уровня 1**.
+  2. **«Стеклянный урок»** — Glass jar cracked/shattered AND player clicked **«Понятно (прочитано)»** on explanation card.
+  3. **«Тяга»** — `avg_thrust_gf >= 5.0 gf` held continuously for `3.0 s`.
+  - Level 1 mission-complete summary screen (**«Уровень 1 завершён — Итоги»**); **Level 2 remains locked** with Russian explanation.
+- **Verification & Automated Capture**:
+  - `tests/test_runner.gd` runs `TestStage0` + upgraded `TestJamJarSim` (exits `1` on failure).
+  - `tests/test_intentional_fail.gd` proves nonzero exit (`1`).
+  - `scripts/tools/stage1_capture.gd` runs an automated representative scenario saving 5 Forward+ PNGs (`ignition`, `stable_glass_pulses`, `metal_cutaway`, `glass_failure`, `mission_complete`).
+
+## Exact Commands and Results
+
+### Executed in this sandbox
+1. **`gdparse` (`gdtoolkit 4.8.0`) on all 29 `.gd` files**: exit `0`.
+2. **Hardcoded `KEY_*` grep in `scripts/`**: zero matches (17 Input Map actions in `project.godot`).
+3. **Exact Python mirror of `JamJarSim` + `MissionEvaluator` + `stage1_capture.gd` sequence**: **`PASSED=16 FAILED=0`** (determinism, unassembled stand/lid, lean misfire, rich flood/soot, Aluminum > 5 s + overheat at `13.34 s`, Steel wide-throat ≥ 5 gf × 3 s, flameout on fuel cut, all 3 lids & all 3 vessel volumes causal Hz shift, glass crack `4.79 s` / shatter `8.76 s`, zero fuel `NO_FUEL`, no NaN/negative/runaway, `dt` sensitivity `< 6%`, capture sequence completes all 3 missions).
+4. **`CLAUDE.md` vs `AGENTS.md`**: verified identical (`81` lines each, `< 200`).
+5. **Cross-file contract checks**: all shader uniforms in `jam_jar_visual.gd` match `shaders/*.gdshader`; all `HudController` signals connected in `main.gd` exist; zero stale `GeometryPreset`/`M1_FIRST_IGNITION` references; all `set_assembly` calls pass 3 arguments; `update_waveforms` signature matches.
+
+### NOT Executed in this sandbox (environment blockers)
+- **`godot --headless --path . --import`** — Godot 4.8 binary unavailable (`release-assets.githubusercontent.com` blocked).
+- **`godot --headless --path . --script res://tests/test_runner.gd`** — same blocker.
+- **`godot --headless --path . --script res://tests/test_intentional_fail.gd`** — same blocker.
+- **`godot --headless --path . --quit-after 120`** — same blocker.
+- **`godot --path . --script res://scripts/tools/stage1_capture.gd`** — no Godot binary, no `DISPLAY`, no Vulkan/GPU, no `Xvfb`.
+
+## Inspected Screenshots
+**None.** Zero PNGs were rendered or inspected because no Godot 4.8 binary or display/Vulkan GPU exists in this sandbox.
+
+## Unverified Runtime / Player-Feel Claims
+- Shader compilation under Godot 4.8 Forward+ (`glass_vessel`, `metal_heat`, `pulse_flame`, `cutaway_field`).
+- Visual legibility of pulses through glass when crouched close, opaque metal cutaway transition, glass shards physics, dual-strip graph spacing, and Cyrillic text rendering at `1280×720`.
+- Live `AudioStreamGenerator` quality & crackling/underrun behavior at `1×`, `1/10`, `1/100`.
+- Mouse look, crouch comfort, lean head-collision clamping, head-bob subtlety, physical vessel/lid pickup & stand installation feel.
+- Actual FPS numbers on target hardware.
+
+## Known Simplifications & Bugs
+- Simplifications recorded exhaustively in `docs/PHYSICS.md` (0D Helmholtz cavity, constant `γ`, single-step chemistry, aluminum softening threshold `410 °C`, steel limit `900 °C`, non-monotonic `GLASS` `LONG` vs `STD` thrust at `t=2.8 s`).
+- `scripts/app/stage0_main.gd` and related Stage 0 files remain unreferenced on disk to preserve Stage 0 history.
+- `MainApp` starts with `stand/vessel/lid` uninstalled (`false/false/false`); clicking the stand with empty hands installs the clamp mount, or selecting directly in `Esc` → `Стенд`.
+
+## Recommended Next Action
+1. Run all 5 Godot 4.8 commands in `CLAUDE.md` on a PC with Vulkan (`--import`, `test_runner.gd`, `test_intentional_fail.gd`, `--quit-after 120`, and `stage1_capture.gd`).
+2. Open and visually inspect all 5 PNGs in `artifacts/screenshots/`.
+3. Complete the Russian manual playtest checklist for Stage 1 (assembly, all 3 vessels, 3 lids, lean/rich/flameout/overheat/glass shatter, cutaway, `1/10`, crouch close to glass, all 3 missions & summary screen, Level 2 locked).
+4. Report any `SCRIPT ERROR`/visual/feel tweaks; only after the Stage 1 gate passes, begin **Stage 2 (Lockwood-Hiller U-tube 1D pulsejet)**.

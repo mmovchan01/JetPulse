@@ -1,0 +1,66 @@
+class_name SaveManager
+extends RefCounted
+
+## Handles JSON persistence for career progress, records, journal, and quality settings.
+
+const DEFAULT_PATH: String = "user://jetpulse_save.json"
+const MAX_JOURNAL_ENTRIES: int = 80
+
+var save_path: String = DEFAULT_PATH
+var journal: Array[Dictionary] = []
+var quality_preset: int = 1   # 0=Низкое, 1=Среднее, 2=Высокое
+var master_volume: float = 0.75
+var total_runs: int = 0
+
+
+func _init(custom_path: String = DEFAULT_PATH) -> void:
+	save_path = custom_path
+
+
+func load_progress(evaluator: MissionEvaluator) -> void:
+	if not FileAccess.file_exists(save_path):
+		return
+	var file: FileAccess = FileAccess.open(save_path, FileAccess.READ)
+	if file == null:
+		return
+	var raw: String = file.get_as_text()
+	file.close()
+	var parsed: Variant = JSON.parse_string(raw)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var data: Dictionary = parsed
+	if evaluator != null and data.has("career") and typeof(data["career"]) == TYPE_DICTIONARY:
+		evaluator.load_from_dict(data["career"])
+	quality_preset = clampi(int(data.get("quality_preset", 1)), 0, 2)
+	master_volume = clampf(float(data.get("master_volume", 0.75)), 0.0, 1.0)
+	total_runs = int(data.get("total_runs", 0))
+	journal.clear()
+	var raw_journal: Variant = data.get("journal", [])
+	if typeof(raw_journal) == TYPE_ARRAY:
+		for item: Variant in raw_journal:
+			if typeof(item) == TYPE_DICTIONARY:
+				journal.append(item)
+
+
+func save_progress(evaluator: MissionEvaluator) -> bool:
+	var payload: Dictionary = {
+		"version": 1,
+		"quality_preset": quality_preset,
+		"master_volume": master_volume,
+		"total_runs": total_runs,
+		"career": evaluator.to_dict() if evaluator != null else {},
+		"journal": journal,
+	}
+	var file: FileAccess = FileAccess.open(save_path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(payload, "\t"))
+	file.close()
+	return true
+
+
+func append_journal(entries: Array[Dictionary]) -> void:
+	for entry: Dictionary in entries:
+		journal.push_front(entry)
+	while journal.size() > MAX_JOURNAL_ENTRIES:
+		journal.pop_back()

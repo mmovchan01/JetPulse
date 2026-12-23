@@ -1,0 +1,64 @@
+# JetPulse — Architecture & Technical Risks
+
+## Active Architecture (Stage 0 — Foundation)
+At Stage 0 **no propulsion engines are connected**. The entry scene (`scenes/main.tscn`) boots `Stage0Main`, wiring a greybox workshop, first-person controller, one highlightable/snappable/inspectable generic module, a fixed-timestep simulation **stub** (`SimShell`), and a Russian HUD/debug/pause/career interface.
+
+```text
+InputMap (project.godot, 17 actions via physical_keycode)
+   │
+   ▼
+Stage0Player (CharacterBody3D) ───► GenericPart (RigidBody3D: highlight, pickup, rotate, drop, socket snap, orbit inspect)
+   │
+   ▼
+Stage0Main (scripts/app/stage0_main.gd)
+   ├──► SimShell (RefCounted fixed-dt 240 Hz STUB, time scales 1x / 1/10 / 1/100, strobe lock)
+   ├──► Stage0Workshop (greybox room, bench, test-stand area, bench socket, parts shelf, 1 warm lamp)
+   └──► Stage0Hud (Russian HUD, controls help, debug overlay FPS/ms/sim_t/height, pause menu, 5-node career)
+```
+
+### Key Stage 0 Modules
+- `scripts/sim/sim_shell.gd`: Headless-safe `RefCounted` fixed-timestep (`1/240 s`) stub with seeded RNG, pause, slow-motion scaling, and strobe phase lock.
+- `scripts/workshop/stage0_workshop.gd`: Procedural greybox room, workbench with collision, test-stand zone plate, bench socket (`interact_id="bench_socket"`), parts shelf with collision, single warm pendant `SpotLight3D` + minimal cool fill, ACES tonemapper, quality presets (`Низкое` / `Среднее` / `Высокое`).
+- `scripts/workshop/stage0_player.gd`: `CharacterBody3D` mouse look, WASD, jump, smooth crouch (`1.66 m → 0.83 m` eye height), body-independent lean clamped by `PhysicsShapeQueryParameters3D` sphere sweep (**head collision**), subtle velocity-scaled **head-bob**, raycast highlighting, safe raycast-pulled drop, socket snap/detach, and orbital inspection.
+- `scripts/workshop/generic_part.gd`: Single Stage 0 greybox test cylinder with flange and orientation key stripe so rotation and orbit inspection read clearly.
+- `scripts/ui/stage0_hud.gd`: Entirely Russian UI reading dynamic key names straight from `InputMap`. Debug overlay exposes FPS, frame time (ms), simulation time (s), step count, fixed Hz, eye height, capsule height, and world position.
+- `scripts/tools/capture_screenshots.gd`: Displayed-window PNG capture script writing `01_standing_view.png`, `02_crouched_bench_view.png`, and `03_inspection_view.png` into `artifacts/screenshots/`, exiting nonzero if invoked with `--headless`.
+- `tests/test_runner.gd`, `tests/test_stage0.gd`, `tests/test_intentional_fail.gd`: Headless test runner exiting `1` on failure.
+
+### Parked Drafts (Unreferenced at Stage 0)
+Before Stage 0 instructions arrived, initial Level 1 draft modules (`jam_jar_*.gd`, `mission_evaluator.gd`, `time_control.gd`, `sim_constants.gd`, `scripts/career/*`, `jam_jar_visual.gd`, `engine_audio_synth.gd`, `hud_controller.gd`, `oscilloscope_widget.gd`, `main.gd`, `workshop_builder.gd`, `player_controller.gd`, `loose_part.gd`, `shaders/*`, `tests/test_jam_jar_sim.gd`) were written on disk. They are **not** referenced by `scenes/main.tscn` or `tests/test_runner.gd`. They are intentionally kept intact pending explicit user instruction to keep for Stage 1 or delete.
+
+---
+
+## Largest Technical Risks (Explicit & Unhidden)
+
+1. **Thermo-acoustic numerical stiffness and fake-vs-real coupling (High)**
+   - Coupled Helmholtz/tube acoustics and fast chemical heat release form a stiff ODE/PDE system. Too coarse a timestep causes blow-up or dead damping; too heavy tuning tricks turn the model into a fake sine wave.
+   - *Mitigation*: Dedicated fixed substeps (e.g. `0.00025 s` for Level 1, CFL-checked 1D FV/FD scheme for Levels 2–3), unit tests asserting causal non-monotonic geometry effects and real lean/rich extinction, and Python numerical sanity mirrors before visual polish.
+
+2. **1D acoustic tube discretization performance in pure GDScript (High)**
+   - Levels 2–3 (`Lockwood-Hiller` U-tube and valved pulsejet) need longitudinal tube wave propagation (`N ≈ 24–60` cells at `~4–12 kHz` CFL steps), especially at `1×` real time. Pure GDScript loops could consume significant CPU budget.
+   - *Mitigation*: Measure frame time honestly on real target hardware first. Use `PackedFloat32Array`, avoid object allocations per step, and consider GDExtension **only** if a measured benchmark proves GDScript misses frame budget (respecting the contract rule).
+
+3. **Reed-valve fluid-structure interaction (FSI) stability (Medium-High)**
+   - Level 3's reed valve couples pressure differentials, flexible cantilevered blade inertia, seating impact restitution, and fatigue cracking. Poor contact damping causes violent high-frequency chatter or negative gas volumes.
+   - *Mitigation*: Model reed as a clamped 1-DOF nonlinear oscillator with soft-wall contact penalty, explicit damping, and separate fatigue damage accumulator.
+
+4. **Turbocharger/turbojet compressor map & low-RPM start physics (High)**
+   - Level 4–5 reduced-order Brayton models break down near zero RPM where standard compressor pressure-ratio maps are undefined or divide by zero. Unphysical maps produce teleporting spool speeds, instant unrequested ignition, or fake surge.
+   - *Mitigation*: Blend viscous cranking/windmilling torque regions smoothly at low RPM, keep mass flow signed/bounded, track metal heat soak separately from gas temperature, and omit surge/overspeed effects unless the map genuinely supports them.
+
+5. **Real-time `AudioStreamGenerator` underruns and harsh aliasing (Medium)**
+   - Generating continuous audio from live simulation frequency at 22–44 kHz in GDScript can crackle/pop when frames hitch or when switching between `1×`, `1/10`, and `1/100` slow motion.
+   - *Mitigation*: Pre-size ring buffer carefully, smooth parameter transitions per sample, softly attenuate audio at `1/100`, and test on real audio hardware.
+
+6. **Transparent glass, volumetric exhaust, and cutaway overdraw under Forward+ (Medium)**
+   - Combining translucent Voronoi-cracked glass, additive pulsating flame, cutaway field quads, and dynamic lights can hurt FPS or cause depth-sorting glitches (especially when looking down into an open throat).
+   - *Mitigation*: Use explicit `depth_draw_never` / `depth_prepass_alpha` ordering, keep quality presets scaling MSAA/SSAO/shadows, and test visually on real Vulkan GPUs.
+
+7. **Cross-platform Vulkan / Godot 4.8 Forward+ & Input Map layout quirks (Medium)**
+   - Linux vs Windows Vulkan drivers handle shader edge cases, `mouse_mode = MOUSE_MODE_CAPTURED`, and `OS.get_keycode_string` slightly differently; Cyrillic fonts and `Label3D` wrapping must be checked visually at 1280×720.
+   - *Mitigation*: Bind strictly via `physical_keycode`, keep `capture_screenshots.gd` runnable on target hardware, and never trust headless logs as proof of rendering.
+
+8. **Sandbox blind spot (Current Immediate Risk — High)**
+   - Godot 4.8 binary and Vulkan display are unavailable in this sandbox (`release-assets.githubusercontent.com` blocked, no GPU/DISPLAY). Therefore Godot import, shader compilation, runtime type-checks, audio playback, screenshots, and FP movement feel are **all unverified** until run on the user's PC.
