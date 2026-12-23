@@ -2,6 +2,8 @@ class_name EngineAudioSynth
 extends Node
 
 ## Real-time procedural AudioStreamGenerator synthesizer driven strictly by JamJarState.
+## Uses a 2-pole resonant Helmholtz formant bandpass filter tuned to pulse_freq_hz
+## so aluminum (~250 Hz), steel (~174 Hz), glass (~149 Hz), wide/long necks sound unmistakably distinct.
 ## Zero recorded loops. Gracefully skips playback in headless Dummy audio mode.
 
 const MIX_RATE: float = 22050.0
@@ -13,6 +15,10 @@ var _playback: AudioStreamGeneratorPlayback
 var _active: bool = false
 var _phase: float = 0.0
 var _noise_lp: float = 0.0
+var _bp_y1: float = 0.0
+var _bp_y2: float = 0.0
+var _bp_x1: float = 0.0
+var _bp_x2: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _last_crack_cnt: int = 0
 var _last_shatter_cnt: int = 0
@@ -54,6 +60,7 @@ func reset_counters(s: JamJarState) -> void:
 	_last_shatter_cnt = s.shatter_event_counter
 	_last_misfire_cnt = s.misfire_event_counter
 	_last_overheat_cnt = s.overheat_event_counter
+	_bp_y1 = 0.0; _bp_y2 = 0.0; _bp_x1 = 0.0; _bp_x2 = 0.0
 
 
 func synthesize(s: JamJarState, time_scale: float, paused: bool) -> void:
@@ -80,31 +87,62 @@ func synthesize(s: JamJarState, time_scale: float, paused: bool) -> void:
 		return
 
 	var mute_gain: float = 0.0 if paused else volume
-	var slow_pitch: float = clampf(time_scale, 0.25, 1.0)
+	var slow_pitch: float = clampf(time_scale, 0.16, 1.0)
 	if time_scale < 0.05:
-		mute_gain *= 0.22
+		mute_gain *= 0.28
 
-	var freq: float = maxf(s.pulse_freq_hz, 35.0) * slow_pitch
-	var running_amp: float = clampf(s.combustion_intensity * 0.85, 0.0, 0.95) if s.running else 0.0
+	# Real physical pitch tracks actual or theoretical Helmholtz pulse frequency
+	var base_hz: float = s.pulse_freq_hz if s.pulse_freq_hz > 20.0 else s.theoretical_freq_hz
+	var freq: float = clampf(base_hz, 40.0, 420.0) * slow_pitch
+	var running_amp: float = clampf(s.combustion_intensity * 0.88, 0.0, 0.96) if s.running else 0.0
 	var is_rich: bool = s.equivalence_ratio > 1.45
 	var is_lean: bool = s.equivalence_ratio > 0.05 and s.equivalence_ratio < 0.72
+	var is_glass: bool = s.vessel_type == JamJarParams.VesselType.GLASS_JAR
+	var is_steel: bool = s.vessel_type == JamJarParams.VesselType.STEEL_CAN
 	var spark_on: bool = s.igniter_active and not s.shattered and not s.overheated and s.assembly_complete
+
+	# Compute biquad bandpass coefficients tuned directly to the vessel's Helmholtz formant!
+	var res_hz: float = clampf(freq * (1.85 if is_glass else (2.35 if is_steel else 2.75)), 90.0, 3200.0)
+	var omega: float = TAU * res_hz / MIX_RATE
+	var sn: float = sin(omega)
+	var cs: float = cos(omega)
+	var q: float = 3.2 if is_glass else (2.6 if is_steel else 2.1)
+	var alpha: float = sn / (2.0 * q)
+	var a0_inv: float = 1.0 / (1.0 + alpha)
+	var b0: float = alpha * a0_inv
+	var b2: float = -alpha * a0_inv
+	var a1: float = (-2.0 * cs) * a0_inv
+	var a2: float = (1.0 - alpha) * a0_inv
 
 	for _i: int in range(frames):
 		var out: float = 0.0
 
 		if running_amp > 0.005:
 			_phase = fposmod(_phase + TAU * freq / MIX_RATE, TAU)
-			var raw_pulse: float = sin(_phase) + 0.55 * sin(_phase * 2.0) + 0.28 * sin(_phase * 3.0)
+			# Asymmetric pulse wave: sharp combustion pop followed by smooth suction tail
+			var p_sin: float = sin(_phase)
+			var pop: float = pow(maxf(0.0, p_sin), 2.4) * 1.4 - 0.35 * maxf(0.0, -p_sin)
+			var harm2: float = 0.42 * sin(_phase * 2.0)
+			var harm3: float = (0.34 if not is_rich else 0.08) * sin(_phase * 3.0)
+			var bell: float = (0.14 if is_glass else (0.18 if is_steel else 0.22)) * sin(_phase * (4.0 if is_glass else 5.0)) * maxf(0.0, p_sin)
+			var raw_pulse: float = pop + harm2 + harm3 + bell
 			if is_rich:
-				raw_pulse = 0.95 * sin(_phase) + 0.22 * sin(_phase * 0.5)
+				raw_pulse = 0.90 * sin(_phase) + 0.25 * sin(_phase * 0.5) + 0.14 * pop
 			elif is_lean:
-				raw_pulse = 0.55 * sin(_phase) + 0.50 * sin(_phase * 3.0) + 0.35 * sin(_phase * 5.0)
+				raw_pulse = 0.48 * pop + 0.46 * sin(_phase * 3.0) + 0.32 * sin(_phase * 5.0)
+
 			var white: float = _rng.randf_range(-1.0, 1.0)
 			var lp_coeff: float = 0.08 if is_rich else (0.34 if is_lean else 0.20)
 			_noise_lp = lerpf(_noise_lp, white, lp_coeff)
-			var gate: float = 0.45 + 0.55 * maxf(0.0, sin(_phase))
-			out += (raw_pulse * 0.24 + _noise_lp * 0.36 * gate) * running_amp
+			var chuff_gate: float = 0.28 + 0.72 * pow(0.5 + 0.5 * p_sin, 1.8)
+			var exc: float = raw_pulse * 0.28 + _noise_lp * 0.52 * chuff_gate
+
+			# Run exhaust excitation through resonant cavity formant filter
+			var bp: float = b0 * exc + b2 * _bp_x2 - a1 * _bp_y1 - a2 * _bp_y2
+			_bp_x2 = _bp_x1; _bp_x1 = exc
+			_bp_y2 = _bp_y1; _bp_y1 = clampf(bp, -2.0, 2.0)
+
+			out += (raw_pulse * 0.18 + bp * 0.48 + _noise_lp * 0.16 * chuff_gate) * running_amp
 
 		if spark_on and _rng.randf() < (18.0 / MIX_RATE):
 			out += _rng.randf_range(-0.35, 0.35)
@@ -131,7 +169,6 @@ func synthesize(s: JamJarState, time_scale: float, paused: bool) -> void:
 			_shatter_env *= 0.9991
 
 		if _overheat_env > 0.001:
-			# Hot metal sizzle & low groan when vessel hits softening limit
 			var sz: float = _rng.randf_range(-0.4, 0.4)
 			out += (sz * 0.45 + sin(_phase * 0.5) * 0.28) * _overheat_env
 			_overheat_env *= 0.9995

@@ -94,6 +94,19 @@ func apply_quality_preset(preset: int) -> void:
 				vp.msaa_3d = Viewport.MSAA_4X
 
 
+func set_sdfgi_enabled(enabled: bool) -> void:
+	if env_resource == null:
+		return
+	env_resource.sdfgi_enabled = enabled
+	if enabled:
+		env_resource.sdfgi_use_occlusion = true
+		env_resource.sdfgi_read_sky_light = true
+		env_resource.sdfgi_energy = 0.85
+		env_resource.sdfgi_cascades = 3
+	if reflection_probe != null:
+		reflection_probe.intensity = 0.65 if enabled else 1.05
+
+
 func _build_environment() -> void:
 	env_resource = Environment.new()
 	var sky_mat: PanoramaSkyMaterial = PanoramaSkyMaterial.new()
@@ -401,9 +414,9 @@ func _build_swing_desk_lamp() -> void:
 
 	desk_spot = SpotLight3D.new()
 	desk_spot.light_color = Color(1.0, 0.80, 0.50)
-	desk_spot.light_energy = 1.5
-	desk_spot.spot_range = 2.5
-	desk_spot.spot_angle = 44.0
+	desk_spot.light_energy = 0.65
+	desk_spot.spot_range = 2.2
+	desk_spot.spot_angle = 40.0
 	desk_spot.shadow_enabled = false
 	add_child(desk_spot)
 	desk_spot.look_at_from_position(head_pos + Vector3(-0.04, -0.04, 0.02), Vector3(BENCH_POS.x + 0.18, BENCH_TOP_Y + 0.08, BENCH_POS.z + 0.05), Vector3.UP)

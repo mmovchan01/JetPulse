@@ -26,7 +26,9 @@ signal slow_motion_selected(scale_idx: int)
 signal strobe_toggled(active: bool)
 signal strobe_phase_changed(deg: float)
 signal quality_selected(preset: int)
+signal sdfgi_toggled(enabled: bool)
 signal volume_changed(vol: float)
+signal csv_export_requested
 signal glass_explanation_confirmed
 signal debrief_visibility_changed(visible: bool)
 signal sandbox_start_requested
@@ -53,6 +55,8 @@ var _dock_slow_lbl: Label
 var _dock_strobe_lbl: Label
 var _mode_pill: PanelContainer
 var _mode_lbl: Label
+var _legend_pill: PanelContainer
+var _legend_lbl: Label
 
 # Top-left compact objective & missions card
 var _obj_card: PanelContainer
@@ -119,6 +123,7 @@ var _strobe_slider: HSlider
 var _strobe_val_lbl: Label
 var _slow_opt: OptionButton
 var _quality_opt: OptionButton
+var _sdfgi_btn: CheckButton
 var _vol_slider: HSlider
 
 # Sandbox geometry sliders
@@ -212,6 +217,8 @@ func _set_hud_chrome_visible(vis: bool) -> void:
 		_tele_card.visible = vis
 	if _prompt_pill != null:
 		_prompt_pill.visible = vis and _prompt_lbl.text != ""
+	if _legend_pill != null and not vis:
+		_legend_pill.visible = false
 
 
 func show_mission_complete_screen(ev: MissionEvaluator) -> void:
@@ -301,11 +308,23 @@ func update_hud(
 	elif tc.scale_index == 2:
 		badges.append("1/100×")
 	if tc.strobe_enabled:
-		badges.append("СТРОБ %.0f°" % tc.strobe_phase_deg)
+		badges.append("СТРОБ %.0f° (%s)" % [tc.strobe_phase_deg, _phase_name_ru(tc.strobe_phase_deg)])
 	if inspect_on:
 		badges.append("ОСМОТР")
 	_mode_lbl.text = "  ·  ".join(badges)
 	_mode_pill.visible = not badges.is_empty() and not _welcome_open
+
+	# Russian overlay legends for Cutaway, Slow-Mo, and Strobe (always explain what colors & arrows mean!)
+	var legend_parts: PackedStringArray = PackedStringArray()
+	if cutaway_on:
+		legend_parts.append("РАЗРЕЗ: голуб. −ΔP (всасыв.) · красн. +ΔP (импульс) · жёлт. T° ядро · стрелки: поток · кромка: срез стенки")
+	if tc.strobe_enabled:
+		legend_parts.append("СТРОБ %.0f° (%s) · [ / ] — сдвиг фазы ±15°" % [tc.strobe_phase_deg, _phase_name_ru(tc.strobe_phase_deg)])
+	if tc.scale_index > 0:
+		legend_parts.append("ЗАМЕДЛЕНИЕ %s — волна давления и выхлоп идут в реальной физике" % slow_txt)
+	if _legend_pill != null:
+		_legend_lbl.text = "\n".join(legend_parts)
+		_legend_pill.visible = not legend_parts.is_empty() and not is_overlay_open()
 
 	_asm_stand_lbl.modulate = COL_MINT if s.stand_installed else COL_MUTED
 	_asm_vessel_lbl.modulate = COL_MINT if s.vessel_installed else COL_MUTED
@@ -328,13 +347,13 @@ func update_hud(
 	elif not s.ignited:
 		_step_lbl.text = "Нажмите на блок искры слева от стенда для запуска"
 	elif not m1_done:
-		_step_lbl.text = "Удерживайте работу алюминиевой банки > 5 секунд"
+		_step_lbl.text = "Удерживайте работу алюминиевой банки > 5 с (попробуйте [X] Разрез или [T] 1/10×)"
 	elif not m2_done:
-		_step_lbl.text = "Поставьте стеклянную банку и изучите термошок"
+		_step_lbl.text = "Поставьте стеклянную банку ([C] Присед — ближе к пламени) и изучите термошок"
 	elif not m3_done:
-		_step_lbl.text = "Удерживайте среднюю тягу ≥ 5 гс в течение 3 секунд"
+		_step_lbl.text = "Удерживайте тягу ≥ 5 гс в течение 3 с ([B] Строб — фаза цикла)"
 	else:
-		_step_lbl.text = "Уровень 1 пройден! Экспериментируйте в песочнице"
+		_step_lbl.text = "Уровень 1 пройден! Песочница и экспорт CSV доступны в [Esc]"
 
 	# Mission progress bars
 	_m1_bar.value = minf(s.aluminum_stable_run_s, 5.0)
@@ -425,6 +444,7 @@ func update_hud(
 		_strobe_val_lbl.text = "%.0f°" % tc.strobe_phase_deg
 		_slow_opt.selected = tc.scale_index
 		_quality_opt.selected = save_mgr.quality_preset
+		_sdfgi_btn.button_pressed = save_mgr.sdfgi_enabled
 		_vol_slider.value = save_mgr.master_volume
 
 		_sb_vol_slider.editable = ev.sandbox_unlocked
@@ -618,8 +638,8 @@ func _build_hud() -> void:
 	_mode_pill.add_theme_stylebox_override("panel", _make_style(COL_BG_DEEP, COL_AMBER, 16.0, 14.0, 5.0))
 	_mode_pill.anchor_left = 0.5
 	_mode_pill.anchor_right = 0.5
-	_mode_pill.offset_left = -120.0
-	_mode_pill.offset_right = 120.0
+	_mode_pill.offset_left = -190.0
+	_mode_pill.offset_right = 190.0
 	_mode_pill.offset_top = 16.0
 	_mode_pill.visible = false
 	_mode_lbl = Label.new()
@@ -629,6 +649,25 @@ func _build_hud() -> void:
 	_mode_lbl.modulate = COL_AMBER
 	_mode_pill.add_child(_mode_lbl)
 	add_child(_mode_pill)
+
+	# Russian overlay legend pill (shown directly under mode badge when Cutaway / Slow-Mo / Strobe active)
+	_legend_pill = PanelContainer.new()
+	_legend_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_legend_pill.add_theme_stylebox_override("panel", _make_style(Color(0.042, 0.052, 0.068, 0.90), Color(0.95, 0.65, 0.22, 0.45), 10.0, 12.0, 6.0))
+	_legend_pill.anchor_left = 0.5
+	_legend_pill.anchor_right = 0.5
+	_legend_pill.offset_left = -280.0
+	_legend_pill.offset_right = 280.0
+	_legend_pill.offset_top = 46.0
+	_legend_pill.visible = false
+	_legend_lbl = Label.new()
+	_legend_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_legend_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_legend_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_legend_lbl.add_theme_font_size_override("font_size", 10)
+	_legend_lbl.modulate = COL_TEXT
+	_legend_pill.add_child(_legend_lbl)
+	add_child(_legend_pill)
 
 	_toast_pill = PanelContainer.new()
 	_toast_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -817,28 +856,30 @@ func _build_hud() -> void:
 	_dock_bar.anchor_right = 0.5
 	_dock_bar.anchor_top = 1.0
 	_dock_bar.anchor_bottom = 1.0
-	_dock_bar.offset_left = -360.0
-	_dock_bar.offset_right = 360.0
+	_dock_bar.offset_left = -480.0
+	_dock_bar.offset_right = 480.0
 	_dock_bar.offset_top = -52.0
 	_dock_bar.offset_bottom = -14.0
 	var dh: HBoxContainer = HBoxContainer.new()
 	dh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dh.alignment = BoxContainer.ALIGNMENT_CENTER
-	dh.add_theme_constant_override("separation", 14)
+	dh.add_theme_constant_override("separation", 11)
 
 	_dock_capture_chip = PanelContainer.new()
 	_dock_capture_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dock_capture_chip.add_theme_stylebox_override("panel", _make_style(COL_AMBER, COL_AMBER, 6.0, 10.0, 2.0))
+	_dock_capture_chip.add_theme_stylebox_override("panel", _make_style(COL_AMBER, COL_AMBER, 6.0, 9.0, 2.0))
 	var cap_lbl: Label = Label.new()
 	cap_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cap_lbl.text = "ЛКМ — обзор"
-	cap_lbl.add_theme_font_size_override("font_size", 11)
+	cap_lbl.add_theme_font_size_override("font_size", 10)
 	cap_lbl.modulate = Color(0.08, 0.06, 0.03)
 	_dock_capture_chip.add_child(cap_lbl)
 	dh.add_child(_dock_capture_chip)
 
 	dh.add_child(_make_dock_item("[%s] Меню" % get_action_key_label(&"pause")))
 	dh.add_child(_make_dock_item("[%s] Присед" % get_action_key_label(&"crouch")))
+	dh.add_child(_make_dock_item("[Q/E] Наклон"))
+	dh.add_child(_make_dock_item("[%s] Осмотр" % get_action_key_label(&"inspect")))
 	dh.add_child(_make_dock_item("[ПКМ] Зум"))
 	dh.add_child(_make_dock_item("[Tab] Курсор"))
 	_dock_cut_lbl = _make_dock_item("[%s] Разрез" % get_action_key_label(&"cutaway"))
@@ -873,9 +914,20 @@ func _make_dock_item(txt: String) -> Label:
 	var l: Label = Label.new()
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.text = txt
-	l.add_theme_font_size_override("font_size", 11)
+	l.add_theme_font_size_override("font_size", 10)
 	l.modulate = COL_TEXT
 	return l
+
+
+static func _phase_name_ru(deg: float) -> String:
+	var d: float = fposmod(deg, 360.0)
+	if d < 90.0:
+		return "импульс"
+	if d < 180.0:
+		return "выхлоп"
+	if d < 270.0:
+		return "впуск"
+	return "сжатие"
 
 
 # ------------------------------------------------------------------
@@ -1061,6 +1113,11 @@ func _build_overlay() -> void:
 	_style_button(btn_reset, false)
 	btn_reset.pressed.connect(func() -> void: reset_requested.emit())
 	foot.add_child(btn_reset)
+	var btn_csv: Button = Button.new()
+	btn_csv.text = "Экспорт CSV"
+	_style_button(btn_csv, false)
+	btn_csv.pressed.connect(func() -> void: csv_export_requested.emit())
+	foot.add_child(btn_csv)
 	var sp: Control = Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(sp)
@@ -1308,6 +1365,12 @@ func _build_settings_tab() -> Control:
 	)
 	qr.add_child(_quality_opt)
 	v.add_child(qr)
+	_sdfgi_btn = CheckButton.new()
+	_sdfgi_btn.text = "SDFGI (динамическое глобальное освещение, выше нагрузка на GPU)"
+	_sdfgi_btn.toggled.connect(func(on: bool) -> void:
+		if not _syncing_ui: sdfgi_toggled.emit(on)
+	)
+	v.add_child(_sdfgi_btn)
 	var vr: HBoxContainer = HBoxContainer.new()
 	vr.add_child(_mk_lbl("Громкость звука:", 190.0))
 	_vol_slider = HSlider.new()
@@ -1321,7 +1384,7 @@ func _build_settings_tab() -> Control:
 	var ctrl_l: Label = Label.new()
 	ctrl_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ctrl_l.modulate = COL_MUTED
-	ctrl_l.text = "Управление:\nWASD — ходьба · ЛКМ — обзор и клик по стенду · ПКМ (зажать) — вращать без захвата\nC — присед · Q/E — наклон · Пробел — прыжок · E — действие · F — взять/поставить · R — вращать деталь\nV — осмотр (колесо — зум) · X — разрез · T — замедление · B — стробоскоп · F5 — сброс · Esc — меню"
+	ctrl_l.text = "Управление:\nWASD — ходьба · ЛКМ — обзор и клик по стенду · ПКМ (зажать) — зум без захвата\nC — присед · Q/E — наклон · Пробел — прыжок · E — действие · F — взять/поставить · G — вернуть на стол · R — вращать деталь\nV — осмотр (колесо — зум) · X — разрез · T — замедление (1/10, 1/100) · B — стробоскоп · [ / ] — фаза строба · F5 — сброс · Esc — меню"
 	v.add_child(ctrl_l)
 	return v
 
@@ -1377,6 +1440,10 @@ func _build_summary_modal() -> void:
 func _rebuild_career_panel(ev: MissionEvaluator) -> void:
 	for c: Node in _career_vbox.get_children():
 		c.queue_free()
+	var m_hdr: Label = Label.new()
+	m_hdr.text = "Миссии Уровня 1"
+	m_hdr.modulate = COL_AMBER
+	_career_vbox.add_child(m_hdr)
 	var m_defs: Array[Array] = [
 		[MissionEvaluator.M1_FIRST_RUN, "«Первый запуск» — алюминиевая банка > 5 с"],
 		[MissionEvaluator.M2_GLASS_LESSON, "«Стеклянный урок» — трещины стекла и разбор"],
@@ -1388,6 +1455,48 @@ func _rebuild_career_panel(ev: MissionEvaluator) -> void:
 		l.text = ("%s  %s" % ["✓" if done else "○", str(md[1])])
 		l.modulate = COL_MINT if done else COL_TEXT
 		_career_vbox.add_child(l)
+
+	var road_hdr: Label = Label.new()
+	road_hdr.text = "Дорожная карта карьеры (анонс Уровня 2)"
+	road_hdr.modulate = COL_AMBER
+	_career_vbox.add_child(road_hdr)
+	var mastered: bool = ev.completed_missions.size() >= 3
+	for node_info: Dictionary in CareerData.get_career_nodes(mastered):
+		var nid: int = int(node_info.get("id", 0))
+		var is_open: bool = bool(node_info.get("unlocked", false))
+		var card: PanelContainer = PanelContainer.new()
+		var brd: Color = COL_MINT if (is_open and mastered) else (COL_AMBER if nid == 2 else COL_BORDER)
+		card.add_theme_stylebox_override("panel", _make_style(COL_TILE, brd, 8.0, 12.0, 8.0))
+		var cv: VBoxContainer = VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 2)
+		var hr: HBoxContainer = HBoxContainer.new()
+		var ttl: Label = Label.new()
+		ttl.text = str(node_info.get("title", ""))
+		ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ttl.add_theme_font_size_override("font_size", 12)
+		ttl.modulate = COL_TEXT if is_open else (COL_AMBER if nid == 2 else COL_MUTED)
+		hr.add_child(ttl)
+		var st_lbl: Label = Label.new()
+		st_lbl.text = str(node_info.get("status_ru", ""))
+		st_lbl.add_theme_font_size_override("font_size", 10)
+		st_lbl.modulate = COL_MINT if (is_open and mastered) else (COL_AMBER if is_open else COL_MUTED)
+		hr.add_child(st_lbl)
+		cv.add_child(hr)
+		var sub: Label = Label.new()
+		sub.text = str(node_info.get("subtitle", ""))
+		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sub.add_theme_font_size_override("font_size", 10)
+		sub.modulate = COL_MUTED
+		cv.add_child(sub)
+		if not is_open:
+			var req: Label = Label.new()
+			req.text = str(node_info.get("requirement_ru", ""))
+			req.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			req.add_theme_font_size_override("font_size", 10)
+			req.modulate = Color(0.84, 0.72, 0.50) if nid == 2 else COL_MUTED
+			cv.add_child(req)
+		card.add_child(cv)
+		_career_vbox.add_child(card)
 
 
 func _rebuild_journal(save_mgr: SaveManager) -> void:

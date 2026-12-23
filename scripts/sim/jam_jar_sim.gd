@@ -8,6 +8,7 @@ extends RefCounted
 
 const OSC_CAPACITY: int = 160
 const TREND_CAPACITY: int = 120
+const CSV_CAPACITY: int = 600
 
 var params: JamJarParams = JamJarParams.new()
 var state: JamJarState = JamJarState.new()
@@ -33,6 +34,7 @@ var _trend_thrust_gf: PackedFloat32Array = PackedFloat32Array()
 var _trend_wall_c: PackedFloat32Array = PackedFloat32Array()
 var _trend_write_idx: int = 0
 var _trend_sample_accum: float = 0.0
+var _csv_rows: Array[String] = []
 
 
 func _init(initial_params: JamJarParams = null) -> void:
@@ -103,6 +105,7 @@ func reset(preserve_assembly: bool = false) -> void:
 	_trend_sample_accum = 0.0
 	_trend_thrust_gf.fill(0.0)
 	_trend_wall_c.fill(params.ambient_temp_k - 273.15)
+	_csv_rows.clear()
 
 
 func set_assembly(stand_ok: bool, vessel_ok: bool, lid_ok: bool) -> void:
@@ -605,6 +608,34 @@ func step(dt: float = SimConstants.DEFAULT_FIXED_DT_S) -> void:
 		_trend_thrust_gf[_trend_write_idx] = state.avg_thrust_gf
 		_trend_wall_c[_trend_write_idx] = state.wall_inner_temp_k - 273.15
 		_trend_write_idx = (_trend_write_idx + 1) % TREND_CAPACITY
+		var row: String = "%.2f,%d,%d,%.1f,%.2f,%.1f,%.2f,%.1f,%.3f,%.1f,%.1f" % [
+			state.time_s,
+			state.vessel_type,
+			state.lid_preset,
+			state.pulse_freq_hz,
+			state.avg_thrust_gf,
+			state.gauge_pressure_pa,
+			state.neck_velocity_m_s,
+			state.wall_inner_temp_k - 273.15,
+			state.equivalence_ratio,
+			state.fuel_level_frac * 100.0,
+			state.soot_level * 100.0,
+		]
+		_csv_rows.append(row)
+		if _csv_rows.size() > CSV_CAPACITY:
+			_csv_rows.pop_front()
+
+
+func get_csv_text() -> String:
+	var lines: PackedStringArray = PackedStringArray()
+	lines.append("time_s,vessel_type,lid_preset,freq_hz,thrust_gf,dp_pa,velocity_m_s,wall_temp_c,phi,fuel_pct,soot_pct")
+	for r: String in _csv_rows:
+		lines.append(r)
+	return "\n".join(lines) + "\n"
+
+
+func get_csv_row_count() -> int:
+	return _csv_rows.size()
 
 
 func _read_ring(buf: PackedFloat32Array, write_idx: int, cap: int) -> PackedFloat32Array:

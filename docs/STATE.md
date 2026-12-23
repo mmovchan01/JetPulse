@@ -153,3 +153,20 @@
   - `scripts/workshop/loose_part.gd`: fixed `!is_inside_tree()` error in `setup()` (`_home_ring.position` instead of `global_position` before `add_child`).
   - `scripts/workshop/workshop_builder.gd`: scaled `brick_mat.uv1_scale=(8.5, 4.2)` for realistic masonry size & `peg_mat.uv1_scale=(7.2, 3.8)` for round crisp pegboard holes; softened dust motes (smaller/warmer/lower alpha so zero snowy speckles on dark pegboard); added stamped X-ribs & brass badge to the mini red bench jerrycan.
   - `scripts/visuals/jam_jar_visual.gd`: dialed back glass-jar interior combustion intensity & flame light energy slightly to prevent milky white-out and reveal richer blue-amber pulse glow.
+
+## Stage 2 — Level 1 Quality Benchmark Overhaul
+- Raised Level 1 (no new engine added) to the quality benchmark bar across shaders, acoustics, lighting, overlays, CSV export, career roadmap, and capture coverage:
+  - **Propagating cutaway field (`shaders/cutaway_field.gdshader`)**: 1D Helmholtz acoustic standing + traveling wave coloring (`cos(1.48*y)` pressure antinode at closed base + propagating `sin(5.2*y - phase)` wavefront isobars + radial combustion kernel + crisp inflow/outflow chevrons + axial tick marks).
+  - **Refracting soda-lime glass (`shaders/glass_vessel.gdshader`)**: `hint_screen_texture` rim/crack refraction w/ subtle RGB dispersion, photoelastic thermal-stress fringes growing with `u_stress_norm`, branching Voronoi cracks, and clear flame window.
+  - **Axial-heated oxidized metal (`shaders/metal_heat.gdshader`)**: opaque `depth_draw_opaque`, lathe turn streaks + diagonal handling scuffs, mottled oxidation scale, axial heat gradient (base cooler than combustion shoulder), and soot gradient toward throat.
+  - **Restrained heat shimmer (`shaders/heat_shimmer.gdshader`)**: lightweight single-cone exhaust distortion above throat (no Mach diamonds), enabled on Medium/High presets (`set_shimmer_enabled(q >= 1)`).
+  - **Single warm practical key + optional SDFGI (`scripts/workshop/workshop_builder.gd`, `scripts/career/save_manager.gd`)**: lowered secondary `desk_spot` fill so pendant `main_spot` owns hero shadows; added persisted `SDFGI` toggle in Settings.
+  - **Helmholtz formant procedural audio (`scripts/audio/engine_audio_synth.gd`)**: 2-pole resonant bandpass filter tuned directly to `pulse_freq_hz` + vessel Q/bell harmonics + asymmetric pop/suction envelope so Aluminum/Glass/Steel & necks sound unmistakably distinct.
+  - **HUD, Russian legends, prompts, CSV export & Career teaser (`scripts/ui/hud_controller.gd`, `scripts/ui/oscilloscope_widget.gd`, `scripts/sim/jam_jar_sim.gd`, `scripts/app/main.gd`, `project.godot`)**:
+    - Bottom dock now surfaces `[Esc]`, `[C] Присед`, `[Q/E] Наклон`, `[V] Осмотр`, `[ПКМ] Зум`, `[Tab] Курсор`, `[X] Разрез`, `[T] 1×`, `[B] Строб`, `[F5] Сброс`.
+    - Strobe phase hotkeys `[` / `]` (`strobe_prev` / `strobe_next` physical keycodes `91`/`93`), live Russian phase label (`импульс`/`выхлоп`/`впуск`/`сжатие`), and oscilloscope axis labels/phase cursor.
+    - Dynamic Russian overlay legend pill whenever Cutaway, Slow-Mo, or Strobe is active.
+    - 10 Hz rolling CSV telemetry ring buffer (`get_csv_text()`, cleared on reset) + UTF-8 BOM `SaveManager.export_csv()` + «Экспорт CSV» button in Esc footer.
+    - Career tab now renders ALL 5 career nodes including the locked Level 2 teaser (`2. Бесклапанный U-образный ПуВРД (тип Локвуда–Хиллера)`).
+  - **Tests (`tests/test_jam_jar_sim.gd`)**: added CSV recording/header/export/reset & `sdfgi_enabled` persistence assertions (74 → 78 expected).
+  - **Capture (`scripts/tools/stage1_capture.gd`)**: upgraded to all 8 required benchmark shots (`stage2_01_workshop.png` .. `stage2_08_mission_complete.png`).

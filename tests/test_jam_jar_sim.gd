@@ -251,6 +251,7 @@ func test_save_manager_roundtrip() -> void:
 	ev_out.glass_explanation_read = true
 	ev_out.max_peak_thrust_gf = 42.5
 	mgr.quality_preset = 2
+	mgr.sdfgi_enabled = true
 	mgr.total_runs = 7
 	mgr.append_journal([{"summary": "Тест", "freq_hz": 230.0, "thrust_gf": 8.2, "wall_c": 240.0, "phi": 1.15}])
 	_assert_true(mgr.save_progress(ev_out), "SaveManager writes JSON successfully")
@@ -260,6 +261,21 @@ func test_save_manager_roundtrip() -> void:
 	mgr_in.load_progress(ev_in)
 	_assert_true(ev_in.sandbox_unlocked and ev_in.glass_explanation_read, "SaveManager restores mission flags")
 	_assert_true(is_equal_approx(ev_in.max_peak_thrust_gf, 42.5), "SaveManager restores max_peak_thrust_gf")
-	_assert_true(mgr_in.quality_preset == 2 and mgr_in.total_runs == 7, "SaveManager restores settings and runs")
+	_assert_true(mgr_in.quality_preset == 2 and mgr_in.sdfgi_enabled and mgr_in.total_runs == 7, "SaveManager restores settings, SDFGI, and runs")
+
+	# Stage 2 CSV telemetry export & reset check
+	var sim_csv: JamJarSim = JamJarSim.new()
+	sim_csv.set_throttle(0.45)
+	_step(sim_csv, 0.5)
+	var csv_txt: String = sim_csv.get_csv_text()
+	_assert_true(sim_csv.get_csv_row_count() >= 4, "CSV ring buffer logs 10 Hz rows")
+	_assert_true(csv_txt.begins_with("time_s,vessel_type,lid_preset"), "CSV starts with header columns")
+	var csv_out: String = mgr.export_csv(csv_txt, "user://test_exports")
+	_assert_true(csv_out != "" and FileAccess.file_exists(csv_out), "SaveManager.export_csv writes CSV file")
+	if csv_out != "" and FileAccess.file_exists(csv_out):
+		DirAccess.remove_absolute(csv_out)
+	sim_csv.reset(true)
+	_assert_true(sim_csv.get_csv_row_count() == 0, "Sim reset clears CSV ring buffer")
+
 	if FileAccess.file_exists(test_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))

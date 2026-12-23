@@ -23,6 +23,7 @@ var throat_mesh: MeshInstance3D
 var inner_flame_mesh: MeshInstance3D
 var throat_glow_mesh: MeshInstance3D
 var exhaust_flame_mesh: MeshInstance3D
+var shimmer_mesh: MeshInstance3D
 var cutaway_mesh: MeshInstance3D
 var spark_mesh: MeshInstance3D
 var flame_light: OmniLight3D
@@ -47,6 +48,8 @@ var _vessel_metal_mat: ShaderMaterial
 var _lid_metal_mat: ShaderMaterial
 var _flame_in_mat: ShaderMaterial
 var _flame_ex_mat: ShaderMaterial
+var _shimmer_mat: ShaderMaterial
+var _shimmer_allowed: bool = true
 var _cutaway_mat: ShaderMaterial
 var _spark_mat: StandardMaterial3D
 var _led_mat: StandardMaterial3D
@@ -93,6 +96,10 @@ func _init_materials() -> void:
 	_flame_ex_mat = ShaderMaterial.new()
 	_flame_ex_mat.shader = flame_shader
 	_flame_ex_mat.set_shader_parameter("u_is_exhaust", 1.0)
+
+	var shimmer_shader: Shader = load("res://shaders/heat_shimmer.gdshader")
+	_shimmer_mat = ShaderMaterial.new()
+	_shimmer_mat.shader = shimmer_shader
 
 	var cut_shader: Shader = load("res://shaders/cutaway_field.gdshader")
 	_cutaway_mat = ShaderMaterial.new()
@@ -348,6 +355,7 @@ func _build_vessel_assembly() -> void:
 	var jl_mat: StandardMaterial3D = StandardMaterial3D.new()
 	jl_mat.albedo_texture = ProceduralTextures.make_jam_label_texture(128, 96)
 	jl_mat.roughness = 0.84
+	jl_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	jar_label_mesh = MeshInstance3D.new()
 	var jlm: CylinderMesh = CylinderMesh.new()
 	jlm.top_radius = 0.0595; jlm.bottom_radius = 0.0595; jlm.height = 0.056; jlm.radial_segments = 24
@@ -536,6 +544,22 @@ func _build_flames_and_cutaway() -> void:
 	ex_core_mi.position = Vector3(0.0, -0.042, 0.0)
 	exhaust_flame_mesh.add_child(ex_core_mi)
 	vessel_root.add_child(exhaust_flame_mesh)
+
+	# Restrained exhaust heat shimmer cone (toggled OFF on Low quality preset)
+	shimmer_mesh = MeshInstance3D.new()
+	var sh_cone: CylinderMesh = CylinderMesh.new()
+	sh_cone.top_radius = 0.036
+	sh_cone.bottom_radius = 0.022
+	sh_cone.height = 0.28
+	sh_cone.radial_segments = 16
+	sh_cone.cap_top = false
+	sh_cone.cap_bottom = false
+	shimmer_mesh.mesh = sh_cone
+	shimmer_mesh.material_override = _shimmer_mat
+	shimmer_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shimmer_mesh.position = Vector3(0.0, 0.30, 0.0)
+	shimmer_mesh.visible = false
+	vessel_root.add_child(shimmer_mesh)
 
 	cutaway_mesh = MeshInstance3D.new()
 	var plane: QuadMesh = QuadMesh.new()
@@ -955,6 +979,7 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 	inner_flame_mesh.visible = active_flame and (is_glass or cutaway_enabled)
 	throat_glow_mesh.visible = active_flame and s.lid_installed
 	exhaust_flame_mesh.visible = active_flame and s.cutaway_flow_norm > 0.03
+	shimmer_mesh.visible = _shimmer_allowed and active_flame and s.lid_installed and (s.cutaway_flow_norm > 0.02 or s.combustion_intensity > 0.12)
 
 	if active_flame:
 		var intens: float = clampf(s.combustion_intensity * 0.98 + (0.14 if s.running else 0.0), 0.0, 1.15)
@@ -969,6 +994,10 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 		_flame_ex_mat.set_shader_parameter("u_velocity_norm", s.cutaway_flow_norm)
 		_flame_ex_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
 		_flame_ex_mat.set_shader_parameter("u_soot", s.soot_level)
+
+		_shimmer_mat.set_shader_parameter("u_intensity", clampf(intens * 0.85, 0.0, 1.0))
+		_shimmer_mat.set_shader_parameter("u_velocity_norm", s.cutaway_flow_norm)
+		_shimmer_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
 
 		var lean_mix: float = clampf(1.0 - (s.equivalence_ratio - 0.55) / 1.4, 0.0, 1.0)
 		var pulse_wave: float = pow(0.5 + 0.5 * sin(s.cycle_phase_rad), 2.0)
@@ -1012,6 +1041,12 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 func clear_shards() -> void:
 	for child: Node in shards_root.get_children():
 		child.queue_free()
+
+
+func set_shimmer_enabled(enabled: bool) -> void:
+	_shimmer_allowed = enabled
+	if shimmer_mesh != null and not enabled:
+		shimmer_mesh.visible = false
 
 
 func reset_visual_counters() -> void:

@@ -9,6 +9,7 @@ const MAX_JOURNAL_ENTRIES: int = 80
 var save_path: String = DEFAULT_PATH
 var journal: Array[Dictionary] = []
 var quality_preset: int = 2   # 0=Низкое, 1=Среднее, 2=Высокое
+var sdfgi_enabled: bool = false
 var master_volume: float = 0.75
 var total_runs: int = 0
 
@@ -32,6 +33,7 @@ func load_progress(evaluator: MissionEvaluator) -> void:
 	if evaluator != null and data.has("career") and typeof(data["career"]) == TYPE_DICTIONARY:
 		evaluator.load_from_dict(data["career"])
 	quality_preset = clampi(int(data.get("quality_preset", 2)), 0, 2)
+	sdfgi_enabled = bool(data.get("sdfgi_enabled", false))
 	master_volume = clampf(float(data.get("master_volume", 0.75)), 0.0, 1.0)
 	total_runs = int(data.get("total_runs", 0))
 	journal.clear()
@@ -46,6 +48,7 @@ func save_progress(evaluator: MissionEvaluator) -> bool:
 	var payload: Dictionary = {
 		"version": 1,
 		"quality_preset": quality_preset,
+		"sdfgi_enabled": sdfgi_enabled,
 		"master_volume": master_volume,
 		"total_runs": total_runs,
 		"career": evaluator.to_dict() if evaluator != null else {},
@@ -64,3 +67,18 @@ func append_journal(entries: Array[Dictionary]) -> void:
 		journal.push_front(entry)
 	while journal.size() > MAX_JOURNAL_ENTRIES:
 		journal.pop_back()
+
+
+func export_csv(csv_text: String, custom_dir: String = "user://exports") -> String:
+	var abs_dir: String = ProjectSettings.globalize_path(custom_dir)
+	DirAccess.make_dir_recursive_absolute(abs_dir)
+	var stamp: String = Time.get_datetime_string_from_system(true).replace(":", "-").replace("T", "_")
+	var file_path: String = custom_dir.path_join("jetpulse_run_%s.csv" % stamp)
+	var file: FileAccess = FileAccess.open(file_path, FileAccess.WRITE)
+	if file == null:
+		return ""
+	# UTF-8 BOM makes Russian/Excel open columns cleanly on Windows
+	file.store_buffer(PackedByteArray([0xEF, 0xBB, 0xBF]))
+	file.store_string(csv_text)
+	file.close()
+	return ProjectSettings.globalize_path(file_path)

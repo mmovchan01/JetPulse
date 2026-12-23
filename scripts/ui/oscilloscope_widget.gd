@@ -83,9 +83,14 @@ func _draw() -> void:
 	if strobe_active:
 		var sx: float = clampf(strobe_phase_deg / 360.0, 0.0, 1.0) * w
 		draw_line(Vector2(sx, 0.0), Vector2(sx, osc_h), Color(0.98, 0.88, 0.30, 0.90), 1.5)
+		if font != null:
+			var label_x: float = clampf(sx + 4.0, 4.0, w - 34.0)
+			draw_string(font, Vector2(label_x, osc_h - 4.0), "%.0f°" % strobe_phase_deg, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.98, 0.88, 0.30, 0.95))
 
 	if font != null:
-		draw_string(font, Vector2(6.0, 12.0), "Давление  ±2,2 кПа", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.56, 0.64, 0.72, 0.80))
+		draw_string(font, Vector2(6.0, 11.0), "Давление  +2,2 кПа / v", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.56, 0.64, 0.72, 0.86))
+		draw_string(font, Vector2(6.0, osc_h - 3.0), "−2,2 кПа", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.56, 0.64, 0.72, 0.72))
+		draw_string(font, Vector2(w - 14.0, mid_y - 2.0), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.24, 0.89, 0.71, 0.70))
 
 	# --- Bottom: 12 s trend (thrust & wall temp) ---
 	draw_rect(Rect2(0.0, tr_y, w, tr_h), Color(0.032, 0.044, 0.055, 0.94), true)
@@ -120,5 +125,7 @@ func _draw() -> void:
 		draw_polyline(pts_w, Color(0.91, 0.33, 0.27, 0.92), 1.45, true)
 
 	if font != null:
-		draw_string(font, Vector2(6.0, tr_y + 12.0), "Тяга 30 гс / Стенка 540 °C", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.56, 0.64, 0.72, 0.80))
+		draw_string(font, Vector2(6.0, tr_y + 11.0), "Тяга 30 гс / Стенка 540 °C", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.56, 0.64, 0.72, 0.86))
+		draw_string(font, Vector2(6.0, tr_y + tr_h - 3.0), "−12 с", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.56, 0.64, 0.72, 0.72))
+		draw_string(font, Vector2(w - 22.0, tr_y + tr_h - 3.0), "0 с", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.56, 0.64, 0.72, 0.72))
 		draw_string(font, Vector2(w - 30.0, target_5_y - 3.0), "5 гс", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.24, 0.89, 0.71, 0.88))

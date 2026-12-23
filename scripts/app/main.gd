@@ -39,10 +39,12 @@ func _ready() -> void:
 	add_child(workshop)
 	workshop.build_workshop()
 	workshop.apply_quality_preset(save_manager.quality_preset)
+	workshop.set_sdfgi_enabled(save_manager.sdfgi_enabled)
 
 	stand_visual = JamJarVisual.new()
 	stand_visual.position = Vector3(WorkshopBuilder.BENCH_POS.x, WorkshopBuilder.BENCH_TOP_Y, WorkshopBuilder.BENCH_POS.z)
 	add_child(stand_visual)
+	stand_visual.set_shimmer_enabled(save_manager.quality_preset >= 1)
 
 	_spawn_workbench_parts()
 
@@ -103,7 +105,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.push_toast("Скорость симуляции: " + txt)
 	elif event.is_action_pressed("strobe"):
 		time_control.set_strobe_enabled(not time_control.strobe_enabled)
-		hud.push_toast("Стробоскоп: " + ("ВКЛ" if time_control.strobe_enabled else "ВЫКЛ"))
+		hud.push_toast("Стробоскоп: " + ("ВКЛ (%.0f°)" % time_control.strobe_phase_deg if time_control.strobe_enabled else "ВЫКЛ"))
+	elif event.is_action_pressed("strobe_prev"):
+		time_control.set_strobe_enabled(true)
+		time_control.set_strobe_phase_deg(time_control.strobe_phase_deg - 15.0)
+		hud.push_toast("Фаза строба: %.0f° (%s)" % [time_control.strobe_phase_deg, HudController._phase_name_ru(time_control.strobe_phase_deg)])
+	elif event.is_action_pressed("strobe_next"):
+		time_control.set_strobe_enabled(true)
+		time_control.set_strobe_phase_deg(time_control.strobe_phase_deg + 15.0)
+		hud.push_toast("Фаза строба: %.0f° (%s)" % [time_control.strobe_phase_deg, HudController._phase_name_ru(time_control.strobe_phase_deg)])
 	elif event.is_action_pressed("reset_experiment"):
 		_reset_experiment()
 
@@ -331,7 +341,21 @@ func _connect_hud_signals() -> void:
 	hud.quality_selected.connect(func(q: int) -> void:
 		save_manager.quality_preset = q
 		workshop.apply_quality_preset(q)
+		stand_visual.set_shimmer_enabled(q >= 1)
 		save_manager.save_progress(evaluator)
+	)
+	hud.sdfgi_toggled.connect(func(on: bool) -> void:
+		save_manager.sdfgi_enabled = on
+		workshop.set_sdfgi_enabled(on)
+		save_manager.save_progress(evaluator)
+		hud.push_toast("SDFGI: " + ("ВКЛ" if on else "ВЫКЛ"))
+	)
+	hud.csv_export_requested.connect(func() -> void:
+		var path: String = save_manager.export_csv(sim.get_csv_text())
+		if path != "":
+			hud.push_toast("CSV сохранён (%d строк): %s" % [sim.get_csv_row_count(), path.get_file()])
+		else:
+			hud.push_toast("Не удалось сохранить CSV.")
 	)
 	hud.volume_changed.connect(func(vol: float) -> void:
 		save_manager.master_volume = vol
