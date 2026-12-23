@@ -53,18 +53,17 @@ void fragment() {
 	float n2 = noise(vec2(v_uv.x * 13.0 + 3.1, v_uv.y * 17.0 - u_phase * 1.7));
 	float turb = mix(n1, n2, 0.42);
 
-	// Equivalence-ratio flame palette:
-	// Lean -> icy cobalt-blue flicker; Optimal -> incandescent white-cyan core + golden outer; Rich -> crimson-amber
-	vec3 lean_col = vec3(0.28, 0.56, 1.0);
-	vec3 opt_core = vec3(0.76, 0.96, 1.0);
-	vec3 opt_mid = vec3(0.26, 0.78, 1.0);
-	vec3 opt_outer = vec3(1.0, 0.62, 0.14);
-	vec3 rich_col = vec3(1.0, 0.28, 0.04);
+	// Equivalence-ratio flame palette (saturated cyan-blue core + fiery amber edge, zero whiteout):
+	vec3 lean_col = vec3(0.18, 0.48, 1.0);
+	vec3 opt_core = vec3(0.32, 0.78, 1.0);
+	vec3 opt_mid = vec3(0.14, 0.58, 0.96);
+	vec3 opt_outer = vec3(1.0, 0.42, 0.05);
+	vec3 rich_col = vec3(0.95, 0.20, 0.02);
 
 	float radial = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
 	vec3 base_col = mix(lean_col, opt_mid, smoothstep(0.55, 1.05, u_phi));
 	base_col = mix(base_col, opt_outer, smoothstep(0.18, 0.78, turb + (1.0 - radial) * 0.35) * smoothstep(0.65, 1.35, u_phi));
-	base_col = mix(base_col, opt_core, pow(radial, 2.2) * smoothstep(0.72, 1.35, u_phi) * 0.65);
+	base_col = mix(base_col, opt_core, pow(radial, 2.2) * smoothstep(0.72, 1.35, u_phi) * 0.55);
 	base_col = mix(base_col, rich_col, smoothstep(1.30, 2.55, u_phi));
 
 	float mask = 1.0;
@@ -72,16 +71,16 @@ void fragment() {
 		float h = clamp(v_uv.y, 0.0, 1.0);
 		float puff = smoothstep(0.12, 0.88, turb + 0.22);
 		float outflow_only = smoothstep(0.02, 0.34, u_velocity_norm);
-		mask = (1.0 - smoothstep(0.10, 0.98, h)) * pow(radial, 0.95) * puff * outflow_only * (0.35 + 1.05 * wave);
+		mask = (1.0 - smoothstep(0.08, 0.98, h)) * pow(radial, 0.85) * puff * outflow_only * (0.45 + 1.05 * wave);
 	} else {
-		float core = pow(radial, 0.78) * (0.50 + 0.72 * turb);
-		float intake_dim = mix(0.24, 1.25, smoothstep(-0.35, 0.50, u_velocity_norm));
+		float core = pow(radial, 0.78) * (0.48 + 0.68 * turb);
+		float intake_dim = mix(0.24, 1.15, smoothstep(-0.35, 0.50, u_velocity_norm));
 		mask = core * pulse * intake_dim;
 	}
 
 	float soot_dim = mix(1.0, 0.52, u_soot * 0.65);
-	float energy = u_intensity * mask * soot_dim * (u_is_exhaust > 0.5 ? 1.45 : 1.32);
+	float energy = u_intensity * mask * soot_dim * (u_is_exhaust > 0.5 ? 1.65 : 0.88);
 
 	ALBEDO = base_col * energy;
-	ALPHA = clamp(energy * 0.85, 0.0, 0.90);
+	ALPHA = clamp(energy * 0.82, 0.0, 0.78);
 }

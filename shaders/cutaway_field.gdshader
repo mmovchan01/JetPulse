@@ -32,34 +32,34 @@ void fragment() {
 		smoothstep(0.04, 0.0, abs(fract(UV.y * 20.0) - 0.5))
 	);
 
-	// Temperature gradient (rich sapphire -> fiery amber -> warm gold, avoiding whiteout)
-	vec3 col_cool = vec3(0.06, 0.30, 0.78);
-	vec3 col_mid = vec3(0.92, 0.44, 0.08);
-	vec3 col_hot = vec3(0.98, 0.76, 0.28);
+	// Temperature gradient (deep sapphire -> vivid amber -> hot gold, high contrast over dark pegboard)
+	vec3 col_cool = vec3(0.04, 0.22, 0.68);
+	vec3 col_mid = vec3(0.94, 0.36, 0.04);
+	vec3 col_hot = vec3(1.0, 0.74, 0.14);
 	float local_temp = clamp(u_temp_norm * (0.72 + 0.32 * (1.0 - radial)), 0.0, 1.0);
 	vec3 temp_col = mix(col_cool, col_mid, smoothstep(0.0, 0.55, local_temp));
 	temp_col = mix(temp_col, col_hot, smoothstep(0.55, 1.0, local_temp));
 
 	// Pressure pulse wave tint (+dp warm coral, -dp suction cyan)
-	vec3 p_col = u_pressure_norm >= 0.0 ? vec3(1.0, 0.32, 0.16) : vec3(0.16, 0.92, 1.0);
-	vec3 field = mix(temp_col, p_col, abs(u_pressure_norm) * 0.48);
+	vec3 p_col = u_pressure_norm >= 0.0 ? vec3(1.0, 0.28, 0.10) : vec3(0.10, 0.88, 1.0);
+	vec3 field = mix(temp_col, p_col, abs(u_pressure_norm) * 0.45);
 
 	// Flammable mixture emerald overlay
 	float mix_band = 1.0 - abs(u_mixture_norm - 0.36) * 3.0;
-	field = mix(field, vec3(0.20, 0.96, 0.58), clamp(mix_band, 0.0, 1.0) * 0.18);
+	field = mix(field, vec3(0.18, 0.96, 0.56), clamp(mix_band, 0.0, 1.0) * 0.22);
 
 	// Animated streamline chevron arrows
 	float dir = sign(u_flow_norm == 0.0 ? 1.0 : u_flow_norm);
 	float flow_speed = abs(u_flow_norm);
 	float chev = sin((p.y - radial * 0.28 * dir) * 32.0 - u_phase * dir * 2.2);
-	float arrow = smoothstep(0.58, 0.96, chev) * smoothstep(0.04, 0.28, flow_speed);
-	vec3 arrow_col = u_flow_norm >= 0.0 ? vec3(1.0, 0.95, 0.70) : vec3(0.45, 0.98, 1.0);
-	field = mix(field, arrow_col, arrow * 0.75);
+	float arrow = smoothstep(0.56, 0.94, chev) * smoothstep(0.04, 0.28, flow_speed);
+	vec3 arrow_col = u_flow_norm >= 0.0 ? vec3(1.0, 0.92, 0.55) : vec3(0.38, 0.98, 1.0);
+	field = mix(field, arrow_col, arrow * 0.85);
 
 	// Crisp blueprint rim outline
-	float outline = 1.0 - smoothstep(0.0, 0.032, border_dist);
-	field = mix(field, vec3(0.55, 0.90, 1.0), outline * 0.85 + grid * 0.14);
+	float outline = 1.0 - smoothstep(0.0, 0.036, border_dist);
+	field = mix(field, vec3(0.42, 0.90, 1.0), outline * 0.92 + grid * 0.18);
 
 	ALBEDO = field;
-	ALPHA = clamp((in_chamber * (0.28 + 0.36 * max(local_temp, flow_speed)) + outline * 0.58) * u_enabled, 0.0, 0.76);
+	ALPHA = clamp((in_chamber * (0.50 + 0.34 * max(local_temp, flow_speed)) + outline * 0.72) * u_enabled, 0.0, 0.88);
 }

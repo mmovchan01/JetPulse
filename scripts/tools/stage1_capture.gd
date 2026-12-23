@@ -33,7 +33,10 @@ func _run_sequence() -> void:
 	root.add_child(app)
 	await _wait_frames(8)
 
-	# Keep simulation driven deterministically by this script & mouse free
+	# Keep simulation driven deterministically by this script & never pollute player's save.json
+	app.skip_save_on_exit = true
+	app.evaluator = MissionEvaluator.new()
+	app.save_manager.journal.clear()
 	app.time_control.paused = true
 	app.player.input_locked = true
 	app.workshop.apply_quality_preset(2)
@@ -52,9 +55,9 @@ func _run_sequence() -> void:
 	app.sim.set_throttle(0.45)
 	_step_sim(app, 3.6, 0.7, 1.9, true)
 	app.cutaway_enabled = true
-	app.player.global_position = Vector3(-0.18, 0.05, -0.78)
-	app.player.force_crouch_state(true, true)
-	app.player.set_view_angles(-0.16, 0.14)
+	app.player.global_position = Vector3(-0.18, 0.05, -0.60)
+	app.player.force_crouch_state(false, true)
+	app.player.set_view_angles(-0.18, -0.26)
 	await _wait_frames(8)
 	_save_png(abs_dir + "/stage1_03_metal_cutaway.png")
 
@@ -64,25 +67,25 @@ func _run_sequence() -> void:
 	app.sim.set_lid_preset(JamJarParams.LidPreset.STANDARD, true)
 	app.sim.set_throttle(0.45)
 	_step_sim(app, 0.85, 0.7, 1.9, false)
-	app.player.global_position = Vector3(-0.28, 0.05, -0.35)
+	app.player.global_position = Vector3(-0.24, 0.05, -0.35)
 	app.player.force_crouch_state(false, true)
-	app.player.set_view_angles(-0.22, -0.32)
+	app.player.set_view_angles(-0.18, -0.30)
 	await _wait_frames(8)
 	_save_png(abs_dir + "/stage1_01_ignition.png")
 
-	# 3. Crouched close to Glass Jar during stable pulsing combustion (keep spark on briefly like real ignition!)
+	# 3. Closer elevated view of Glass Jar during stable pulsing combustion
 	_step_sim(app, 2.5, 0.0, 0.8, false)
-	app.player.global_position = Vector3(0.08, 0.05, -0.86)
-	app.player.force_crouch_state(true, true)
-	app.player.set_view_angles(0.08, 0.12)
+	app.player.global_position = Vector3(0.06, 0.05, -0.68)
+	app.player.force_crouch_state(false, true)
+	app.player.set_view_angles(0.06, -0.24)
 	await _wait_frames(8)
 	_save_png(abs_dir + "/stage1_02_stable_glass_pulses.png")
 
 	# 4. Continue running Glass Jar until thermal shock cracks & shatters with Russian debrief
 	_step_sim(app, 7.0, -1.0, -1.0, false)
-	app.player.global_position = Vector3(0.14, 0.05, -0.82)
-	app.player.force_crouch_state(true, true)
-	app.player.set_view_angles(0.14, 0.08)
+	app.player.global_position = Vector3(0.10, 0.05, -0.64)
+	app.player.force_crouch_state(false, true)
+	app.player.set_view_angles(0.10, -0.28)
 	await _wait_frames(10)
 	_save_png(abs_dir + "/stage1_04_glass_failure.png")
 

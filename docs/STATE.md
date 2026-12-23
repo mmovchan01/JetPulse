@@ -77,19 +77,17 @@
   - Verified in sandbox: `gdparse` OK (29/29 files), zero hardcoded `KEY_*`, shader uniforms/ProceduralTextures/JamJarVisual contracts OK, and Godot `4.8-stable` XML API check passed for all newly used Environment/Sky/ReflectionProbe/Light3D/Material/Image/Viewport properties.
 
 ## Inspected Screenshots
-**5 pre-`b010c49` Windows PNGs inspected directly by agent (`stage1_01..05.png`)** — confirmed real Godot 4.8 Forward+ execution and surfaced 10 concrete visual/sim bugs, all fixed in the follow-up commit below:
-- **Sim bugs fixed (`scripts/sim/jam_jar_sim.gd`)**:
-  - Stale `2.6 Гц` & `peak_thrust_gf` carry-over across vessel swap → `set_vessel_type()` now resets frequency, thrust, peak pressure, and cycle count.
-  - Impossible `ΔP: +55.45 кПа` after glass shatter → `broken == true` equalizes pressure cleanly to ambient (`dp_new = 0.0`) and cools gas toward `t_amb`.
-  - Spurious `400.0 Гц` startup spike (`period > 0.002`) → `60 Pa` hysteresis + `period > 0.0033 s` debounce (`max_f` now `153.8` Glass / `184.7` Steel-Wide / `235.3` Al).
-- **Visual/rig/UI bugs fixed**:
-  - Floating lid/throat after glass shatter (`jam_jar_visual.gd`) → dropped cleanly onto stand base when `s.shattered`.
-  - Skewed copper tube & HV wire clipping wheel (`jam_jar_visual.gd`) → exact `_add_pipe_between()` routing (bottle → valve block → chamber collar; ignition box → ceramic insulator).
-  - Inverted milky cone exhaust plume (`jam_jar_visual.gd`) → tapered jet cone (`top=0.005, bottom=0.015`).
-  - Blown-out white glass jar & cutaway (`jam_jar_visual.gd`, `pulse_flame.gdshader`, `cutaway_field.gdshader`, `workshop_builder.gd`) → reduced flame HDR energy (`1.32`/`1.45`), `flame_light` (`0.18..1.03`), bloom threshold `1.45`, rich non-whiteout CFD colors.
-  - Stretched diamond pegboard holes (`workshop_builder.gd`) → proportional `uv1_scale = Vector3(11.75, 5.4, 1.0)` for round `1:1` holes.
-  - Clipped right-edge legend, unreadable `[X] Разрез` prompt, toast overlapping wall sign & lingering after assembly, translucent summary modal (`hud_controller.gd`, `stage1_capture.gd`) → wrapped 2-line legend, dark translucent pill backgrounds (`MOUSE_FILTER_IGNORE`), auto-clear `"Соберите стенд"` toast when assembled, `0.94` summary backdrop alpha, updated capture camera angles.
-- **Pending re-run on Windows PC:** pull latest commit, run `test_runner.gd` + `stage1_capture.gd`, send updated 5 PNGs.
+- **`43df3a2` Windows verification:** `test_runner.gd` **74/74 PASSED (Stage 0: 23/0, Stage 1: 51/0), exit `0`**; `stage1_capture.gd` **exit `0`, 0 errors/warnings** (ObjectDB leak resolved).
+- **5 post-`43df3a2` Windows PNGs (`stage1_01..05-2.png`) inspected directly by agent** — pegboard holes, HUD pills, 2-line legend, summary modal opacity, dropped lid + `ΔP = 0`, CRT oscilloscope prop, and wood/metal reflections verified great. 8 remaining polish fixes applied in the follow-up commit:
+  1. `stage1_capture.gd` + `main.gd`: `skip_save_on_exit = true`, fresh `MissionEvaluator` & cleared in-memory journal so stale pre-`43df3a2` `save.json` (`400.0 Гц`) doesn't pollute capture screenshots.
+  2. `jam_jar_visual.gd`: grouped ceramic insulators + crossed electrodes + spark into `electrodes_group` (hidden on shatter) & dynamically drooped `hv_cable_mesh` onto the stand base via `_orient_pipe_between()` — zero floating parts when glass breaks.
+  3. `jam_jar_visual.gd` + `glass_vessel.gdshader` + `pulse_flame.gdshader`: moved `flame_light` slightly forward (`z=0.16`, `omni_attenuation=2.0`, capped energy `0.10..0.52`) to stop 400× inverse-square whiteout on glass jar; saturated cyan-blue/amber flame palette & crisper glass transparency.
+  4. `main.gd`: spare bench glass jar made crystal clear (`alpha=0.22`, `DEPTH_DRAW_DISABLED`, `shadow=OFF`) instead of milky-white; smoothed metal normal scale; shifted spare lids clear of CRT oscilloscope.
+  5. `cutaway_field.gdshader`: higher contrast sapphire/amber/gold cutaway slice over dark pegboard + crisp exhaust jet taper.
+  6. `jam_jar_visual.gd`: amber ethanol meniscus + matte reagent label band on fuel bottle.
+  7. `workshop_builder.gd` + `procedural_textures.gd`: centered blueprint `QuadMesh` board at `(-0.08, 1.66)` clear of right HUD with bold schematic strokes; nudged CRT oscilloscope clear.
+  8. `stage1_capture.gd`: raised camera framing (`force_crouch_state(false, true)`, `pitch -0.24..-0.30`) so bench front edge doesn't dominate bottom 30%.
+- **Pending Windows re-test:** pull latest commit, re-run `stage1_capture.gd`, confirm mouse feel + post-fix 5 PNGs.
 
 ## Unverified Runtime / Player-Feel Claims
 - Shader compilation under Godot 4.8 Forward+ (`glass_vessel`, `metal_heat`, `pulse_flame`, `cutaway_field`).

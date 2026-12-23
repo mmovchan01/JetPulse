@@ -14,6 +14,8 @@ extends Node3D
 
 var stand_clamp_group: Node3D
 var vessel_root: Node3D
+var electrodes_group: Node3D
+var hv_cable_mesh: MeshInstance3D
 var glass_vessel_mesh: MeshInstance3D
 var metal_vessel_mesh: MeshInstance3D
 var lid_mesh: MeshInstance3D
@@ -282,6 +284,10 @@ func _build_vessel_assembly() -> void:
 	hv_cable.albedo_color = Color(0.68, 0.18, 0.14)
 	hv_cable.roughness = 0.45
 
+	electrodes_group = Node3D.new()
+	electrodes_group.name = "ElectrodesGroup"
+	vessel_root.add_child(electrodes_group)
+
 	for side: float in [-1.0, 1.0]:
 		var ins: MeshInstance3D = MeshInstance3D.new()
 		var ins_m: CylinderMesh = CylinderMesh.new()
@@ -292,7 +298,7 @@ func _build_vessel_assembly() -> void:
 		ins.material_override = ceramic_mat
 		ins.position = Vector3(side * 0.042, 0.104, 0.0)
 		ins.rotation_degrees = Vector3(0.0, 0.0, side * 52.0)
-		vessel_root.add_child(ins)
+		electrodes_group.add_child(ins)
 
 		var rod: MeshInstance3D = MeshInstance3D.new()
 		var rod_m: CylinderMesh = CylinderMesh.new()
@@ -303,10 +309,10 @@ func _build_vessel_assembly() -> void:
 		rod.material_override = wire_mat
 		rod.position = Vector3(side * 0.020, 0.088, 0.0)
 		rod.rotation_degrees = Vector3(0.0, 0.0, side * 52.0)
-		vessel_root.add_child(rod)
+		electrodes_group.add_child(rod)
 
-	# HV cable run connecting ignition box cleanly to left porcelain electrode
-	_add_pipe_between(self, Vector3(-0.23, 0.062, 0.045), Vector3(-0.048, 0.228, 0.0), 0.0036, hv_cable)
+	# HV cable run connecting ignition box cleanly to left porcelain electrode (updates dynamically on shatter!)
+	hv_cable_mesh = _add_pipe_between(self, Vector3(-0.23, 0.062, 0.045), Vector3(-0.048, 0.228, 0.0), 0.0036, hv_cable)
 
 	spark_mesh = MeshInstance3D.new()
 	var sp_sphere: SphereMesh = SphereMesh.new()
@@ -316,7 +322,7 @@ func _build_vessel_assembly() -> void:
 	spark_mesh.material_override = _spark_mat
 	spark_mesh.position = Vector3(0.0, 0.072, 0.0)
 	spark_mesh.visible = false
-	vessel_root.add_child(spark_mesh)
+	electrodes_group.add_child(spark_mesh)
 
 	shards_root = Node3D.new()
 	shards_root.name = "GlassShards"
@@ -347,15 +353,15 @@ func _build_flames_and_cutaway() -> void:
 
 	exhaust_flame_mesh = MeshInstance3D.new()
 	var ex_cone: CylinderMesh = CylinderMesh.new()
-	ex_cone.top_radius = 0.005
-	ex_cone.bottom_radius = 0.015
-	ex_cone.height = 0.21
+	ex_cone.top_radius = 0.004
+	ex_cone.bottom_radius = 0.020
+	ex_cone.height = 0.22
 	ex_cone.radial_segments = 24
 	ex_cone.cap_top = false
 	ex_cone.cap_bottom = false
 	exhaust_flame_mesh.mesh = ex_cone
 	exhaust_flame_mesh.material_override = _flame_ex_mat
-	exhaust_flame_mesh.position = Vector3(0.0, 0.21, 0.0)
+	exhaust_flame_mesh.position = Vector3(0.0, 0.22, 0.0)
 	exhaust_flame_mesh.visible = false
 	vessel_root.add_child(exhaust_flame_mesh)
 
@@ -367,12 +373,13 @@ func _build_flames_and_cutaway() -> void:
 	cutaway_mesh.position = Vector3(0.0, 0.025, 0.0)
 	vessel_root.add_child(cutaway_mesh)
 
+	# Place flame light slightly in front of jar so inverse-square falloff never blasts glass white
 	flame_light = OmniLight3D.new()
-	flame_light.light_color = Color(1.0, 0.62, 0.22)
+	flame_light.light_color = Color(1.0, 0.56, 0.16)
 	flame_light.light_energy = 0.0
-	flame_light.omni_range = 3.2
-	flame_light.omni_attenuation = 1.4
-	flame_light.position = Vector3(0.0, 0.04, 0.0)
+	flame_light.omni_range = 2.6
+	flame_light.omni_attenuation = 2.0
+	flame_light.position = Vector3(0.0, 0.05, 0.16)
 	vessel_root.add_child(flame_light)
 
 	spark_light = OmniLight3D.new()
@@ -386,12 +393,13 @@ func _build_flames_and_cutaway() -> void:
 func _build_controls_props() -> void:
 	# Reagent fuel bottle with beveled shoulder, blue ribbed cap & brass barb fitting
 	var bottle_glass: StandardMaterial3D = StandardMaterial3D.new()
-	bottle_glass.albedo_color = Color(0.76, 0.88, 0.90, 0.34)
+	bottle_glass.albedo_color = Color(0.76, 0.86, 0.88, 0.24)
 	bottle_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bottle_glass.roughness = 0.05
+	bottle_glass.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	bottle_glass.roughness = 0.08
 	bottle_glass.clearcoat_enabled = true
-	bottle_glass.clearcoat = 1.0
-	bottle_glass.clearcoat_roughness = 0.04
+	bottle_glass.clearcoat = 0.72
+	bottle_glass.clearcoat_roughness = 0.06
 
 	var bottle_profile: Array[Vector2] = [
 		Vector2(0.0, 0.0),
@@ -405,12 +413,29 @@ func _build_controls_props() -> void:
 	var bottle: MeshInstance3D = MeshInstance3D.new()
 	bottle.mesh = _lathe_profile(bottle_profile, 28)
 	bottle.material_override = bottle_glass
+	bottle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bottle.position = Vector3(0.27, 0.012, -0.02)
 	add_child(bottle)
 
+	# Dark printed reagent label band on fuel bottle
+	var lbl_band: MeshInstance3D = MeshInstance3D.new()
+	var lbm: CylinderMesh = CylinderMesh.new()
+	lbm.top_radius = 0.0388
+	lbm.bottom_radius = 0.0388
+	lbm.height = 0.036
+	lbm.cap_top = false
+	lbm.cap_bottom = false
+	lbl_band.mesh = lbm
+	var lbl_mat: StandardMaterial3D = StandardMaterial3D.new()
+	lbl_mat.albedo_color = Color(0.14, 0.22, 0.30)
+	lbl_mat.roughness = 0.65
+	lbl_band.material_override = lbl_mat
+	lbl_band.position = Vector3(0.27, 0.062, -0.02)
+	add_child(lbl_band)
+
 	var cap_mat: StandardMaterial3D = StandardMaterial3D.new()
-	cap_mat.albedo_color = Color(0.14, 0.36, 0.68)
-	cap_mat.roughness = 0.42
+	cap_mat.albedo_color = Color(0.12, 0.32, 0.60)
+	cap_mat.roughness = 0.45
 	var cap: MeshInstance3D = MeshInstance3D.new()
 	var cm: CylinderMesh = CylinderMesh.new()
 	cm.top_radius = 0.021
@@ -421,10 +446,11 @@ func _build_controls_props() -> void:
 	cap.position = Vector3(0.27, 0.155, -0.02)
 	add_child(cap)
 
+	# Realistic amber-tinted ethanol liquid meniscus inside bottle
 	var liq_mat: StandardMaterial3D = StandardMaterial3D.new()
-	liq_mat.albedo_color = Color(0.22, 0.72, 0.94, 0.78)
+	liq_mat.albedo_color = Color(0.84, 0.56, 0.18, 0.78)
 	liq_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	liq_mat.roughness = 0.08
+	liq_mat.roughness = 0.10
 	fuel_bottle_liquid = MeshInstance3D.new()
 	var lm: CylinderMesh = CylinderMesh.new()
 	lm.top_radius = 0.033
@@ -609,11 +635,15 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 		lid_mesh.rotation_degrees = Vector3(14.0, 0.0, -24.0)
 		throat_mesh.position = Vector3(0.054, -0.072, 0.036)
 		throat_mesh.rotation_degrees = Vector3(14.0, 0.0, -24.0)
+		electrodes_group.visible = false
+		_orient_pipe_between(hv_cable_mesh, Vector3(-0.23, 0.062, 0.045), Vector3(-0.085, 0.020, 0.055))
 	else:
 		lid_mesh.position = Vector3(0.0, h_ref * 0.46, 0.0)
 		lid_mesh.rotation_degrees = Vector3.ZERO
 		throat_mesh.position = Vector3(0.0, h_ref * 0.46 + 0.022, 0.0)
 		throat_mesh.rotation_degrees = Vector3.ZERO
+		electrodes_group.visible = s.vessel_installed and s.lid_installed
+		_orient_pipe_between(hv_cable_mesh, Vector3(-0.23, 0.062, 0.045), Vector3(-0.048, 0.228, 0.0))
 
 	var cut_val: float = 1.0 if cutaway_enabled else 0.0
 	var heat_norm: float = clampf(s.wall_heat_norm, 0.0, 1.2)
@@ -657,13 +687,13 @@ func update_from_state(s: JamJarState, cutaway_enabled: bool) -> void:
 		var lean_mix: float = clampf(1.0 - (s.equivalence_ratio - 0.55) / 1.4, 0.0, 1.0)
 		var pulse_wave: float = pow(0.5 + 0.5 * sin(s.cycle_phase_rad), 2.0)
 		flame_light.light_color = Color(0.42, 0.78, 1.0).lerp(Color(1.0, 0.56, 0.16), 1.0 - lean_mix)
-		var vis_mult: float = 1.0 if (is_glass or cutaway_enabled) else 0.30
-		flame_light.light_energy = intens * (0.18 + 0.85 * pulse_wave) * vis_mult
+		var vis_mult: float = 1.0 if (is_glass or cutaway_enabled) else 0.32
+		flame_light.light_energy = intens * (0.10 + 0.42 * pulse_wave) * vis_mult
 	else:
 		flame_light.light_energy = lerpf(flame_light.light_energy, 0.0, 0.25)
 
 	spark_mesh.visible = s.spark_flash > 0.15 and not s.shattered and not s.overheated and s.assembly_complete
-	spark_light.light_energy = s.spark_flash * 0.95 if spark_mesh.visible else 0.0
+	spark_light.light_energy = s.spark_flash * 0.65 if spark_mesh.visible else 0.0
 
 	cutaway_mesh.visible = cutaway_enabled and s.vessel_installed and not s.shattered
 	_cutaway_mat.set_shader_parameter("u_enabled", cut_val)
@@ -848,25 +878,35 @@ static func _build_flared_throat_mesh(inner_r: float, outer_r: float, height: fl
 	return _lathe_profile(profile, 32)
 
 
-static func _add_pipe_between(parent: Node3D, a: Vector3, b: Vector3, radius: float, mat: Material) -> void:
+static func _orient_pipe_between(mi: MeshInstance3D, a: Vector3, b: Vector3) -> void:
+	if mi == null:
+		return
 	var dir: Vector3 = b - a
 	var length: float = dir.length()
 	if length < 0.001:
 		return
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	var cm: CylinderMesh = CylinderMesh.new()
-	cm.top_radius = radius
-	cm.bottom_radius = radius
-	cm.height = length
-	cm.radial_segments = 14
-	mi.mesh = cm
-	mi.material_override = mat
+	var cm: CylinderMesh = mi.mesh as CylinderMesh
+	if cm != null:
+		cm.height = length
 	var y_axis: Vector3 = dir.normalized()
 	var ref_up: Vector3 = Vector3.FORWARD if absf(y_axis.dot(Vector3.UP)) > 0.98 else Vector3.UP
 	var x_axis: Vector3 = ref_up.cross(y_axis).normalized()
 	var z_axis: Vector3 = x_axis.cross(y_axis).normalized()
 	mi.transform = Transform3D(Basis(x_axis, y_axis, z_axis), (a + b) * 0.5)
+
+
+static func _add_pipe_between(parent: Node3D, a: Vector3, b: Vector3, radius: float, mat: Material) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	var cm: CylinderMesh = CylinderMesh.new()
+	cm.top_radius = radius
+	cm.bottom_radius = radius
+	cm.height = maxf((b - a).length(), 0.001)
+	cm.radial_segments = 14
+	mi.mesh = cm
+	mi.material_override = mat
+	_orient_pipe_between(mi, a, b)
 	parent.add_child(mi)
+	return mi
 
 
 static func _lathe_profile(profile: Array[Vector2], segments: int) -> ArrayMesh:

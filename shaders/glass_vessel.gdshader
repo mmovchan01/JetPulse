@@ -88,17 +88,17 @@ void fragment() {
 	thermal_emission += stress_col * crack_mask * stress_vis * 0.75;
 	thermal_emission += vec3(0.85, 0.93, 1.0) * crack_mask * 0.18;
 
-	// Clear window through center so combustion pulses shine vividly while rim catches HDR reflections
-	float base_alpha = mix(0.11, 0.62, fresnel);
-	base_alpha = mix(base_alpha, 0.08, u_cutaway * 0.68);
-	float final_alpha = clamp(base_alpha + soot_amt * 0.44 + crack_mask * 0.68 + grad_band * 0.10, 0.06, 0.94);
+	// Clear window through center so combustion pulses shine vividly while rim catches crisp reflections
+	float base_alpha = mix(0.08, 0.48, fresnel);
+	base_alpha = mix(base_alpha, 0.06, u_cutaway * 0.72);
+	float final_alpha = clamp(base_alpha + soot_amt * 0.44 + crack_mask * 0.68 + grad_band * 0.10, 0.05, 0.92);
 
 	ALBEDO = glass_col;
 	ALPHA = final_alpha;
-	ROUGHNESS = clamp(0.035 + soot_amt * 0.82 + crack_mask * 0.40, 0.03, 0.95);
-	METALLIC = 0.08;
-	SPECULAR = 0.92;
-	CLEARCOAT = 1.0;
-	CLEARCOAT_ROUGHNESS = 0.03;
+	ROUGHNESS = clamp(0.045 + soot_amt * 0.80 + crack_mask * 0.40, 0.04, 0.95);
+	METALLIC = 0.04;
+	SPECULAR = 0.55;
+	CLEARCOAT = 0.65;
+	CLEARCOAT_ROUGHNESS = 0.06;
 	EMISSION = thermal_emission;
 }

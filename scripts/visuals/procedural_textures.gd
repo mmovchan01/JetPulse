@@ -375,32 +375,33 @@ static func make_crt_oscilloscope_texture(w: int = 256, h: int = 160) -> ImageTe
 
 
 static func make_schematic_board_texture(w: int = 256, h: int = 160) -> ImageTexture:
-	# Clean blueprint chalkboard diagram of Helmholtz cavity + neck + pressure arrow
+	# Bold blueprint chalkboard diagram of Helmholtz cavity + neck + pressure wave
 	var img: Image = Image.create(w, h, false, Image.FORMAT_RGB8)
 	for y: int in range(h):
 		for x: int in range(w):
-			var c: Color = Color(0.06, 0.12, 0.18)
-			if x % 16 == 0 or y % 16 == 0:
-				c = Color(0.09, 0.17, 0.25)
-			# White blueprint border
-			if x == 6 or x == w - 7 or y == 6 or y == h - 7:
-				c = Color(0.58, 0.78, 0.94)
-			# Helmholtz resonator silhouette (chamber + narrow neck)
-			var in_cham_wall: bool = ((x == 48 or x == 132) and y >= 48 and y <= 116) or ((y == 48 or y == 116) and x >= 48 and x <= 132)
-			var in_neck_wall: bool = ((y == 68 or y == 96) and x >= 132 and x <= 186)
-			if in_cham_wall or in_neck_wall:
-				c = Color(0.90, 0.94, 0.98)
-			# Open throat lip erased
-			if x == 132 and y > 68 and y < 96:
-				c = Color(0.08, 0.15, 0.22)
-			# Acoustic wave curve inside schematic
-			if x >= 56 and x <= 212:
-				var wy: float = 82.0 - sin(float(x - 56) * 0.095) * 14.0
-				if absf(float(y) - wy) < 1.6:
-					c = Color(1.0, 0.68, 0.26)
-			# Simple pressure bars on bottom
-			if y >= 128 and y <= 138 and x >= 48 and x <= 190 and (x % 8 < 4):
-				c = Color(0.32, 0.82, 0.95)
+			var c: Color = Color(0.05, 0.11, 0.18)
+			if x % 20 == 0 or y % 20 == 0:
+				c = Color(0.09, 0.18, 0.28)
+			# Crisp double blueprint border
+			if x == 6 or x == w - 7 or y == 6 or y == h - 7 or x == 7 or x == w - 8 or y == 7 or y == h - 8:
+				c = Color(0.56, 0.80, 0.96)
+			# Thick Helmholtz resonator silhouette (chamber + narrow neck)
+			var u: float = float(x) / float(w)
+			var v: float = float(y) / float(h)
+			var cham_l: bool = absf(u - 0.18) < 0.008 and v >= 0.24 and v <= 0.72
+			var cham_r: bool = absf(u - 0.50) < 0.008 and ((v >= 0.24 and v <= 0.39) or (v >= 0.57 and v <= 0.72))
+			var cham_tb: bool = (absf(v - 0.24) < 0.012 or absf(v - 0.72) < 0.012) and u >= 0.18 and u <= 0.50
+			var neck_tb: bool = (absf(v - 0.39) < 0.012 or absf(v - 0.57) < 0.012) and u >= 0.50 and u <= 0.74
+			if cham_l or cham_r or cham_tb or neck_tb:
+				c = Color(0.92, 0.96, 1.0)
+			# Acoustic pressure wave curve inside cavity & jet plume
+			if u >= 0.21 and u <= 0.88:
+				var wy: float = 0.48 - sin((u - 0.21) * 28.0) * 0.12
+				if absf(v - wy) < 0.014:
+					c = Color(1.0, 0.66, 0.22)
+			# Bottom dashed scale ruler
+			if v >= 0.82 and v <= 0.88 and u >= 0.18 and u <= 0.82 and (x % 12 < 6):
+				c = Color(0.30, 0.84, 0.96)
 			img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)
 

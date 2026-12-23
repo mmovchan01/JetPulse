@@ -445,21 +445,30 @@ func _build_pegboard_and_tools() -> void:
 
 
 func _build_blueprint_board() -> void:
-	# Framed Helmholtz schematic chalkboard mounted directly on pegboard right side
+	# Centered framed Helmholtz schematic mounted cleanly between pegboard tools & right HUD
 	var frame_mat: StandardMaterial3D = _make_metal_mat(Color(0.22, 0.23, 0.26), 0.85, 0.38)
 	var board_mat: StandardMaterial3D = StandardMaterial3D.new()
-	board_mat.albedo_texture = ProceduralTextures.make_schematic_board_texture(256, 160)
-	board_mat.roughness = 0.55
+	board_mat.albedo_texture = ProceduralTextures.make_schematic_board_texture(320, 180)
+	board_mat.roughness = 0.52
 
-	_add_box_mesh("BlueprintFrame", Vector3(0.82, 0.52, 0.022), Vector3(0.68, 1.62, -2.355), frame_mat)
-	_add_box_mesh("BlueprintFace", Vector3(0.76, 0.46, 0.010), Vector3(0.68, 1.62, -2.342), board_mat)
+	_add_box_mesh("BlueprintFrame", Vector3(0.76, 0.44, 0.020), Vector3(-0.08, 1.66, -2.355), frame_mat)
+	var quad_mi: MeshInstance3D = MeshInstance3D.new()
+	quad_mi.name = "BlueprintFace"
+	var qm: QuadMesh = QuadMesh.new()
+	qm.size = Vector2(0.70, 0.39)
+	quad_mi.mesh = qm
+	quad_mi.material_override = board_mat
+	quad_mi.position = Vector3(-0.08, 1.66, -2.342)
+	add_child(quad_mi)
 
 	var formula_lbl: Label3D = Label3D.new()
-	formula_lbl.text = "f = (c / 2π) · √(A / V·Lэфф)\nОПАСНОСТЬ: ТЕРМОШОК СТЕКЛА"
-	formula_lbl.font_size = 16
-	formula_lbl.pixel_size = 0.0017
-	formula_lbl.modulate = Color(0.82, 0.92, 1.0)
-	formula_lbl.position = Vector3(0.68, 1.29, -2.335)
+	formula_lbl.text = "f = (c / 2π) · √(A / V·Lэфф)  |  ОПАСНОСТЬ: ТЕРМОШОК СТЕКЛА"
+	formula_lbl.font_size = 15
+	formula_lbl.pixel_size = 0.0014
+	formula_lbl.modulate = Color(0.86, 0.94, 1.0)
+	formula_lbl.outline_modulate = Color(0.02, 0.04, 0.08)
+	formula_lbl.outline_size = 4
+	formula_lbl.position = Vector3(-0.08, 1.38, -2.336)
 	add_child(formula_lbl)
 
 
@@ -509,10 +518,10 @@ func _build_benchtop_oscilloscope() -> void:
 	var bezel_mat: StandardMaterial3D = _make_metal_mat(Color(0.11, 0.12, 0.14), 0.35, 0.55)
 	var knob_mat: StandardMaterial3D = _make_metal_mat(Color(0.76, 0.78, 0.80), 0.90, 0.28)
 
-	var root_pos: Vector3 = Vector3(BENCH_POS.x + 0.84, BENCH_TOP_Y + 0.12, BENCH_POS.z - 0.22)
+	var root_pos: Vector3 = Vector3(BENCH_POS.x + 0.90, BENCH_TOP_Y + 0.135, BENCH_POS.z - 0.16)
 	var scope_node: Node3D = Node3D.new()
 	scope_node.position = root_pos
-	scope_node.rotation_degrees = Vector3(0.0, -24.0, 0.0)
+	scope_node.rotation_degrees = Vector3(0.0, -26.0, 0.0)
 	add_child(scope_node)
 
 	var body: MeshInstance3D = MeshInstance3D.new()
