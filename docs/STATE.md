@@ -170,3 +170,11 @@
     - Career tab now renders ALL 5 career nodes including the locked Level 2 teaser (`2. Бесклапанный U-образный ПуВРД (тип Локвуда–Хиллера)`).
   - **Tests (`tests/test_jam_jar_sim.gd`)**: added CSV recording/header/export/reset & `sdfgi_enabled` persistence assertions (74 → 78 expected).
   - **Capture (`scripts/tools/stage1_capture.gd`)**: upgraded to all 8 required benchmark shots (`stage2_01_workshop.png` .. `stage2_08_mission_complete.png`).
+
+## Stage 2 Windows 8-Shot Capture QA (`df91428`) + Final Layout Polish
+- Visually inspected ALL 8 Forward+ screenshots (`stage2_01_workshop.png` .. `stage2_08_mission_complete.png`) on Windows RTX 3060:
+  - True-to-life weathered brickwork (`8.5×4.2`), crisp round pegboard holes (`7.2×3.8`), subtle dust motes, stamped X-rib jerrycan, refracting glass jar, glowing Voronoi crack seams, propagating cyan/red Helmholtz pressure wave inside cutaway, 1/100× strobe @ 90° (`выхлоп`) w/ oscilloscope phase cursor, full Russian overlay legends, all dock keycap prompts, calm shattered glass fragments, and clean mission summary.
+- **3 tiny polish defects spotted & fixed**:
+  - Raised `_debrief_panel` (`offset_top=-276`, `offset_bottom=-74`, `offset_right=468`) so the «Понятно» button clears the wider bottom dock with zero clipping.
+  - Added vertical margin + subtle title backdrop inside `OscilloscopeWidget` so `Давление +2,2 кПа / v`, `−12 с`, `0 с`, and `5 гс` never clip waveforms or borders.
+  - Lowered condensation droplet cylinder alpha (`0.22 → 0.09`) so the close crouched view through glass stays crystal-clear.

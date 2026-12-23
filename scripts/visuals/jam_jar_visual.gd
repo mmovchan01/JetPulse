@@ -385,7 +385,7 @@ func _build_vessel_assembly() -> void:
 	vessel_root.add_child(jar_label_mesh)
 
 	var dr_mat: StandardMaterial3D = StandardMaterial3D.new()
-	dr_mat.albedo_color = Color(0.86, 0.94, 1.0, 0.22)
+	dr_mat.albedo_color = Color(0.86, 0.94, 1.0, 0.09)
 	dr_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	dr_mat.roughness = 0.06
 	dr_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED

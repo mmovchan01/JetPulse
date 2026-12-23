@@ -792,15 +792,15 @@ func _build_hud() -> void:
 	_tele_card = tele_card
 	add_child(tele_card)
 
-	# --- Debrief card (bottom-left when failure triggers) ---
+	# --- Debrief card (bottom-left when failure triggers, comfortably clear above bottom dock!) ---
 	_debrief_panel = PanelContainer.new()
-	_debrief_panel.add_theme_stylebox_override("panel", _make_style(Color(0.08, 0.055, 0.055, 0.95), COL_CORAL, 12.0, 16.0, 14.0))
+	_debrief_panel.add_theme_stylebox_override("panel", _make_style(Color(0.08, 0.055, 0.055, 0.96), COL_CORAL, 12.0, 16.0, 12.0))
 	_debrief_panel.anchor_top = 1.0
 	_debrief_panel.anchor_bottom = 1.0
 	_debrief_panel.offset_left = 18.0
-	_debrief_panel.offset_right = 440.0
-	_debrief_panel.offset_top = -225.0
-	_debrief_panel.offset_bottom = -64.0
+	_debrief_panel.offset_right = 468.0
+	_debrief_panel.offset_top = -276.0
+	_debrief_panel.offset_bottom = -74.0
 	_debrief_panel.visible = false
 	var dv: VBoxContainer = VBoxContainer.new()
 	dv.add_theme_constant_override("separation", 8)
