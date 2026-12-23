@@ -8,11 +8,13 @@ extends Node3D
 ## Driven strictly by UTubeState — zero baked animations, opaque metal shader (no fake X-ray).
 
 const VISUAL_SCALE: float = 0.72    # 1.15 m physical centerline -> compact tabletop showcase
-const LEG_OFFSET_Y: float = 0.118   # half vertical spacing between upper intake & lower tailpipe
-const BEND_CENTER_X: float = -0.22  # U-bend apex on the left; both open ends discharge to +X!
+const LEG_OFFSET_Y: float = 0.076   # tight iconic Lockwood-Hiller U-bend spacing!
+const BEND_CENTER_X: float = -0.23  # U-bend apex on the left; both open ends discharge to +X!
+const TUBE_CENTER_Y: float = 0.220  # lower tailpipe sits flush on cradle saddles above baseplate
 
 var cradle_group: Node3D
 var tube_mesh: MeshInstance3D
+var tube_hardware_group: Node3D
 var manifold_group: Node3D
 var cutaway_ribbon_mesh: MeshInstance3D
 var intake_flame_mesh: MeshInstance3D
@@ -35,6 +37,11 @@ var lbl_intake_end: Label3D
 var lbl_tail_end: Label3D
 
 var _tube_metal_mat: ShaderMaterial
+var _weld_dark_mat: StandardMaterial3D
+var _boss_node: MeshInstance3D
+var _plug_node: MeshInstance3D
+var _fline_node: MeshInstance3D
+var _wire_node: MeshInstance3D
 var _cutaway_mat: ShaderMaterial
 var _intake_flame_mat: ShaderMaterial
 var _tail_flame_mat: ShaderMaterial
@@ -110,14 +117,12 @@ func _make_metal(col: Color, metallic: float, roughness: float) -> StandardMater
 	return m
 
 
-const TUBE_CENTER_Y: float = 0.242  # elevated cleanly above baseplate so lower plume never clips!
-
-
 func _build_base_and_cradle() -> void:
 	var cast_iron: StandardMaterial3D = _make_metal(Color(0.14, 0.15, 0.17), 0.78, 0.48)
 	var steel_br: StandardMaterial3D = _make_metal(Color(0.42, 0.44, 0.46), 0.88, 0.30)
 	var brass_mat: StandardMaterial3D = _make_metal(Color(0.84, 0.64, 0.24), 0.94, 0.24)
 	var rubber_mat: StandardMaterial3D = _make_metal(Color(0.08, 0.08, 0.09), 0.06, 0.88)
+	_weld_dark_mat = _make_metal(Color(0.17, 0.18, 0.20), 0.88, 0.36)
 
 	# Heavy rectangular steel testbed plate
 	var plate: MeshInstance3D = MeshInstance3D.new()
@@ -137,30 +142,30 @@ func _build_base_and_cradle() -> void:
 			foot.position = Vector3(sx, 0.004, sz)
 			add_child(foot)
 
-	# Removable twin-rail steel cradle mount shifted behind the open nozzles (zero exhaust blocking!)
+	# Removable twin-rail steel cradle mount seated cleanly under lower tailpipe (zero exhaust blocking!)
 	cradle_group = Node3D.new()
 	cradle_group.name = "UTubeCradleMount"
 	add_child(cradle_group)
-	for cx: float in [-0.17, -0.02]:
+	for cx: float in [-0.16, 0.02]:
 		var post: MeshInstance3D = MeshInstance3D.new()
 		var pbm: BoxMesh = BoxMesh.new()
-		pbm.size = Vector3(0.026, 0.072, 0.082)
+		pbm.size = Vector3(0.024, 0.090, 0.072)
 		post.mesh = pbm; post.material_override = cast_iron
-		post.position = Vector3(cx, 0.056, -0.032)
+		post.position = Vector3(cx, 0.068, -0.020)
 		cradle_group.add_child(post)
 
 		var saddle: MeshInstance3D = MeshInstance3D.new()
 		var sdm: BoxMesh = BoxMesh.new()
-		sdm.size = Vector3(0.036, 0.014, 0.090)
+		sdm.size = Vector3(0.036, 0.016, 0.078)
 		saddle.mesh = sdm; saddle.material_override = brass_mat
-		saddle.position = Vector3(cx, 0.094, -0.012)
+		saddle.position = Vector3(cx, 0.114, -0.004)
 		cradle_group.add_child(saddle)
 
 	var crossbar: MeshInstance3D = MeshInstance3D.new()
 	var cbm: BoxMesh = BoxMesh.new()
-	cbm.size = Vector3(0.20, 0.016, 0.022)
+	cbm.size = Vector3(0.22, 0.016, 0.022)
 	crossbar.mesh = cbm; crossbar.material_override = steel_br
-	crossbar.position = Vector3(-0.095, 0.052, -0.032)
+	crossbar.position = Vector3(-0.07, 0.056, -0.020)
 	cradle_group.add_child(crossbar)
 
 	# Broad raycast target for cradle / U-tube / manifold bench assembly
@@ -183,13 +188,17 @@ func _build_tube_assembly() -> void:
 	tube_mesh.material_override = _tube_metal_mat
 	add_child(tube_mesh)
 
+	# Dynamic welded collars, bolted clamps, and inter-leg slotted steel gusset web (rebuilt with tube length!)
+	tube_hardware_group = Node3D.new()
+	add_child(tube_hardware_group)
+
 	cutaway_ribbon_mesh = MeshInstance3D.new()
 	cutaway_ribbon_mesh.material_override = _cutaway_mat
 	cutaway_ribbon_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cutaway_ribbon_mesh.visible = false
 	add_child(cutaway_ribbon_mesh)
 
-	# Removable fuel injector + ceramic spark-plug manifold bridge at U-bend apex (Part 3)
+	# Removable fuel injector + ceramic spark-plug manifold collar on upper intake/barrel neck (Part 3)
 	manifold_group = Node3D.new()
 	add_child(manifold_group)
 	var brass_mat: StandardMaterial3D = _make_metal(Color(0.86, 0.66, 0.24), 0.94, 0.24)
@@ -198,30 +207,27 @@ func _build_tube_assembly() -> void:
 	ceramic_mat.albedo_color = Color(0.92, 0.90, 0.85)
 	ceramic_mat.roughness = 0.28
 
-	var boss: MeshInstance3D = MeshInstance3D.new()
+	_boss_node = MeshInstance3D.new()
 	var bm: CylinderMesh = CylinderMesh.new()
-	bm.top_radius = 0.017; bm.bottom_radius = 0.022; bm.height = 0.036
-	boss.mesh = bm; boss.material_override = brass_mat
-	boss.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-	boss.position = Vector3(BEND_CENTER_X - 0.145, TUBE_CENTER_Y, 0.0)
-	manifold_group.add_child(boss)
+	bm.top_radius = 0.011; bm.bottom_radius = 0.014; bm.height = 0.032
+	_boss_node.mesh = bm; _boss_node.material_override = brass_mat
+	_boss_node.position = Vector3(-0.02, TUBE_CENTER_Y + LEG_OFFSET_Y + 0.044, 0.0)
+	manifold_group.add_child(_boss_node)
 
-	var plug: MeshInstance3D = MeshInstance3D.new()
+	_plug_node = MeshInstance3D.new()
 	var plm: CylinderMesh = CylinderMesh.new()
-	plm.top_radius = 0.008; plm.bottom_radius = 0.010; plm.height = 0.044
-	plug.mesh = plm; plug.material_override = ceramic_mat
-	plug.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-	plug.position = Vector3(BEND_CENTER_X - 0.175, TUBE_CENTER_Y, 0.0)
-	manifold_group.add_child(plug)
+	plm.top_radius = 0.006; plm.bottom_radius = 0.008; plm.height = 0.034
+	_plug_node.mesh = plm; _plug_node.material_override = ceramic_mat
+	_plug_node.position = Vector3(-0.02, TUBE_CENTER_Y + LEG_OFFSET_Y + 0.070, 0.0)
+	manifold_group.add_child(_plug_node)
 
-	# Copper fuel line from valve block up to U-bend boss
-	var fline: MeshInstance3D = MeshInstance3D.new()
+	# Copper fuel line tucked neatly up to the upper chamber injector boss
+	_fline_node = MeshInstance3D.new()
 	var flm: CylinderMesh = CylinderMesh.new()
-	flm.top_radius = 0.0042; flm.bottom_radius = 0.0042; flm.height = 0.19
-	fline.mesh = flm; fline.material_override = copper_mat
-	fline.rotation_degrees = Vector3(0.0, 0.0, 12.0)
-	fline.position = Vector3(BEND_CENTER_X - 0.125, 0.145, 0.0)
-	manifold_group.add_child(fline)
+	flm.top_radius = 0.0038; flm.bottom_radius = 0.0038; flm.height = 0.27
+	_fline_node.mesh = flm; _fline_node.material_override = copper_mat
+	_fline_node.position = Vector3(-0.18, 0.19, -0.048)
+	manifold_group.add_child(_fline_node)
 
 	# Translucent amber assembly ghosts when parts are missing
 	var g_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -238,10 +244,9 @@ func _build_tube_assembly() -> void:
 
 	ghost_manifold_mesh = MeshInstance3D.new()
 	var gm: CylinderMesh = CylinderMesh.new()
-	gm.top_radius = 0.020; gm.bottom_radius = 0.022; gm.height = 0.056
+	gm.top_radius = 0.015; gm.bottom_radius = 0.017; gm.height = 0.056
 	ghost_manifold_mesh.mesh = gm; ghost_manifold_mesh.material_override = g_mat
-	ghost_manifold_mesh.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-	ghost_manifold_mesh.position = Vector3(BEND_CENTER_X - 0.155, TUBE_CENTER_Y, 0.0)
+	ghost_manifold_mesh.position = Vector3(-0.02, TUBE_CENTER_Y + LEG_OFFSET_Y + 0.056, 0.0)
 	ghost_manifold_mesh.visible = false
 	add_child(ghost_manifold_mesh)
 
@@ -314,7 +319,7 @@ func _build_controls_and_ruler() -> void:
 
 	# Engraved tick bars marking 0.85 m, 1.15 m, and 1.55 m presets along the ruler
 	var tick_mat: StandardMaterial3D = _make_metal(Color(0.14, 0.10, 0.06), 0.20, 0.70)
-	for tx: float in [0.006, 0.109, 0.247]:
+	for tx: float in [0.230, 0.283, 0.462]:
 		var tk: MeshInstance3D = MeshInstance3D.new()
 		var tkm: BoxMesh = BoxMesh.new()
 		tkm.size = Vector3(0.004, 0.011, 0.040)
@@ -417,14 +422,13 @@ func _build_controls_and_ruler() -> void:
 	ic.shape = ishp; ign_body.add_child(ic)
 	ign_box.add_child(ign_body)
 
-	# HV wire up to spark plug
-	var wire: MeshInstance3D = MeshInstance3D.new()
+	# HV wire up to spark plug (positioned dynamically in apply_geometry!)
+	_wire_node = MeshInstance3D.new()
 	var wm: CylinderMesh = CylinderMesh.new()
-	wm.top_radius = 0.0032; wm.bottom_radius = 0.0032; wm.height = 0.21
-	wire.mesh = wm; wire.material_override = _make_metal(Color(0.84, 0.18, 0.12), 0.18, 0.56)
-	wire.rotation_degrees = Vector3(36.0, 0.0, 38.0)
-	wire.position = Vector3(-0.31, 0.14, 0.08)
-	add_child(wire)
+	wm.top_radius = 0.0028; wm.bottom_radius = 0.0028; wm.height = 1.0
+	_wire_node.mesh = wm; _wire_node.material_override = _make_metal(Color(0.84, 0.18, 0.12), 0.18, 0.56)
+	_wire_node.position = Vector3(-0.20, 0.22, 0.08)
+	add_child(_wire_node)
 
 	# Subtle copper supply bridge
 	var br: MeshInstance3D = MeshInstance3D.new()
@@ -480,64 +484,154 @@ func apply_geometry(mat_type: int, length_m: float, area_ratio: float, comb_diam
 
 	match mat_type:
 		UTubeParams.MaterialType.STAINLESS_STEEL:
-			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.72, 0.74, 0.78))
-			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.26)
+			# Authentic dark heat-blued welded steel look matching Lockwood-Hiller reference!
+			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.28, 0.30, 0.33))
+			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.25)
 		UTubeParams.MaterialType.MILD_STEEL:
-			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.46, 0.44, 0.42))
-			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.42)
+			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.18, 0.18, 0.20))
+			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.38)
 		UTubeParams.MaterialType.THIN_ALUMINUM:
-			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.84, 0.87, 0.92))
-			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.22)
+			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.74, 0.77, 0.82))
+			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.20)
 
-	# Build smooth curved centerline from intake tip (+X upper) -> U-bend (-X) -> tailpipe tip (+X lower)
+	# Build authentic Lockwood-Hiller silhouette (matching reference photo):
+	#   s 0.00..0.06  flared intake bellmouth horn (+X upper, shorter leg!)
+	#   s 0.06..0.14  straight intake neck + clamp/injector collar
+	#   s 0.14..0.20  steep conical expansion shoulder -> barrel combustion chamber
+	#   s 0.20..0.36  wide barrel-shaped combustion chamber on UPPER straight leg!
+	#   s 0.36..0.44  smooth conical contraction shoulder -> narrow bend elbow
+	#   s 0.44..0.60  tight sleek uniform-diameter 180 deg U-bend elbow (-X)
+	#   s 0.60..1.00  long straight gently-flaring tailpipe extending past the intake (+X lower!)
 	var half_l: float = length_m * VISUAL_SCALE * 0.5
 	var bend_r: float = LEG_OFFSET_Y
 	var pts: Array[Vector3] = []
 	var radii: Array[float] = []
 	var r_tail: float = 0.025
-	var r_in: float = r_tail * sqrt(clampf(area_ratio, 0.36, 1.05))
-	var r_comb: float = clampf(comb_diam_m * 0.54, 0.029, 0.049)
+	var r_in: float = clampf(r_tail * sqrt(clampf(area_ratio, 0.36, 1.05)) * 0.90, 0.015, 0.025)
+	var r_bend: float = clampf(r_tail * 0.84, 0.019, 0.024)
+	var r_comb: float = clampf(comb_diam_m * 0.58, 0.036, 0.052)
 
-	var leg_in_len: float = maxf(0.18, half_l * 0.78 - bend_r * 0.5)
-	var leg_tail_len: float = maxf(0.24, half_l * 0.96 - bend_r * 0.5)
+	var leg_in_len: float = maxf(0.30, half_l * 0.86)
+	var leg_tail_len: float = maxf(0.46, half_l * 1.24)
+	var chamber_center_x: float = BEND_CENTER_X + leg_in_len * 0.46
+	var chamber_half_len: float = maxf(0.068, leg_in_len * 0.22)
+	var collar_x: float = minf(BEND_CENTER_X + leg_in_len - 0.052, chamber_center_x + chamber_half_len + 0.034)
 
-	var samples: int = 36
+	var samples: int = 64
 	for i: int in range(samples + 1):
 		var s: float = float(i) / float(samples)
 		var pos: Vector3 = Vector3.ZERO
-		if s < 0.34:
-			var t_in: float = s / 0.34
+		if s < 0.44:
+			var t_in: float = s / 0.44
 			pos = Vector3(BEND_CENTER_X + lerpf(leg_in_len, 0.0, t_in), TUBE_CENTER_Y + bend_r, 0.0)
-		elif s <= 0.66:
-			var t_b: float = (s - 0.34) / 0.32
+		elif s <= 0.60:
+			var t_b: float = (s - 0.44) / 0.16
 			var ang: float = lerpf(PI * 0.5, PI * 1.5, t_b)
 			pos = Vector3(BEND_CENTER_X + cos(ang) * bend_r, TUBE_CENTER_Y + sin(ang) * bend_r, 0.0)
 		else:
-			var t_tl: float = (s - 0.66) / 0.34
+			var t_tl: float = (s - 0.60) / 0.40
 			pos = Vector3(BEND_CENTER_X + lerpf(0.0, leg_tail_len, t_tl), TUBE_CENTER_Y - bend_r, 0.0)
 		pts.append(pos)
 
 		var rad: float = r_tail
-		if s < 0.32:
+		if s < 0.055:
+			# Flared intake bellmouth horn
+			var fb: float = 1.0 - (s / 0.055)
+			rad = r_in + (r_in * 0.44) * fb * fb
+		elif s < 0.14:
 			rad = r_in
-		elif s < 0.42:
-			var a1: float = (s - 0.32) / 0.10
+		elif s < 0.20:
+			var a1: float = (s - 0.14) / 0.06
 			rad = lerpf(r_in, r_comb, a1 * a1 * (3.0 - 2.0 * a1))
-		elif s < 0.58:
+		elif s < 0.35:
 			rad = r_comb
-		elif s < 0.68:
-			var a2: float = (s - 0.58) / 0.10
-			rad = lerpf(r_comb, r_tail, a2 * a2 * (3.0 - 2.0 * a2))
+		elif s < 0.43:
+			var a2: float = (s - 0.35) / 0.08
+			rad = lerpf(r_comb, r_bend, a2 * a2 * (3.0 - 2.0 * a2))
+		elif s <= 0.60:
+			rad = r_bend
+		elif s < 0.94:
+			var a3: float = (s - 0.60) / 0.34
+			rad = lerpf(r_bend, r_tail * 1.12, a3)
 		else:
-			var a3: float = (s - 0.68) / 0.32
-			rad = r_tail * (1.0 + 0.18 * a3)
+			# Thickened exhaust nozzle rim band
+			var a4: float = (s - 0.94) / 0.06
+			rad = r_tail * (1.12 + 0.07 * sin(a4 * PI * 0.7))
 		radii.append(rad)
 
-	var built_tube: ArrayMesh = _build_swept_utube_mesh(pts, radii, 20)
+	var built_tube: ArrayMesh = _build_swept_utube_mesh(pts, radii, 36, 0.0032)
 	tube_mesh.mesh = built_tube
 	ghost_tube_mesh.mesh = built_tube
 
 	cutaway_ribbon_mesh.mesh = _build_cutaway_ribbon_mesh(pts, radii)
+
+	# Rebuild welded collars, bolted intake strap, and signature inter-leg gusset web!
+	for ch: Node in tube_hardware_group.get_children():
+		ch.queue_free()
+
+	# Welded circumferential seam bands around combustor barrel, bend transition & tailpipe (using _tube_metal_mat so cutaway slices them cleanly!)
+	var band_specs: Array[Dictionary] = [
+		{"x": collar_x, "y": TUBE_CENTER_Y + bend_r, "r": r_in + 0.0045, "w": 0.016},
+		{"x": chamber_center_x + chamber_half_len * 0.92, "y": TUBE_CENTER_Y + bend_r, "r": r_comb + 0.0025, "w": 0.010},
+		{"x": chamber_center_x - chamber_half_len * 0.92, "y": TUBE_CENTER_Y + bend_r, "r": r_comb + 0.0025, "w": 0.010},
+		{"x": BEND_CENTER_X + 0.028, "y": TUBE_CENTER_Y - bend_r, "r": r_bend + 0.0035, "w": 0.016},
+		{"x": BEND_CENTER_X + leg_tail_len * 0.46, "y": TUBE_CENTER_Y - bend_r, "r": lerpf(r_bend, r_tail * 1.12, 0.46) + 0.0030, "w": 0.014},
+		{"x": BEND_CENTER_X + leg_tail_len * 0.88, "y": TUBE_CENTER_Y - bend_r, "r": r_tail * 1.12 + 0.0035, "w": 0.022},
+	]
+	for bs: Dictionary in band_specs:
+		var ring: MeshInstance3D = MeshInstance3D.new()
+		var rm: CylinderMesh = CylinderMesh.new()
+		rm.top_radius = float(bs["r"]); rm.bottom_radius = float(bs["r"]); rm.height = float(bs["w"]); rm.radial_segments = 32
+		ring.mesh = rm; ring.material_override = _tube_metal_mat
+		ring.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+		ring.position = Vector3(float(bs["x"]), float(bs["y"]), 0.0)
+		tube_hardware_group.add_child(ring)
+
+	# Signature inter-leg welded steel gusset plate + slotted clamp ribs bridging upper chamber to lower tailpipe!
+	var gusset: MeshInstance3D = MeshInstance3D.new()
+	var gm_box: BoxMesh = BoxMesh.new()
+	var gus_w: float = maxf(0.11, chamber_half_len * 1.65)
+	var gus_h: float = maxf(0.06, bend_r * 2.0 - r_comb * 0.82 - r_tail * 0.72)
+	gm_box.size = Vector3(gus_w, gus_h, 0.014)
+	gusset.mesh = gm_box; gusset.material_override = _weld_dark_mat
+	gusset.position = Vector3(chamber_center_x + 0.02, TUBE_CENTER_Y - 0.006, -0.002)
+	tube_hardware_group.add_child(gusset)
+
+	# Twin side stiffening flange ribs along the gusset web + bolted ear tabs on intake clamp
+	for rx_off: float in [-gus_w * 0.36, gus_w * 0.36]:
+		var rib: MeshInstance3D = MeshInstance3D.new()
+		var rbm: BoxMesh = BoxMesh.new()
+		rbm.size = Vector3(0.012, gus_h + 0.024, 0.024)
+		rib.mesh = rbm; rib.material_override = _weld_dark_mat
+		rib.position = Vector3(chamber_center_x + 0.02 + rx_off, TUBE_CENTER_Y - 0.006, -0.004)
+		tube_hardware_group.add_child(rib)
+
+	# Side mounting tab & bolt bosses on intake clamp collar (iconic detail from reference!)
+	var clamp_ear: MeshInstance3D = MeshInstance3D.new()
+	var cem: BoxMesh = BoxMesh.new()
+	cem.size = Vector3(0.020, 0.018, 0.044)
+	clamp_ear.mesh = cem; clamp_ear.material_override = _weld_dark_mat
+	clamp_ear.position = Vector3(collar_x, TUBE_CENTER_Y + bend_r - r_in - 0.008, 0.0)
+	tube_hardware_group.add_child(clamp_ear)
+
+	# Reposition fuel injector, spark plug, HV wire, copper line & spark flash dynamically to intake collar!
+	var inj_pos: Vector3 = Vector3(collar_x - 0.006, TUBE_CENTER_Y + bend_r + r_in + 0.016, 0.0)
+	if _boss_node != null:
+		_boss_node.position = inj_pos
+	if _plug_node != null:
+		_plug_node.position = inj_pos + Vector3(0.0, 0.026, 0.0)
+	if ghost_manifold_mesh != null:
+		ghost_manifold_mesh.position = inj_pos + Vector3(0.0, 0.012, 0.0)
+	if spark_mesh != null:
+		spark_mesh.position = Vector3(chamber_center_x, TUBE_CENTER_Y + bend_r, 0.018)
+	if spark_light != null:
+		spark_light.position = Vector3(chamber_center_x, TUBE_CENTER_Y + bend_r, 0.085)
+	if bend_glow_light != null:
+		bend_glow_light.position = Vector3(chamber_center_x - 0.04, TUBE_CENTER_Y + bend_r * 0.5, 0.09)
+	if _fline_node != null:
+		_position_strut(_fline_node, Vector3(-0.34, 0.072, 0.115), inj_pos + Vector3(-0.008, 0.0, -0.016))
+	if _wire_node != null:
+		_position_strut(_wire_node, Vector3(-0.22, 0.084, 0.172), inj_pos + Vector3(0.0, 0.036, 0.006))
 
 	_intake_tip_pos = pts[0]
 	_tail_tip_pos = pts[pts.size() - 1]
@@ -555,6 +649,7 @@ func update_from_state(s: UTubeState, cutaway_enabled: bool) -> void:
 
 	cradle_group.visible = s.stand_installed
 	tube_mesh.visible = s.tube_installed
+	tube_hardware_group.visible = s.tube_installed
 	manifold_group.visible = s.manifold_installed
 	ghost_tube_mesh.visible = not s.tube_installed
 	ghost_manifold_mesh.visible = s.tube_installed and not s.manifold_installed
@@ -662,8 +757,23 @@ func set_shimmer_enabled(enabled: bool) -> void:
 		if tail_shimmer_mesh != null: tail_shimmer_mesh.visible = false
 
 
-static func _build_swept_utube_mesh(pts: Array[Vector3], radii: Array[float], segs: int) -> ArrayMesh:
-	# Sweeps a closed double-walled metal tube along the XY centerline using Godot CW winding.
+static func _position_strut(node: MeshInstance3D, a: Vector3, b: Vector3) -> void:
+	var diff: Vector3 = b - a
+	var dist: float = diff.length()
+	if dist < 0.001:
+		return
+	node.position = (a + b) * 0.5
+	var up: Vector3 = diff / dist
+	var ref: Vector3 = Vector3.FORWARD if absf(up.z) < 0.92 else Vector3.RIGHT
+	var right: Vector3 = up.cross(ref).normalized()
+	var fwd: Vector3 = right.cross(up).normalized()
+	node.basis = Basis(right, up, fwd)
+	node.scale = Vector3(1.0, dist, 1.0)
+
+
+static func _build_swept_utube_mesh(pts: Array[Vector3], radii: Array[float], segs: int, wall_t: float = 0.0) -> ArrayMesh:
+	# Sweeps a smooth double-walled metal tube along the XY centerline using Godot CW outward winding.
+	# When wall_t > 0, adds rolled open-end rim caps and an inner hollow bore sleeve!
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n_pts: int = pts.size()
@@ -682,16 +792,66 @@ static func _build_swept_utube_mesh(pts: Array[Vector3], radii: Array[float], se
 			var a1: float = float(s + 1) / float(segs) * TAU
 			var v0: float = float(s) / float(segs)
 			var v1: float = float(s + 1) / float(segs)
-			var c00: Vector3 = pts[i] + (side0 * cos(a0) + Vector3.BACK * sin(a0)) * r0
-			var c10: Vector3 = pts[i + 1] + (side1 * cos(a0) + Vector3.BACK * sin(a0)) * r1
-			var c01: Vector3 = pts[i] + (side0 * cos(a1) + Vector3.BACK * sin(a1)) * r0
-			var c11: Vector3 = pts[i + 1] + (side1 * cos(a1) + Vector3.BACK * sin(a1)) * r1
+			var d00: Vector3 = side0 * cos(a0) + Vector3.BACK * sin(a0)
+			var d10: Vector3 = side1 * cos(a0) + Vector3.BACK * sin(a0)
+			var d01: Vector3 = side0 * cos(a1) + Vector3.BACK * sin(a1)
+			var d11: Vector3 = side1 * cos(a1) + Vector3.BACK * sin(a1)
+			var c00: Vector3 = pts[i] + d00 * r0
+			var c10: Vector3 = pts[i + 1] + d10 * r1
+			var c01: Vector3 = pts[i] + d01 * r0
+			var c11: Vector3 = pts[i + 1] + d11 * r1
 			st.set_uv(Vector2(u0, v0)); st.add_vertex(c00)
 			st.set_uv(Vector2(u1, v0)); st.add_vertex(c10)
 			st.set_uv(Vector2(u1, v1)); st.add_vertex(c11)
 			st.set_uv(Vector2(u0, v0)); st.add_vertex(c00)
 			st.set_uv(Vector2(u1, v1)); st.add_vertex(c11)
 			st.set_uv(Vector2(u0, v1)); st.add_vertex(c01)
+
+			# Inner hollow wall (opposite winding) for real cutaway & open-end thickness!
+			if wall_t > 0.0:
+				var ri0: float = maxf(0.004, r0 - wall_t)
+				var ri1: float = maxf(0.004, r1 - wall_t)
+				var k00: Vector3 = pts[i] + d00 * ri0
+				var k10: Vector3 = pts[i + 1] + d10 * ri1
+				var k01: Vector3 = pts[i] + d01 * ri0
+				var k11: Vector3 = pts[i + 1] + d11 * ri1
+				st.set_uv(Vector2(u0, v0)); st.add_vertex(k00)
+				st.set_uv(Vector2(u1, v1)); st.add_vertex(k11)
+				st.set_uv(Vector2(u1, v0)); st.add_vertex(k10)
+				st.set_uv(Vector2(u0, v0)); st.add_vertex(k00)
+				st.set_uv(Vector2(u0, v1)); st.add_vertex(k01)
+				st.set_uv(Vector2(u1, v1)); st.add_vertex(k11)
+
+	# Rolled lip annulus caps on both open ends so looking straight into nozzles shows genuine wall thickness
+	if wall_t > 0.0:
+		for end_idx: int in [0, n_pts - 1]:
+			var te: Vector3 = (pts[1] - pts[0]).normalized() if end_idx == 0 else (pts[n_pts - 1] - pts[n_pts - 2]).normalized()
+			var se: Vector3 = Vector3(-te.y, te.x, 0.0).normalized()
+			var ro: float = radii[end_idx]
+			var ri: float = maxf(0.004, ro - wall_t)
+			for s: int in range(segs):
+				var a0: float = float(s) / float(segs) * TAU
+				var a1: float = float(s + 1) / float(segs) * TAU
+				var dir0: Vector3 = se * cos(a0) + Vector3.BACK * sin(a0)
+				var dir1: Vector3 = se * cos(a1) + Vector3.BACK * sin(a1)
+				var o0: Vector3 = pts[end_idx] + dir0 * ro
+				var o1: Vector3 = pts[end_idx] + dir1 * ro
+				var i0: Vector3 = pts[end_idx] + dir0 * ri
+				var i1: Vector3 = pts[end_idx] + dir1 * ri
+				if end_idx == 0:
+					st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(o0)
+					st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(o1)
+					st.set_uv(Vector2(0.02, 1.0)); st.add_vertex(i1)
+					st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(o0)
+					st.set_uv(Vector2(0.02, 1.0)); st.add_vertex(i1)
+					st.set_uv(Vector2(0.02, 0.0)); st.add_vertex(i0)
+				else:
+					st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(o0)
+					st.set_uv(Vector2(0.98, 1.0)); st.add_vertex(i1)
+					st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(o1)
+					st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(o0)
+					st.set_uv(Vector2(0.98, 0.0)); st.add_vertex(i0)
+					st.set_uv(Vector2(0.98, 1.0)); st.add_vertex(i1)
 	st.generate_normals()
 	return st.commit()
 
@@ -703,8 +863,8 @@ static func _build_cutaway_ribbon_mesh(pts: Array[Vector3], radii: Array[float])
 	for i: int in range(n_pts - 1):
 		var t0: Vector3 = (pts[mini(i + 1, n_pts - 1)] - pts[maxi(i - 1, 0)]).normalized()
 		var t1: Vector3 = (pts[mini(i + 2, n_pts - 1)] - pts[i]).normalized()
-		var n0: Vector3 = Vector3(-t0.y, t0.x, 0.0).normalized() * (radii[i] * 0.90)
-		var n1: Vector3 = Vector3(-t1.y, t1.x, 0.0).normalized() * (radii[i + 1] * 0.90)
+		var n0: Vector3 = Vector3(-t0.y, t0.x, 0.0).normalized() * maxf(0.006, radii[i] - 0.0045)
+		var n1: Vector3 = Vector3(-t1.y, t1.x, 0.0).normalized() * maxf(0.006, radii[i + 1] - 0.0045)
 		var u0: float = float(i) / float(n_pts - 1)
 		var u1: float = float(i + 1) / float(n_pts - 1)
 		var p00: Vector3 = pts[i] - n0 + Vector3(0.0, 0.0, 0.002)

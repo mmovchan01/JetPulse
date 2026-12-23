@@ -240,19 +240,41 @@ func _set_stand_collision_enabled(root_node: Node, enabled: bool) -> void:
 func _spawn_utube_parts() -> void:
 	var norm_tex: ImageTexture = ProceduralTextures.make_brushed_metal_normal(128)
 	var scratch_tex: ImageTexture = ProceduralTextures.make_scratch_roughness(256)
-	# Miniature curved U-tube sample sections (not plain cylinders!) + brass collar flanges
+	# Miniature Lockwood-Hiller spare models matching the real barrel + tight U-bend + long tailpipe!
 	var mini_pts: Array[Vector3] = []
 	var mini_rads: Array[float] = []
-	for i: int in range(19):
-		var a: float = lerpf(-PI * 0.5, PI * 0.5, float(i) / 18.0)
-		mini_pts.append(Vector3(cos(a) * 0.036 - 0.015, sin(a) * 0.044 + 0.008, 0.0))
-		mini_rads.append(0.013 + 0.005 * sin(float(i) / 18.0 * PI))
-	var mini_u_mesh: ArrayMesh = UTubeVisual._build_swept_utube_mesh(mini_pts, mini_rads, 14)
+	var mn: int = 36
+	for i: int in range(mn + 1):
+		var s: float = float(i) / float(mn)
+		var p: Vector3 = Vector3.ZERO
+		if s < 0.44:
+			p = Vector3(lerpf(0.048, -0.022, s / 0.44), 0.020, 0.0)
+		elif s <= 0.60:
+			var a: float = lerpf(PI * 0.5, PI * 1.5, (s - 0.44) / 0.16)
+			p = Vector3(-0.022 + cos(a) * 0.020, sin(a) * 0.020, 0.0)
+		else:
+			p = Vector3(lerpf(-0.022, 0.068, (s - 0.60) / 0.40), -0.020, 0.0)
+		mini_pts.append(p)
+		var mr: float = 0.0085
+		if s < 0.06:
+			mr = 0.0115
+		elif s < 0.16:
+			mr = 0.0075
+		elif s < 0.36:
+			mr = 0.0145
+		elif s < 0.44:
+			mr = lerpf(0.0145, 0.0075, (s - 0.36) / 0.08)
+		elif s < 0.60:
+			mr = 0.0075
+		else:
+			mr = lerpf(0.0075, 0.0098, (s - 0.60) / 0.40)
+		mini_rads.append(mr)
+	var mini_u_mesh: ArrayMesh = UTubeVisual._build_swept_utube_mesh(mini_pts, mini_rads, 18, 0.0014)
 
 	var mat_specs: Array[Dictionary] = [
-		{"id": "ut_ss", "name": "U-труба: нержавейка (~920 °C)", "preset": UTubeParams.MaterialType.STAINLESS_STEEL, "x": -0.82, "col": Color(0.76, 0.78, 0.82), "rough": 0.24},
-		{"id": "ut_ms", "name": "U-труба: констр. сталь (~590 °C)", "preset": UTubeParams.MaterialType.MILD_STEEL, "x": -0.66, "col": Color(0.46, 0.43, 0.40), "rough": 0.40},
-		{"id": "ut_al", "name": "U-труба: тонкий Al (~410 °C)", "preset": UTubeParams.MaterialType.THIN_ALUMINUM, "x": -0.50, "col": Color(0.86, 0.89, 0.94), "rough": 0.20},
+		{"id": "ut_ss", "name": "U-труба: нержавейка (~920 °C)", "preset": UTubeParams.MaterialType.STAINLESS_STEEL, "x": -0.82, "col": Color(0.28, 0.30, 0.34), "rough": 0.24},
+		{"id": "ut_ms", "name": "U-труба: констр. сталь (~590 °C)", "preset": UTubeParams.MaterialType.MILD_STEEL, "x": -0.66, "col": Color(0.18, 0.18, 0.20), "rough": 0.38},
+		{"id": "ut_al", "name": "U-труба: тонкий Al (~410 °C)", "preset": UTubeParams.MaterialType.THIN_ALUMINUM, "x": -0.50, "col": Color(0.76, 0.79, 0.84), "rough": 0.20},
 	]
 	for ms: Dictionary in mat_specs:
 		var part: LoosePart = LoosePart.new()
@@ -261,21 +283,20 @@ func _spawn_utube_parts() -> void:
 		mat.metallic = 0.92; mat.roughness = float(ms["rough"])
 		mat.normal_enabled = true; mat.normal_texture = norm_tex; mat.normal_scale = 0.45
 		mat.roughness_texture = scratch_tex
-		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(ms["x"]), WorkshopBuilder.BENCH_TOP_Y + 0.052, WorkshopBuilder.BENCH_POS.z + 0.12)
-		part.setup(str(ms["id"]), str(ms["name"]), "utube_material", int(ms["preset"]), mini_u_mesh, mat, pos, 0.105)
-		part.rotation_degrees = Vector3(0.0, 26.0, 0.0)
+		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(ms["x"]), WorkshopBuilder.BENCH_TOP_Y + 0.032, WorkshopBuilder.BENCH_POS.z + 0.12)
+		part.setup(str(ms["id"]), str(ms["name"]), "utube_material", int(ms["preset"]), mini_u_mesh, mat, pos, 0.066)
+		part.rotation_degrees = Vector3(0.0, 32.0, 0.0)
 		part.home_rotation = part.rotation
-		# Add brass end-flange collars to spare mini U-tube
-		var fl_mat: StandardMaterial3D = StandardMaterial3D.new()
-		fl_mat.albedo_color = Color(0.86, 0.66, 0.24); fl_mat.metallic = 0.94; fl_mat.roughness = 0.22
-		for fy: float in [-0.036, 0.052]:
-			var collar: MeshInstance3D = MeshInstance3D.new()
-			var ct: TorusMesh = TorusMesh.new()
-			ct.inner_radius = 0.011; ct.outer_radius = 0.016
-			collar.mesh = ct; collar.material_override = fl_mat
-			collar.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-			collar.position = Vector3(-0.015, fy, 0.0)
-			part.add_child(collar)
+		# Mini welded gusset web between upper barrel and lower tailpipe
+		var gw: MeshInstance3D = MeshInstance3D.new()
+		var gbm: BoxMesh = BoxMesh.new()
+		gbm.size = Vector3(0.034, 0.024, 0.005)
+		gw.mesh = gbm
+		var gw_mat: StandardMaterial3D = StandardMaterial3D.new()
+		gw_mat.albedo_color = Color(0.16, 0.17, 0.19); gw_mat.metallic = 0.86; gw_mat.roughness = 0.38
+		gw.material_override = gw_mat
+		gw.position = Vector3(0.012, -0.002, 0.0)
+		part.add_child(gw)
 		part.visible = false
 		part.set_collision_layer_value(2, false)
 		add_child(part)
