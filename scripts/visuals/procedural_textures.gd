@@ -1,9 +1,34 @@
 class_name ProceduralTextures
 extends RefCounted
 
-## Fast pure-GDScript procedural PBR texture generator (albedo + normal + roughness),
-## equirectangular workshop IBL sky panorama, schematic chalkboard, and CRT oscilloscope screen.
-## Uses PackedByteArray for crisp high-contrast output with near-instant startup.
+## High-resolution seamless PBR texture loader backed by pre-baked 1024-class PNG assets
+## in res://assets/textures/, with pure-GDScript fallback for procedural-only helpers
+## (sky panorama, analog dial, contact shadow, water droplets, notebook).
+
+static var _tex_cache: Dictionary = {}
+
+
+static func load_asset(filename: String) -> ImageTexture:
+	if _tex_cache.has(filename):
+		return _tex_cache[filename]
+	var res_path: String = "res://assets/textures/" + filename
+	var tex: ImageTexture = null
+	var abs_path: String = ProjectSettings.globalize_path(res_path)
+	if FileAccess.file_exists(abs_path):
+		var img: Image = Image.load_from_file(abs_path)
+		if img != null and not img.is_empty():
+			img.generate_mipmaps()
+			tex = ImageTexture.create_from_image(img)
+	elif ResourceLoader.exists(res_path):
+		var r: Resource = load(res_path)
+		if r is Texture2D:
+			var img2: Image = (r as Texture2D).get_image()
+			if img2 != null and not img2.is_empty():
+				img2.generate_mipmaps()
+				tex = ImageTexture.create_from_image(img2)
+	if tex != null:
+		_tex_cache[filename] = tex
+	return tex
 
 
 static func _hash2(ix: int, iy: int, seed_val: int) -> float:
@@ -71,6 +96,11 @@ static func _gray_to_tex(vals: PackedFloat32Array, size: int) -> ImageTexture:
 
 
 static func make_wood_pbr(size: int = 256, seed_val: int = 101) -> Dictionary:
+	var alb_a: ImageTexture = load_asset("wood_albedo.png")
+	var nrm_a: ImageTexture = load_asset("wood_normal.png")
+	var rgh_a: ImageTexture = load_asset("wood_rough.png")
+	if alb_a != null and nrm_a != null and rgh_a != null:
+		return {"albedo": alb_a, "normal": nrm_a, "roughness": rgh_a}
 	# Warm honey-walnut 4-plank butcher block with warp rings, knots, dark gaps & oil sheen
 	var alb: PackedByteArray = PackedByteArray()
 	alb.resize(size * size * 3)
@@ -128,6 +158,11 @@ static func make_wood_pbr(size: int = 256, seed_val: int = 101) -> Dictionary:
 
 
 static func make_concrete_pbr(size: int = 256, seed_val: int = 202) -> Dictionary:
+	var alb_a: ImageTexture = load_asset("concrete_albedo.png")
+	var nrm_a: ImageTexture = load_asset("concrete_normal.png")
+	var rgh_a: ImageTexture = load_asset("concrete_rough.png")
+	if alb_a != null and nrm_a != null and rgh_a != null:
+		return {"albedo": alb_a, "normal": nrm_a, "roughness": rgh_a}
 	var alb: PackedByteArray = PackedByteArray()
 	alb.resize(size * size * 3)
 	var heights: PackedFloat32Array = PackedFloat32Array()
@@ -248,6 +283,11 @@ static func make_wall_pbr(size: int = 256, seed_val: int = 303) -> Dictionary:
 
 
 static func make_brick_pbr(size: int = 256, seed_val: int = 404) -> Dictionary:
+	var alb_a: ImageTexture = load_asset("brick_albedo.png")
+	var nrm_a: ImageTexture = load_asset("brick_normal.png")
+	var rgh_a: ImageTexture = load_asset("brick_rough.png")
+	if alb_a != null and nrm_a != null and rgh_a != null:
+		return {"albedo": alb_a, "normal": nrm_a, "roughness": rgh_a}
 	# Warm weathered terracotta red brick wall (matches right wall in reference!)
 	var alb: PackedByteArray = PackedByteArray()
 	alb.resize(size * size * 3)
@@ -301,6 +341,10 @@ static func make_brick_pbr(size: int = 256, seed_val: int = 404) -> Dictionary:
 
 
 static func make_pegboard_pbr(size: int = 128) -> Dictionary:
+	var alb_a: ImageTexture = load_asset("pegboard_albedo.png")
+	var nrm_a: ImageTexture = load_asset("pegboard_normal.png")
+	if alb_a != null and nrm_a != null:
+		return {"albedo": alb_a, "normal": nrm_a}
 	# Tactile kraft-tan masonite pegboard (#9c7a52) with sunlit lower-rim bevel around dark recessed holes
 	var alb: PackedByteArray = PackedByteArray()
 	alb.resize(size * size * 3)
@@ -344,6 +388,9 @@ static func make_pegboard_pbr(size: int = 128) -> Dictionary:
 
 
 static func make_scratch_roughness(size: int = 256, seed_val: int = 444) -> ImageTexture:
+	var tex: ImageTexture = load_asset("metal_scratch_rough.png")
+	if tex != null:
+		return tex
 	# Anisotropic micro-scratches & oily smudges — kills flat CGI look on steel/brass/aluminum!
 	var vals: PackedFloat32Array = PackedFloat32Array()
 	vals.resize(size * size)
@@ -372,7 +419,10 @@ static func make_scratch_roughness(size: int = 256, seed_val: int = 444) -> Imag
 
 
 static func make_ceramic_tile_pbr(size: int = 256, seed_val: int = 515) -> Dictionary:
-	# Off-white heat-resistant speckled ceramic square tile under the jam jar (reference hero detail!)
+	var alb: ImageTexture = load_asset("tile_albedo.png")
+	var nrm: ImageTexture = load_asset("tile_normal.png")
+	if alb != null and nrm != null:
+		return {"albedo": alb, "normal": nrm}
 	var alb: PackedByteArray = PackedByteArray()
 	alb.resize(size * size * 3)
 	var heights: PackedFloat32Array = PackedFloat32Array()
@@ -431,6 +481,9 @@ static func smoothstep_f(e0: float, e1: float, x: float) -> float:
 
 
 static func make_ruler_texture(w: int = 512, h: int = 48) -> ImageTexture:
+	var tex: ImageTexture = load_asset("ruler_30cm.png")
+	if tex != null:
+		return tex
 	var img: Image = Image.create(w, h, false, Image.FORMAT_RGB8)
 	for y: int in range(h):
 		for x: int in range(w):
@@ -474,6 +527,9 @@ static func make_notebook_texture(w: int = 192, h: int = 256) -> ImageTexture:
 
 
 static func make_jam_label_texture(w: int = 128, h: int = 96) -> ImageTexture:
+	var tex: ImageTexture = load_asset("jam_label.png")
+	if tex != null:
+		return tex
 	var img: Image = Image.create(w, h, false, Image.FORMAT_RGB8)
 	for y: int in range(h):
 		for x: int in range(w):
@@ -514,6 +570,9 @@ static func make_droplet_texture(size: int = 128) -> ImageTexture:
 
 
 static func make_green_mat_texture(size: int = 256) -> ImageTexture:
+	var tex: ImageTexture = load_asset("green_mat_albedo.png")
+	if tex != null:
+		return tex
 	# Matte green craft/cutting mat with crisp pale alignment markings & target circle
 	var img: Image = Image.create(size, size, false, Image.FORMAT_RGB8)
 	for y: int in range(size):
@@ -588,6 +647,9 @@ static func make_reagent_label_texture(stripe_col: Color, w: int = 128, h: int =
 
 
 static func make_calendar_texture(w: int = 128, h: int = 160) -> ImageTexture:
+	var tex: ImageTexture = load_asset("calendar.png")
+	if tex != null:
+		return tex
 	# Classic red-header Russian garage wall calendar («НОЯБРЬ» prop from reference!)
 	var img: Image = Image.create(w, h, false, Image.FORMAT_RGB8)
 	for y: int in range(h):
@@ -650,6 +712,9 @@ static func make_test_mat_pbr(size: int = 256) -> Dictionary:
 
 
 static func make_brushed_metal_normal(size: int = 128) -> ImageTexture:
+	var tex: ImageTexture = load_asset("metal_brushed_normal.png")
+	if tex != null:
+		return tex
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(size * size)
 	for y: int in range(size):
@@ -695,6 +760,9 @@ static func make_workshop_sky_texture(w: int = 256, h: int = 128) -> ImageTextur
 
 
 static func make_crt_oscilloscope_texture(w: int = 256, h: int = 160) -> ImageTexture:
+	var tex: ImageTexture = load_asset("crt_oscilloscope.png")
+	if tex != null:
+		return tex
 	var img: Image = Image.create(w, h, false, Image.FORMAT_RGB8)
 	for y: int in range(h):
 		for x: int in range(w):
@@ -726,6 +794,9 @@ static func make_crt_oscilloscope_texture(w: int = 256, h: int = 160) -> ImageTe
 
 
 static func make_schematic_board_texture(w: int = 256, h: int = 160) -> ImageTexture:
+	var tex: ImageTexture = load_asset("schematic_poster.png")
+	if tex != null:
+		return tex
 	# Aged vintage cream engineering poster («ПУЛЬСИРУЮЩИЙ ВРД» look from reference!)
 	var img: Image = Image.create(w, h, false, Image.FORMAT_RGB8)
 	for y: int in range(h):
@@ -766,6 +837,9 @@ static func make_schematic_board_texture(w: int = 256, h: int = 160) -> ImageTex
 
 
 static func make_can_band_texture(base_col: Color, accent_col: Color, w: int = 256, h: int = 128) -> ImageTexture:
+	var tex: ImageTexture = load_asset("can_al.png" if accent_col.b > accent_col.r else "can_steel.png")
+	if tex != null:
+		return tex
 	var img: Image = Image.create(w, h, false, Image.FORMAT_RGB8)
 	for y: int in range(h):
 		var v: float = float(y) / float(h)

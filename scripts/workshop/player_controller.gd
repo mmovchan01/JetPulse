@@ -360,10 +360,15 @@ func _update_look_ray() -> void:
 				current_target_node = node
 				if node is LoosePart:
 					new_hover = node
-				if held_part != null and node.has_meta("interact_id") and str(node.get_meta("interact_id")) == "stand_mount":
-					current_prompt_ru = "Установить «%s» на стенд" % held_part.display_name_ru
+				if held_part != null:
+					if node.has_meta("interact_id") and str(node.get_meta("interact_id")) == "stand_mount":
+						current_prompt_ru = "Установить «%s» на стенд  ·  [G] Вернуть" % held_part.display_name_ru
+					else:
+						current_prompt_ru = "[ЛКМ / F / G] Поставить «%s» обратно" % held_part.display_name_ru
 				elif node.has_meta("prompt_ru"):
 					current_prompt_ru = str(node.get_meta("prompt_ru"))
+		elif held_part != null:
+			current_prompt_ru = "[ЛКМ / F / G] Поставить «%s» обратно" % held_part.display_name_ru
 
 	if new_hover != _hovered_part:
 		if _hovered_part != null:
@@ -374,8 +379,13 @@ func _update_look_ray() -> void:
 
 
 func _try_interact() -> void:
-	if held_part != null and current_target_node != null and current_target_node.has_meta("interact_id") and str(current_target_node.get_meta("interact_id")) == "stand_mount":
-		part_swap_requested.emit(held_part)
+	if held_part != null:
+		if current_target_node != null and current_target_node.has_meta("interact_id") and str(current_target_node.get_meta("interact_id")) == "stand_mount":
+			part_swap_requested.emit(held_part)
+			held_part.reset_home()
+			held_part = null
+			return
+		# Clicking anywhere else while holding puts the part cleanly right back on its bench slot!
 		held_part.reset_home()
 		held_part = null
 		return
@@ -397,17 +407,27 @@ func _try_pickup_or_place() -> void:
 			return
 		var origin: Vector3 = camera.global_position
 		var fwd: Vector3 = -camera.global_transform.basis.z
-		var drop_pos: Vector3 = origin + fwd * 0.65
 		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+		var placed: bool = false
 		if space != null:
-			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(origin, drop_pos)
+			var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(origin, origin + fwd * 2.4)
+			q.collision_mask = 1
 			q.exclude = [get_rid(), held_part.get_rid()]
 			var hit: Dictionary = space.intersect_ray(q)
 			if not hit.is_empty():
-				var hp: Vector3 = hit.get("position", drop_pos)
-				drop_pos = hp - fwd * 0.08
-		held_part.set_held(false)
-		held_part.global_position = drop_pos
+				var hp: Vector3 = hit.get("position", held_part.home_position)
+				var hn: Vector3 = hit.get("normal", Vector3.ZERO)
+				# Flat tabletop inside bench bounds & away from home slot -> set neatly on tabletop; otherwise snap straight back home!
+				var on_bench_top: bool = hn.y > 0.72 and hp.y >= WorkshopBuilder.BENCH_TOP_Y - 0.02 and hp.y <= WorkshopBuilder.BENCH_TOP_Y + 0.06
+				var far_from_home: bool = Vector2(hp.x - held_part.home_position.x, hp.z - held_part.home_position.z).length() > 0.36
+				if on_bench_top and far_from_home:
+					held_part.set_held(false)
+					held_part.global_position = Vector3(hp.x, hp.y + held_part.col_height_val * 0.5 + 0.002, hp.z)
+					held_part.rotation = held_part.home_rotation
+					held_part.freeze = true
+					placed = true
+		if not placed:
+			held_part.reset_home()
 		held_part = null
 		return
 

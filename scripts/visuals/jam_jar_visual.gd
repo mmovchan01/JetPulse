@@ -138,8 +138,9 @@ func _build_stand() -> void:
 	tile_mat.albedo_texture = tile_pbr["albedo"]
 	tile_mat.normal_enabled = true
 	tile_mat.normal_texture = tile_pbr["normal"]
-	tile_mat.normal_scale = 0.35
-	tile_mat.roughness = 0.62
+	tile_mat.normal_scale = 0.45
+	tile_mat.roughness = 0.68
+	tile_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	var tile_mi: MeshInstance3D = MeshInstance3D.new()
 	var tlm: BoxMesh = BoxMesh.new()
 	tlm.size = Vector3(0.42, 0.014, 0.34)

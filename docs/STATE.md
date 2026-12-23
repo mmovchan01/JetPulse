@@ -130,3 +130,19 @@
 - **Glass clarity & slate ceramic tile (`shaders/glass_vessel.gdshader`, `shaders/pulse_flame.gdshader`, `scripts/visuals/jam_jar_visual.gd`, `scripts/visuals/procedural_textures.gd`)**: toned down glass alpha/clearcoat, flame alpha cap (`0.64`), and `flame_light` energy (`0.04 + 0.11 * pulse_wave`) to stop lightbulb white blowout; darkened ceramic tile PBR to matte slate-stone (`0.39, 0.40, 0.41`).
 - **Bench plaques completely clear of ceramic tile (`scripts/visuals/jam_jar_visual.gd`)**: moved `ИСКРА` `(-0.24, 0.018, 0.220)`, `СТЕНД`/`ГОТОВ` `(0, 0.018, 0.236)`, `ТОПЛИВО %` `(0.24, 0.018, 0.220)` fully in front of the `z = 0.17` tile edge.
 - **Copper coil & pendant lamp (`scripts/workshop/workshop_builder.gd`)**: moved hanging 6-loop copper coil from off-board brick wall (`x=-1.46`) cleanly onto the kraft pegboard (`x=-0.44, y=1.66, z=-2.34`); raised pendant lamp (`2.26 → 2.40`) to prevent clipped white oval above the welcome modal.
+
+## 1024-class PBR Textures, Prop Detail Overhaul & Return-to-Bench Fix (after `image-7.png`)
+- **Pre-baked seamless PBR texture suite (`assets/textures/`, 27 PNGs, 12.2 MB total)** loaded instantly via cached `ProceduralTextures.load_asset()` with mipmaps + `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC` (eliminating 256×256 CPU-fallback blur):
+  - `wood_{albedo,normal,rough}.png` (`1024×512`): 4-plank honey-walnut butcher block w/ warped annual rings, knots, oil stains & scratches matching `8-bit-ml-engineer-simulator` (`woodTex()`).
+  - `concrete_{albedo,normal,rough}.png` (`1024×1024`): fine mineral aggregate, oil puddles, expansion seams & jagged dark cracks.
+  - `brick_{albedo,normal,rough}.png` (`1024×1024`, `uv1_scale=(5.0, 2.2)`): 10-course weathered mottled brickwork w/ gritty recessed mortar & efflorescence.
+  - `pegboard_{albedo,normal}.png` (`512×512`, `uv1_scale=(4.5, 2.2)`), `tile_{albedo,normal}.png` (`512×512`), `metal_scratch_rough.png` & `metal_brushed_normal.png` (`512×512`), `green_mat_albedo.png` (`1024×768`).
+  - High-DPI anti-aliased Cyrillic decals (`DejaVuSans-Bold`): `crt_oscilloscope.png` (`512×320`), `extinguisher_label.png` (`512×320`), `reagent_{ethanol,acetone,kerosene}.png` (`384×256`), `jam_label.png` (`512×320`), `ruler_30cm.png` (`1024×96`), `calendar.png` (`512×640`), `schematic_poster.png` (`768×512`), `can_{al,steel}.png` (`512×256`).
+- **Prop detail upgrade (`scripts/workshop/workshop_builder.gd`)**:
+  - `ОП-4` extinguisher: curved cylindrical wrapped label (`extinguisher_label.png`, zero flat sticker box), brass valve collar, pressure gauge dial, bottom rubber torus rim, tapered nozzle horn.
+  - CRT oscilloscope: rubber feet, top chrome carrying handle w/ stanchions, recessed aluminum faceplate, 4-piece deep hood bezel, side louver vents, green pilot LED, 2 BNC jacks, 6 dual-tier knurled knobs.
+  - Drawer pulls replaced w/ machined brass cup pulls; reagent tray uses 3 crisp labeled Cyrillic bottles (`ЭТАНОЛ`, `АЦЕТОН`, `КЕРОСИН`).
+- **Return-to-bench fix (`scripts/workshop/loose_part.gd`, `scripts/workshop/player_controller.gd`)**:
+  - Subtle glowing amber home-slot guide ring appears on the bench whenever a part is picked up.
+  - `F`/`LMB` outside `stand_mount` returns the held part straight back onto its exact home slot; `G` snaps back home if near home or aimed off the tabletop/floor (zero mid-air floating or floor drops).
+- *(Also note: the 3 additional tiny zips in Drive folder `1dWflCkPUYeZqNN070OHn8YG1fgjehOuC` were inspected alongside `8-bit-ml-engineer-simulator.zip`, and `google_drive/` + `/tmp/drv_inspect` were removed.)*
