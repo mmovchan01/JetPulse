@@ -207,3 +207,13 @@
 - **Windows verified (`2644260`)**: `test_runner.gd` **115/115 passed (0 failed, 0 errors!)** — Stage 0: `23/23`, Level 1: `55/55`, Level 2: `37/37`.
 - **Visual inspection (`stage3_01..06-2/3.png`; `stage3_07..09` still clipped by 20-image upload batch containing old `stage1`/`stage2` shots)**: New Lockwood-Hiller barrel combustor, bellmouth flare, tight U-bend, weld collars, extended tailpipe, miniature spare models, toast clearance, and `no_depth_test` Russian tags (`Выхлопная труба`) ALL visually confirmed sharp!
 - **Polish fixes applied**: routed both the red HV spark wire and copper fuel line cleanly **behind** the U-tube (`z = -0.045..-0.065`) so zero cables cross the barrel/cutaway; slimmed & recessed the inter-leg gusset strap (`z = -0.012`); nudged gunmetal stainless albedo slightly brighter (`0.38, 0.40, 0.44`) for crisp specular catch; nudged `intake_flame_mesh` forward `+0.011 m` and label offsets clear of the spark plug tip.
+
+### Stage 3 Complete Visual Verification (`90e784f`, ALL 9 PNGs reviewed!) & Debrief Fix
+- **All 9 Stage 3 screenshots inspected (`stage3_01..09`)**:
+  - `stage3_01_l1_regression`: Level 1 glass jar & opaque brass lid/throat verified clean.
+  - `stage3_02..03`: Authentic Lockwood-Hiller barrel combustor, bellmouth intake, tight heat-blued 180° elbow, extended tailpipe, weld collars, rear-routed HV wire (no cables blocking barrel!), miniature spares, dual-end ignition (`127 Гц / 34.2 гс / -9.43 кПа`).
+  - `stage3_04` & `06`: Clean `λ/2` standing wave cutaway (`0.85 м: 171 Гц / 108.0 гс / +8.45 кПа`), `1/100×` strobe cursor at `90°`, zero toast/legend overlap, full crisp `Выхлопная труба` label.
+  - `stage3_05`: Crouched open-end view clearly shows double-walled hollow rims and pulsating twin exhaust plumes discharging into open air.
+  - `stage3_07`: Long `1.55 м` tube stretched past ruler drops frequency to `102 Гц` (`+67.8 %` shift!), cool blue `-ΔP` suction phase spans channel, mission `Длина задаёт тон` checked ✓.
+  - `stage3_08`: Purple/violet heat-temper oxidation on thin Al overheat (`234 °C` cooling from `410 °C`) + honest jar-vs-tube debrief card — **caught `«Понятно»` button sliding behind bottom dock** because `grow_vertical` defaulted downward past `202 px`. **Fixed** with `grow_vertical = GROW_DIRECTION_BEGIN`, `offset_right = 490`, `offset_top = -320`, pinned `offset_bottom = -74`.
+  - `stage3_09`: Clean `Уровень 2 завершён` modal (`109.0 гс`, `87–173 Гц`, `410 °C`, `67.8 %` shift, Level 3 unlocked, honest 1D-model caveat).

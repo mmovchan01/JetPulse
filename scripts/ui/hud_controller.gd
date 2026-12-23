@@ -1099,9 +1099,10 @@ func _build_hud() -> void:
 	_debrief_panel.anchor_top = 1.0
 	_debrief_panel.anchor_bottom = 1.0
 	_debrief_panel.offset_left = 18.0
-	_debrief_panel.offset_right = 468.0
-	_debrief_panel.offset_top = -276.0
+	_debrief_panel.offset_right = 490.0
+	_debrief_panel.offset_top = -320.0
 	_debrief_panel.offset_bottom = -74.0
+	_debrief_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_debrief_panel.visible = false
 	var dv: VBoxContainer = VBoxContainer.new()
 	dv.add_theme_constant_override("separation", 8)
