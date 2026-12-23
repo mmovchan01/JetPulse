@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx;
+render_mode depth_draw_opaque, cull_disabled, specular_schlick_ggx;
 
 // Opaque brushed metal with lathe streaks, diagonal handling scratches, clearcoat sheen,
 // mottled oxidation patina, soot buildup near exhaust lip, axial heat-temper bands,
@@ -93,7 +93,6 @@ void fragment() {
 		SPECULAR = 0.35;
 		CLEARCOAT = 0.0;
 		EMISSION = vec3(0.18, 0.04, 0.02);
-		ALPHA = 1.0;
 	} else {
 		ALBEDO = final_col;
 		METALLIC = (!is_inner) ? clamp(0.95 - soot_amt * 0.80 - oxide_scale * 0.55, 0.08, 0.97) : 0.72;
@@ -102,6 +101,5 @@ void fragment() {
 		CLEARCOAT = (!is_inner) ? clamp((1.0 - soot_amt - oxide_scale * 0.6) * 0.48, 0.0, 0.52) : 0.0;
 		CLEARCOAT_ROUGHNESS = 0.20;
 		EMISSION = (!is_inner) ? glow : glow * 0.55;
-		ALPHA = 1.0;
 	}
 }

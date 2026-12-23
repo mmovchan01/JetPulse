@@ -182,3 +182,7 @@
 ## Guided Diegetic Highlights & Floating Tags (replaces flat mat plaques)
 - Verified `bf1e760` screenshots (`stage2_05..08-2.png`, `stage2_02..04-2.png`): «Понятно» button cleanly clears the bottom dock, oscilloscope axes and `90°` cursor are razor-sharp.
 - Replaced flat tilted `ИСКРА` / `ГОТОВ` / `ТОПЛИВО` mat labels with clean, state-driven **floating billboard tags + gentle pulsing emissive highlights** directly on the next interactive object (`stand_mount`, fuel `valve_wheel`, `ign_box`) and on crosshair hover; all callouts hide automatically while the engine runs so the workbench stays spotless.
+
+## Metal Opaque Depth Bug Fix (`image-8.png`)
+- Root cause: `shaders/metal_heat.gdshader` had `blend_mix` and assigned `ALPHA = 1.0;`, which forced Godot 4 Forward+ to route the metal lid, exhaust throat, and metal cans into the **transparent pass** where `depth_draw_opaque` writes **zero depth**. As a result, inner bore triangles emitted last in `build_flanged_lid_mesh()` / `_build_flared_throat_mesh()` painted right over the front outer metal wall — looking like an X-ray cutaway even with `РАЗРЕЗ` OFF.
+- Fix: dropped `blend_mix` and removed both `ALPHA = 1.0;` writes in `shaders/metal_heat.gdshader` so it renders in the true opaque depth-tested pass (preserving `discard;` for real cutaway mode).
