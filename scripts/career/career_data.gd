@@ -5,7 +5,7 @@ extends RefCounted
 ## failure explanations, achievements, and engineering glossary (no DIY fabrication instructions).
 
 
-static func get_career_nodes(level1_mastered: bool) -> Array[Dictionary]:
+static func get_career_nodes(level1_mastered: bool, level2_mastered: bool = false) -> Array[Dictionary]:
 	return [
 		{
 			"id": 1,
@@ -19,24 +19,28 @@ static func get_career_nodes(level1_mastered: bool) -> Array[Dictionary]:
 		{
 			"id": 2,
 			"title": "2. Бесклапанный U-образный ПуВРД (тип Локвуда–Хиллера)",
-			"subtitle": "1D-акустические моды труб, фазировка волн давления и асимметрия каналов",
-			"unlocked": false,
-			"implemented": false,
-			"status_ru": "ЗАБЛОКИРОВАНО",
+			"subtitle": "1D-акустические моды труб (λ/2), фазировка волн давления, тяга из двух концов и предел металла",
+			"unlocked": level1_mastered,
+			"implemented": true,
+			"status_ru": "ВЫПОЛНЕНО" if level2_mastered else ("ДОСТУПНО" if level1_mastered else "ЗАБЛОКИРОВАНО"),
 			"requirement_ru": (
-				"Требуется завершить все 3 миссии Уровня 1 (Уровень 2 ещё не реализован на этом этапе)."
-				if not level1_mastered
-				else "Уровень 1 завершён, но модуль Уровня 2 пока заблокирован — он относится к следующему этапу разработки."
+				"Открыт: завершите 4 миссии U-трубы, чтобы разблокировать Уровень 3."
+				if level1_mastered
+				else "Требуется завершить все 3 миссии Уровня 1 (для тестов доступен переключатель [DEV] в меню Стенд)."
 			),
 		},
 		{
 			"id": 3,
 			"title": "3. Клапанный ПуВРД с лепестковым клапаном",
 			"subtitle": "Механический обратный клапан, FSI-колебания и усталость лепестков",
-			"unlocked": false,
+			"unlocked": level2_mastered,
 			"implemented": false,
-			"status_ru": "ЗАБЛОКИРОВАНО",
-			"requirement_ru": "Требуется завершить Уровень 2 (следующие этапы разработки).",
+			"status_ru": "ОТКРЫТО (СКОРО)" if level2_mastered else "ЗАБЛОКИРОВАНО",
+			"requirement_ru": (
+				"Разблокировано завершением Уровня 2! Модуль Уровня 3 относится к следующему этапу разработки."
+				if level2_mastered
+				else "Требуется завершить все 4 миссии Уровня 2."
+			),
 		},
 		{
 			"id": 4,
@@ -244,4 +248,92 @@ static func get_glossary_entries() -> Array[Dictionary]:
 			"term": "Образовательная граница",
 			"text": "Все размеры и объёмы являются абстрактными параметрами виртуальной модели для изучения физических принципов и опасностей, а не инструкцией по изготовлению.",
 		},
+		{
+			"term": "U-труба Локвуда–Хиллера (λ/2) против банки (Гельмгольц)",
+			"text": "В банке давление почти однородно по объёму, а частота задаётся «массой» газа в горле и «пружиной» полости. В U-образной бесклапанной трубе два открытых конца образуют узлы давления (ΔP≈0), а в изгибе формируется пучность ΔP — полуволновая стоячая волна (f ≈ c / (2·L_eff)). Обе струи направлены назад и складывают тягу. Модель является учебным 1D-приближением, а не точным инженерным расчётом.",
+		},
+	]
+
+
+static func get_utube_material_short_ru(m_type: int) -> String:
+	match m_type:
+		UTubeParams.MaterialType.STAINLESS_STEEL:
+			return "Нержавейка"
+		UTubeParams.MaterialType.MILD_STEEL:
+			return "Констр. сталь"
+		UTubeParams.MaterialType.THIN_ALUMINUM:
+			return "Тонкий Al"
+		_:
+			return "—"
+
+
+static func get_utube_length_short_ru(l_preset: int) -> String:
+	match l_preset:
+		UTubeParams.LengthPreset.SHORT:
+			return "Короткая (0.85 м)"
+		UTubeParams.LengthPreset.STANDARD:
+			return "Стандарт (1.15 м)"
+		UTubeParams.LengthPreset.LONG:
+			return "Длинная (1.55 м)"
+		_:
+			return "—"
+
+
+static func get_utube_mixture_label_ru(mix_state: int) -> String:
+	match mix_state:
+		UTubeState.MixtureState.EMPTY: return "Пусто"
+		UTubeState.MixtureState.TOO_LEAN: return "Слишком бедная"
+		UTubeState.MixtureState.IGNITABLE: return "Воспламеняемая"
+		UTubeState.MixtureState.OPTIMAL: return "Оптимальная"
+		UTubeState.MixtureState.TOO_RICH: return "Слишком богатая"
+		UTubeState.MixtureState.FLOODED: return "Залита"
+		_: return "—"
+
+
+static func get_utube_failure_text(reason: int) -> Dictionary:
+	match reason:
+		UTubeState.FailureReason.NOT_ASSEMBLED:
+			return {
+				"title": "U-стенд не собран",
+				"body": "Перед запуском установите раму крепления, U-трубу и топливно-искровой коллектор на изгибе.",
+			}
+		UTubeState.FailureReason.NO_FUEL:
+			return {
+				"title": "Топливо закончилось",
+				"body": "Резервуар пуст — выполните дозаправку в меню [Esc].",
+			}
+		UTubeState.FailureReason.LEAN_MISFIRE:
+			return {
+				"title": "Бедная смесь U-трубы (φ < 0.65)",
+				"body": "Окно запуска U-трубы уже, чем у банки: слишком мало топлива не даёт начального импульса давления для захвата стоячей волны λ/2. Увеличьте подачу до ~40–55 %.",
+			}
+		UTubeState.FailureReason.RICH_FLOOD:
+			return {
+				"title": "Залив U-трубы (φ > 2.25)",
+				"body": "Избыток топлива душит пламя и покрывает изгиб копотью. Уменьшите подачу до ~40–55 %.",
+			}
+		UTubeState.FailureReason.FLAMEOUT:
+			return {
+				"title": "Срыв пламени в U-трубе",
+				"body": "Подача или амплитуда волны давления упали ниже порога самоподдержания полуволновой пульсации.",
+			}
+		UTubeState.FailureReason.OVERHEAT:
+			return {
+				"title": "Перегрев изгиба U-трубы (сравнение с банкой)",
+				"body": "Максимум температуры возникает в изгибе камеры сгорания, пока впускная ветвь остаётся заметно холоднее. В отличие от хрупкого стекла банки (термошок), металл теряет прочность при перегреве (тонкий алюминий ~410 °C, конструкционная сталь ~590 °C, нержавейка ~920 °C).\n\nЧестное ограничение: это учебная 1D-модель с упрощённым тепловыделением, а не точный инженерный расчёт реального двигателя.",
+			}
+		UTubeState.FailureReason.ACOUSTIC_STALL:
+			return {
+				"title": "Акустический срыв стоячей волны",
+				"body": "Дисбаланс сечений впуска/выхлопа или малая подача нарушили фазировку волн давления между двумя открытыми концами (узел ΔP ↔ пучность в изгибе). В отличие от банки, здесь критична полная длина и асимметрия каналов!\n\nЧестное ограничение: это качественная 1D-модель, а не точный расчёт.",
+			}
+		_:
+			return {"title": "", "body": ""}
+
+
+static func get_utube_achievements_catalog() -> Array[Dictionary]:
+	return [
+		{"id": "ach_l2_standing_wave", "title": "Очевидец стоячей волны", "desc": "Увидеть пучность и узлы λ/2 в разрезе U-трубы."},
+		{"id": "ach_l2_length_tuner", "title": "Акустический настройщик", "desc": "Получить сдвиг частоты ≥ 25 % сменой длины трубы."},
+		{"id": "ach_l2_dual_thrust", "title": "Два реактивных сопла", "desc": "Удержать суммарную тягу обоих концов ≥ 35 гс в течение 3 с."},
 	]

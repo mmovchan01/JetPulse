@@ -175,3 +175,85 @@ func synthesize(s: JamJarState, time_scale: float, paused: bool) -> void:
 
 		out = clampf(out * mute_gain, -0.95, 0.95)
 		_playback.push_frame(Vector2(out, out))
+
+
+func reset_utube_counters(s: UTubeState) -> void:
+	_last_misfire_cnt = s.misfire_event_counter
+	_last_overheat_cnt = s.overheat_event_counter
+	_bp_y1 = 0.0; _bp_y2 = 0.0; _bp_x1 = 0.0; _bp_x2 = 0.0
+
+
+func synthesize_utube(s: UTubeState, time_scale: float, paused: bool) -> void:
+	if not _active or _playback == null:
+		return
+
+	if s.overheat_event_counter > _last_overheat_cnt:
+		_last_overheat_cnt = s.overheat_event_counter
+		_overheat_env = 0.95
+	if s.misfire_event_counter > _last_misfire_cnt:
+		_last_misfire_cnt = s.misfire_event_counter
+		_misfire_env = 0.90
+		_misfire_is_rich = s.equivalence_ratio > 2.25
+
+	var frames: int = _playback.get_frames_available()
+	if frames <= 0:
+		return
+
+	var mute_gain: float = 0.0 if paused else volume
+	var slow_pitch: float = clampf(time_scale, 0.16, 1.0)
+	if time_scale < 0.05:
+		mute_gain *= 0.28
+
+	# Deeper hollow organ-pipe roar driven by live half-wave U-tube frequency (f ~ 100-175 Hz!)
+	var base_hz: float = s.pulse_freq_hz if s.pulse_freq_hz > 25.0 else s.theoretical_freq_hz
+	var freq: float = clampf(base_hz, 40.0, 320.0) * slow_pitch
+	var running_amp: float = clampf(s.combustion_intensity * 0.92, 0.0, 1.0) if s.running else 0.0
+	var is_rich: bool = s.equivalence_ratio > 1.50
+	var spark_on: bool = s.igniter_active and not s.overheated and s.assembly_complete
+
+	# Double-open pipe emphasizes stronger fundamental + resonant 2nd harmonic
+	var res_hz: float = clampf(freq * 1.92, 85.0, 2200.0)
+	var omega: float = TAU * res_hz / MIX_RATE
+	var sn: float = sin(omega)
+	var cs: float = cos(omega)
+	var alpha: float = sn / (2.0 * 3.1)
+	var a0_inv: float = 1.0 / (1.0 + alpha)
+	var b0: float = alpha * a0_inv
+	var b2: float = -alpha * a0_inv
+	var a1: float = (-2.0 * cs) * a0_inv
+	var a2: float = (1.0 - alpha) * a0_inv
+
+	for _i: int in range(frames):
+		var out: float = 0.0
+		if running_amp > 0.005:
+			_phase = fposmod(_phase + TAU * freq / MIX_RATE, TAU)
+			# Dual open-end organ pulse: deep chesty thump + trailing secondary echo (~pi/4 offset)
+			var p1: float = sin(_phase)
+			var p2: float = sin(_phase - 0.65)
+			var thump: float = pow(maxf(0.0, p1), 1.9) * 1.25 + 0.55 * pow(maxf(0.0, p2), 2.2) - 0.42 * maxf(0.0, -p1)
+			var sub_h: float = 0.34 * sin(_phase * 0.5)
+			var harm2: float = 0.48 * sin(_phase * 2.0)
+			var harm3: float = (0.20 if not is_rich else 0.06) * sin(_phase * 3.0)
+			var white: float = _rng.randf_range(-1.0, 1.0)
+			_noise_lp = lerpf(_noise_lp, white, 0.14 if is_rich else 0.24)
+			var gate: float = 0.26 + 0.74 * pow(0.5 + 0.5 * p1, 1.6)
+			var exc: float = (thump + sub_h + harm2 + harm3) * 0.26 + _noise_lp * 0.58 * gate
+
+			var bp: float = b0 * exc + b2 * _bp_x2 - a1 * _bp_y1 - a2 * _bp_y2
+			_bp_x2 = _bp_x1; _bp_x1 = exc
+			_bp_y2 = _bp_y1; _bp_y1 = clampf(bp, -2.0, 2.0)
+			out += (exc * 0.24 + bp * 0.58) * running_amp
+
+		if spark_on and _rng.randf() < (18.0 / MIX_RATE):
+			out += _rng.randf_range(-0.32, 0.32)
+		if _misfire_env > 0.001:
+			var wn: float = _rng.randf_range(-1.0, 1.0)
+			_noise_lp = lerpf(_noise_lp, wn, 0.07)
+			out += _noise_lp * 0.50 * _misfire_env
+			_misfire_env *= 0.9994
+		if _overheat_env > 0.001:
+			out += (_rng.randf_range(-0.35, 0.35) + sin(_phase * 0.5) * 0.30) * _overheat_env
+			_overheat_env *= 0.9995
+
+		out = clampf(out * mute_gain, -0.95, 0.95)
+		_playback.push_frame(Vector2(out, out))

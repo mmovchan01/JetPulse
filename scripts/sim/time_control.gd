@@ -14,6 +14,7 @@ var strobe_phase_deg: float = 90.0
 var _accumulator_s: float = 0.0
 var _fixed_dt_s: float = SimConstants.DEFAULT_FIXED_DT_S
 var _strobe_snapshot: JamJarState = null
+var _strobe_utube_snapshot: UTubeState = null
 var _prev_phase_rad: float = 0.0
 
 
@@ -38,6 +39,7 @@ func set_strobe_enabled(enabled: bool) -> void:
 	strobe_enabled = enabled
 	if not enabled:
 		_strobe_snapshot = null
+		_strobe_utube_snapshot = null
 
 
 func set_strobe_phase_deg(deg: float) -> void:
@@ -47,6 +49,7 @@ func set_strobe_phase_deg(deg: float) -> void:
 func reset() -> void:
 	_accumulator_s = 0.0
 	_strobe_snapshot = null
+	_strobe_utube_snapshot = null
 	_prev_phase_rad = 0.0
 
 
@@ -81,6 +84,39 @@ func advance(sim: JamJarSim, frame_dt_s: float) -> int:
 func get_display_state(sim: JamJarSim) -> JamJarState:
 	if strobe_enabled and _strobe_snapshot != null and sim.state.running:
 		return _strobe_snapshot
+	return sim.state
+
+
+func advance_utube(sim: UTubeSim, frame_dt_s: float) -> int:
+	if paused or sim == null:
+		return 0
+	var clamped_dt: float = clampf(frame_dt_s, 0.0, SimConstants.MAX_FRAME_DT_S)
+	var scaled_dt: float = clamped_dt * get_time_scale()
+	_accumulator_s += scaled_dt
+
+	var steps_done: int = 0
+	var target_rad: float = deg_to_rad(strobe_phase_deg)
+	while _accumulator_s >= _fixed_dt_s and steps_done < SimConstants.MAX_SUBSTEPS_PER_FRAME:
+		_prev_phase_rad = sim.state.cycle_phase_rad
+		sim.step(_fixed_dt_s)
+		_accumulator_s -= _fixed_dt_s
+		steps_done += 1
+		if strobe_enabled and sim.state.running:
+			if _crossed_phase(_prev_phase_rad, sim.state.cycle_phase_rad, target_rad):
+				_strobe_utube_snapshot = sim.state.duplicate_state()
+
+	if steps_done >= SimConstants.MAX_SUBSTEPS_PER_FRAME:
+		_accumulator_s = minf(_accumulator_s, _fixed_dt_s)
+
+	if strobe_enabled and _strobe_utube_snapshot == null:
+		_strobe_utube_snapshot = sim.state.duplicate_state()
+
+	return steps_done
+
+
+func get_display_utube_state(sim: UTubeSim) -> UTubeState:
+	if strobe_enabled and _strobe_utube_snapshot != null and sim.state.running:
+		return _strobe_utube_snapshot
 	return sim.state
 
 

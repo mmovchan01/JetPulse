@@ -77,3 +77,9 @@
 - **Level 3 (Valved Reed Pulsejet):** 1D tube coupled to 1-DOF damped spring-mass reed valve FSI, seating contact, flutter, and bending fatigue.
 - **Level 4 (Turbocharger Gas Turbine):** Reduced-order Brayton cycle, compressor/turbine maps, dynamic spool inertia, oil-bearing friction, manifold lag, metal heat soak, cold vs hot starts.
 - **Level 5 (Small Turbojet):** Brayton core + converging choked/unchoked nozzle, dynamic acceleration surge line, overtemperature, overspeed, flameout. (Shock cells only if nozzle pressure ratio actually exceeds critical `~1.89`.)
+
+## Level 2 — Valveless U-Tube Pulsejet (1D Standing-Wave Reduced Model)
+- **Discrete solver**: `UTubeSim` integrates `N = 20` staggered-grid cells (`SUBSTEPS_PER_DT = 4` at `dt = 0.00025 s`, CFL clamped `c_safe <= 0.72 * dx / dt_sub`) with smooth intake → combustor U-bend → flared tailpipe area profile.
+- **Acoustic contrast vs Level 1**: Level 1 jam jar acts as a lumped Helmholtz resonator (`f ∝ √(A / (V·L_neck))`, one open end). Level 2 U-tube forms a half-wave (`λ/2`) open-open mode (`f ≈ c / (2·L_eff)`) with pressure nodes near **both** open ends and a pressure antinode inside the curved U-bend.
+- **Python mirror check (`N=20, sub=4`)**: Short `0.85 m` → `172.2 Hz` / `107.9 gf`; Standard `1.15 m` → `137.6 Hz` / `90.9 gf`; Long `1.55 m` → `102.0 Hz` / `96.4 gf` (`+68.8%` shift, bend `~8.7 kPa` vs open ends `~0.73 kPa`); Lean `thr=0.14` (`φ=0.39`) fails misfire; Rich `thr=0.92` (`φ=2.54`) fails flood; Thin Al `thr=0.68` overheats at `410 °C` in `10.3 s`.
+- **Known approximations / non-claims**: No 3D turbulence, no detailed finite-rate chemistry, no shock-capturing Riemann solver, empirical Rayleigh heat-release gate and friction constants. Intended purely for qualitative educational contrast.

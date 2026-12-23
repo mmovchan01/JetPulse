@@ -18,7 +18,7 @@ func _init(custom_path: String = DEFAULT_PATH) -> void:
 	save_path = custom_path
 
 
-func load_progress(evaluator: MissionEvaluator) -> void:
+func load_progress(evaluator: MissionEvaluator, utube_evaluator: UTubeMissionEvaluator = null) -> void:
 	if not FileAccess.file_exists(save_path):
 		return
 	var file: FileAccess = FileAccess.open(save_path, FileAccess.READ)
@@ -32,6 +32,8 @@ func load_progress(evaluator: MissionEvaluator) -> void:
 	var data: Dictionary = parsed
 	if evaluator != null and data.has("career") and typeof(data["career"]) == TYPE_DICTIONARY:
 		evaluator.load_from_dict(data["career"])
+	if utube_evaluator != null and data.has("utube_career") and typeof(data["utube_career"]) == TYPE_DICTIONARY:
+		utube_evaluator.load_from_dict(data["utube_career"])
 	quality_preset = clampi(int(data.get("quality_preset", 2)), 0, 2)
 	sdfgi_enabled = bool(data.get("sdfgi_enabled", false))
 	master_volume = clampf(float(data.get("master_volume", 0.75)), 0.0, 1.0)
@@ -44,14 +46,15 @@ func load_progress(evaluator: MissionEvaluator) -> void:
 				journal.append(item)
 
 
-func save_progress(evaluator: MissionEvaluator) -> bool:
+func save_progress(evaluator: MissionEvaluator, utube_evaluator: UTubeMissionEvaluator = null) -> bool:
 	var payload: Dictionary = {
-		"version": 1,
+		"version": 2,
 		"quality_preset": quality_preset,
 		"sdfgi_enabled": sdfgi_enabled,
 		"master_volume": master_volume,
 		"total_runs": total_runs,
 		"career": evaluator.to_dict() if evaluator != null else {},
+		"utube_career": utube_evaluator.to_dict() if utube_evaluator != null else {},
 		"journal": journal,
 	}
 	var file: FileAccess = FileAccess.open(save_path, FileAccess.WRITE)

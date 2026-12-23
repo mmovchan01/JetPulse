@@ -30,6 +30,11 @@ signal sdfgi_toggled(enabled: bool)
 signal volume_changed(vol: float)
 signal csv_export_requested
 signal glass_explanation_confirmed
+signal utube_lesson_confirmed
+signal level_switch_requested(level_id: int)
+signal utube_material_selected(m_type: int)
+signal utube_length_selected(preset: int)
+signal utube_geometry_changed(len_m: float, ratio: float, diam_mm: float)
 signal debrief_visibility_changed(visible: bool)
 signal sandbox_start_requested
 signal quit_requested
@@ -60,6 +65,7 @@ var _legend_lbl: Label
 
 # Top-left compact objective & missions card
 var _obj_card: PanelContainer
+var _obj_eye_lbl: Label
 var _tele_card: PanelContainer
 var _step_lbl: Label
 var _asm_stand_lbl: Label
@@ -67,10 +73,18 @@ var _asm_vessel_lbl: Label
 var _asm_lid_lbl: Label
 var _m1_bar: ProgressBar
 var _m1_txt: Label
+var _m1_title: Label
 var _m2_bar: ProgressBar
 var _m2_txt: Label
+var _m2_title: Label
 var _m3_bar: ProgressBar
 var _m3_txt: Label
+var _m3_title: Label
+var _m4_vbox: VBoxContainer
+var _m4_bar: ProgressBar
+var _m4_txt: Label
+var _m4_title: Label
+var active_level: int = 1
 
 # Right-side KPI telemetry card
 var _status_dot: ColorRect
@@ -82,6 +96,9 @@ var _kpi_press: Label
 var _kpi_wall: Label
 var _kpi_fuel: Label
 var _kpi_soot: Label
+var _kpi_press_lbl: Label
+var _kpi_wall_lbl: Label
+var _osc_legend_lbl: Label
 var _mix_marker: ColorRect
 var _mix_val_lbl: Label
 var _osc: OscilloscopeWidget
@@ -101,6 +118,7 @@ var _welcome_open: bool = true
 
 # Mission-complete summary modal
 var _summary_modal: ColorRect
+var _summary_title: Label
 var _summary_thrust: Label
 var _summary_freq: Label
 var _summary_temp: Label
@@ -109,6 +127,18 @@ var _summary_body: Label
 # Pause / workbench drawer root
 var _overlay: Control
 var _tab_container: TabContainer
+var _dev_level_opt: OptionButton
+var _l1_bench_box: VBoxContainer
+var _l2_bench_box: VBoxContainer
+var _l2_mat_opt: OptionButton
+var _l2_len_opt: OptionButton
+var _l2_sb_len_slider: HSlider
+var _l2_sb_len_lbl: Label
+var _l2_sb_ratio_slider: HSlider
+var _l2_sb_ratio_lbl: Label
+var _l2_sb_diam_slider: HSlider
+var _l2_sb_diam_lbl: Label
+var _l2_sb_hint: Label
 var _stand_btn: CheckButton
 var _vessel_opt: OptionButton
 var _lid_opt: OptionButton
@@ -148,6 +178,8 @@ var _debrief_dismissed_reason: int = JamJarState.FailureReason.NONE
 var _cached_career_mastered: int = -1
 var _cached_journal_sig: int = -1
 var _cached_ach_sig: int = -1
+var _utube_ev_ref: UTubeMissionEvaluator = null
+var _l1_ev_ref: MissionEvaluator = null
 
 
 func _ready() -> void:
@@ -159,6 +191,45 @@ func _ready() -> void:
 	_overlay.visible = false
 	_summary_modal.visible = false
 	_set_hud_chrome_visible(false)
+
+
+func set_active_level(level_id: int) -> void:
+	active_level = clampi(level_id, 1, 2)
+	if _osc != null:
+		_osc.is_utube_mode = (active_level == 2)
+	if _obj_eye_lbl != null:
+		_obj_eye_lbl.text = "УРОВЕНЬ 2 · U-ТРУБА" if active_level == 2 else "УРОВЕНЬ 1 · БАНКА"
+	if _m4_vbox != null:
+		_m4_vbox.visible = (active_level == 2)
+	if _l1_bench_box != null:
+		_l1_bench_box.visible = (active_level == 1)
+	if _l2_bench_box != null:
+		_l2_bench_box.visible = (active_level == 2)
+	if _kpi_press_lbl != null:
+		_kpi_press_lbl.text = "ΔP изгиб" if active_level == 2 else "Давление"
+	if _kpi_wall_lbl != null:
+		_kpi_wall_lbl.text = "Изгиб T°" if active_level == 2 else "Стенка"
+	if _osc_legend_lbl != null:
+		_osc_legend_lbl.text = "● ΔP изгиб   ● u выхлоп   ● тяга   ● изгиб °C" if active_level == 2 else "● ΔP   ● v   ● тяга   ● стенка °C"
+	if _asm_vessel_lbl != null:
+		_asm_vessel_lbl.text = "2. U-труба" if active_level == 2 else "2. Сосуд"
+	if _asm_lid_lbl != null:
+		_asm_lid_lbl.text = "3. Колл." if active_level == 2 else "3. Крышка"
+	if _m1_title != null:
+		if active_level == 2:
+			_m1_title.text = "Захват волны (> 5 с)"
+			_m2_title.text = "Длина задаёт тон (≥ 25 %)"
+			_m3_title.text = "Двойная тяга ≥ 35 гс (3 с)"
+			_m4_title.text = "Разрез и предел металла"
+		else:
+			_m1_title.text = "Первый запуск (Al > 5 с)"
+			_m2_title.text = "Стеклянный урок (термошок)"
+			_m3_title.text = "Тяга ≥ 5 гс (3 с)"
+	_cached_career_mastered = -1
+	_debrief_dismissed_reason = 0
+	_last_failure_shown = 0
+	if _debrief_panel != null:
+		_debrief_panel.visible = false
 
 
 func get_action_key_label(action_name: StringName) -> String:
@@ -227,12 +298,33 @@ func show_mission_complete_screen(ev: MissionEvaluator) -> void:
 		_welcome_modal.visible = false
 	_overlay.visible = false
 	_set_hud_chrome_visible(false)
+	if _summary_title != null:
+		_summary_title.text = "Уровень 1 завершён"
 	_summary_thrust.text = "%.1f гс" % ev.max_avg_thrust_gf
 	_summary_freq.text = "%.0f–%.0f Гц" % [ev.min_freq_hz, ev.max_freq_hz]
 	_summary_temp.text = "%.0f °C" % ev.max_wall_temp_c
 	_summary_body.text = (
 		"Все 3 задачи Уровня 1 выполнены. Пик запуска: %.1f гс · сдвиг частоты: %.1f %%.\n" % [ev.max_peak_thrust_gf, ev.max_freq_shift_pct]
-		+ "Открыта песочница (диаметр, длина горловины и объём камеры). Уровень 2 — скоро."
+		+ "Открыта песочница и Уровень 2 (U-труба Локвуда–Хиллера)!"
+	)
+	_summary_modal.visible = true
+
+
+func show_level2_complete_screen(ev2: UTubeMissionEvaluator) -> void:
+	_welcome_open = false
+	if _welcome_modal != null:
+		_welcome_modal.visible = false
+	_overlay.visible = false
+	_set_hud_chrome_visible(false)
+	if _summary_title != null:
+		_summary_title.text = "Уровень 2 завершён"
+	_summary_thrust.text = "%.1f гс" % ev2.max_avg_thrust_gf
+	_summary_freq.text = "%.0f–%.0f Гц" % [ev2.min_freq_hz, ev2.max_freq_hz]
+	_summary_temp.text = "%.0f °C" % ev2.max_bend_temp_c
+	_summary_body.text = (
+		"Все 4 задачи U-трубы Локвуда–Хиллера выполнены! Сдвиг частоты по длине: %.1f %%.\n" % ev2.max_freq_shift_pct
+		+ "Уровень 3 (клапанный ПуВРД) разблокирован в карьере (модуль следующего этапа).\n"
+		+ "Ограничение: учебная 1D-модель показывает физику λ/2, но не заменяет инженерный расчёт."
 	)
 	_summary_modal.visible = true
 
@@ -471,6 +563,198 @@ func update_hud(
 			_rebuild_career_panel(ev)
 
 
+func update_utube_hud(
+	s: UTubeState,
+	tc: TimeControl,
+	ev2: UTubeMissionEvaluator,
+	ev1: MissionEvaluator,
+	save_mgr: SaveManager,
+	prompt_ru: String,
+	cutaway_on: bool,
+	inspect_on: bool,
+	inspect_name: String,
+	dp_hist: PackedFloat32Array,
+	u_hist: PackedFloat32Array,
+	thrust_hist: PackedFloat32Array,
+	bend_c_hist: PackedFloat32Array
+) -> void:
+	_utube_ev_ref = ev2
+	_l1_ev_ref = ev1
+	if inspect_on:
+		_prompt_lbl.text = "Осмотр: %s  ·  Колесо — зум  ·  [%s] Выход" % [inspect_name, get_action_key_label(&"inspect")]
+	elif prompt_ru != "":
+		_prompt_lbl.text = "[ЛКМ / %s / %s]  %s" % [get_action_key_label(&"interact"), get_action_key_label(&"pickup"), prompt_ru]
+	else:
+		_prompt_lbl.text = ""
+	_prompt_pill.visible = not is_overlay_open() and _prompt_lbl.text != ""
+
+	var needs_capture: bool = (DisplayServer.get_name() != "headless" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not is_overlay_open())
+	_dock_capture_chip.visible = needs_capture
+	_dock_cut_lbl.modulate = COL_AMBER if cutaway_on else COL_TEXT
+	var slow_txt: String = "1×"
+	if tc.scale_index == 1: slow_txt = "1/10×"
+	elif tc.scale_index == 2: slow_txt = "1/100×"
+	_dock_slow_lbl.text = "[%s] %s" % [get_action_key_label(&"slow_motion"), slow_txt]
+	_dock_slow_lbl.modulate = COL_AMBER if tc.scale_index > 0 else COL_TEXT
+	_dock_strobe_lbl.modulate = COL_AMBER if tc.strobe_enabled else COL_TEXT
+
+	var badges: PackedStringArray = PackedStringArray()
+	if cutaway_on: badges.append("РАЗРЕЗ λ/2")
+	if tc.scale_index == 1: badges.append("1/10×")
+	elif tc.scale_index == 2: badges.append("1/100×")
+	if tc.strobe_enabled: badges.append("СТРОБ %.0f° (%s)" % [tc.strobe_phase_deg, _phase_name_ru(tc.strobe_phase_deg)])
+	if inspect_on: badges.append("ОСМОТР")
+	_mode_lbl.text = "  ·  ".join(badges)
+	_mode_pill.visible = not badges.is_empty() and not _welcome_open
+
+	var legend_parts: PackedStringArray = PackedStringArray()
+	if cutaway_on:
+		legend_parts.append("РАЗРЕЗ λ/2: красн. +ΔP пучность (изгиб) · голуб. −ΔP всасыв. · узлы у концов · стрелки: поток из 2 сопел")
+	if tc.strobe_enabled:
+		legend_parts.append("СТРОБ %.0f° (%s) · [ / ] — сдвиг фазы ±15°" % [tc.strobe_phase_deg, _phase_name_ru(tc.strobe_phase_deg)])
+	if tc.scale_index > 0:
+		legend_parts.append("ЗАМЕДЛЕНИЕ %s — 1D стоячая волна идёт в реальной физике" % slow_txt)
+	if _legend_pill != null:
+		_legend_lbl.text = "\n".join(legend_parts)
+		_legend_pill.visible = not legend_parts.is_empty() and not is_overlay_open()
+
+	_asm_stand_lbl.modulate = COL_MINT if s.stand_installed else COL_MUTED
+	_asm_vessel_lbl.modulate = COL_MINT if s.tube_installed else COL_MUTED
+	_asm_lid_lbl.modulate = COL_MINT if s.manifold_installed else COL_MUTED
+
+	var m1_done: bool = ev2.completed_missions.has(UTubeMissionEvaluator.M1_LOCK_IN)
+	var m2_done: bool = ev2.completed_missions.has(UTubeMissionEvaluator.M2_LENGTH_FREQ)
+	var m3_done: bool = ev2.completed_missions.has(UTubeMissionEvaluator.M3_DUAL_THRUST)
+	var m4_done: bool = ev2.completed_missions.has(UTubeMissionEvaluator.M4_WAVE_AND_LIMIT)
+	if not s.stand_installed:
+		_step_lbl.text = "Установите раму U-стенда (ЛКМ / E или Esc → Собрать всё)"
+	elif not s.tube_installed:
+		_step_lbl.text = "Возьмите U-трубу слева и поставьте на раму (F или Esc)"
+	elif not s.manifold_installed:
+		_step_lbl.text = "Установите топливно-искровой коллектор на изгибе (F или Esc)"
+	elif s.overheated:
+		_step_lbl.text = "Изгиб перегрелся! Прочтите сравнение или нажмите F5"
+	elif not s.ignited and s.throttle < 0.18:
+		_step_lbl.text = "Откройте вентиль топлива до ~45 % (ЛКМ по крану)"
+	elif not s.ignited:
+		_step_lbl.text = "Нажмите на блок искры для захвата стоячей волны λ/2"
+	elif not m1_done:
+		_step_lbl.text = "Удерживайте стоячую волну > 5 с (присядьте справа у сопел!)"
+	elif not m2_done:
+		_step_lbl.text = "Сравните короткую (0.85 м) и длинную (1.55 м) U-трубы в [Esc]"
+	elif not m3_done:
+		_step_lbl.text = "Удерживайте тягу двух концов ≥ 35 гс в течение 3 с"
+	elif not m4_done:
+		_step_lbl.text = "Включите [X] Разрез и изучите перегрев тонкого Al / срыв волны"
+	else:
+		_step_lbl.text = "Уровень 2 пройден! Уровень 3 открыт в Карьере"
+
+	_m1_bar.value = minf(s.stable_run_s, 5.0)
+	_m1_txt.text = "✓" if m1_done else "%.1f/5 с" % minf(s.stable_run_s, 5.0)
+	_m1_txt.modulate = COL_MINT if m1_done else COL_MUTED
+
+	_m2_bar.value = 1.0 if m2_done else minf(0.9, ev2.max_freq_shift_pct / 25.0)
+	_m2_txt.text = "✓" if m2_done else "%.0f%%" % ev2.max_freq_shift_pct
+	_m2_txt.modulate = COL_MINT if m2_done else (COL_AMBER if (ev2.measured_short_hz > 0.0 or ev2.measured_long_hz > 0.0) else COL_MUTED)
+
+	_m3_bar.value = minf(s.thrust_hold_35gf_s, 3.0)
+	_m3_txt.text = "✓" if m3_done else "%.1f/3 с" % minf(s.thrust_hold_35gf_s, 3.0)
+	_m3_txt.modulate = COL_MINT if m3_done else COL_MUTED
+
+	_m4_bar.value = 1.0 if m4_done else (0.5 if (ev2.saw_cutaway_running and ev2.saw_failure_lesson) else (0.25 if ev2.saw_cutaway_running else 0.0))
+	_m4_txt.text = "✓" if m4_done else ("разбор!" if ev2.saw_failure_lesson else ("разрез ✓" if ev2.saw_cutaway_running else "ожид."))
+	_m4_txt.modulate = COL_MINT if m4_done else (COL_AMBER if ev2.saw_cutaway_running else COL_MUTED)
+
+	if s.overheated:
+		_status_dot.color = COL_CORAL; _status_lbl.text = "Перегрев"; _status_lbl.modulate = COL_CORAL
+	elif s.acoustic_stalled:
+		_status_dot.color = COL_CORAL; _status_lbl.text = "Акуст. срыв"; _status_lbl.modulate = COL_CORAL
+	elif s.running:
+		_status_dot.color = COL_MINT; _status_lbl.text = "Волна λ/2"; _status_lbl.modulate = COL_TEXT
+	elif s.igniter_active:
+		_status_dot.color = COL_AMBER; _status_lbl.text = "Розжиг..."; _status_lbl.modulate = COL_AMBER
+	else:
+		_status_dot.color = COL_MUTED; _status_lbl.text = "Не запущен"; _status_lbl.modulate = COL_TEXT
+
+	_vessel_chip_lbl.text = "%s · %.2f м" % [CareerData.get_utube_material_short_ru(s.material_type), s.total_length_m]
+	_kpi_freq.text = "%.0f Гц" % s.pulse_freq_hz
+	_kpi_thrust.text = "%.1f гс" % s.avg_thrust_gf
+	_kpi_press.text = "%+.2f кПа" % (s.p_bend_pa / 1000.0)
+	var bend_c: float = s.bend_temp_k - 273.15
+	_kpi_wall.text = "%.0f °C" % bend_c
+	_kpi_wall.modulate = COL_CORAL if bend_c > 480.0 else (COL_AMBER if bend_c > 240.0 else COL_TEXT)
+	_kpi_fuel.text = "%.0f %%" % (s.fuel_level_frac * 100.0)
+	_kpi_soot.text = "%.0f %%" % (s.soot_level * 100.0)
+
+	_mix_marker.position.x = clampf(s.equivalence_ratio / 3.0, 0.0, 1.0) * 252.0
+	_mix_val_lbl.text = "φ %.2f · %s" % [s.equivalence_ratio, CareerData.get_utube_mixture_label_ru(s.mixture_state)]
+	_mix_val_lbl.modulate = COL_MINT if (s.equivalence_ratio >= 0.72 and s.equivalence_ratio <= 1.65) else COL_MUTED
+
+	_osc.update_waveforms(dp_hist, u_hist, thrust_hist, bend_c_hist, tc.strobe_enabled, tc.strobe_phase_deg)
+
+	var was_debrief: bool = _debrief_panel.visible
+	if s.failed and s.failure_reason != UTubeState.FailureReason.NONE:
+		if s.failure_reason != _debrief_dismissed_reason:
+			if s.failure_reason != _last_failure_shown or not _debrief_panel.visible:
+				_last_failure_shown = s.failure_reason
+				var ftxt: Dictionary = CareerData.get_utube_failure_text(s.failure_reason)
+				_debrief_title.text = str(ftxt.get("title", "Отказ"))
+				_debrief_body.text = str(ftxt.get("body", ""))
+				_debrief_panel.visible = not _welcome_open
+	else:
+		_debrief_dismissed_reason = 0
+		_last_failure_shown = 0
+		_debrief_panel.visible = false
+	if _debrief_panel.visible != was_debrief:
+		debrief_visibility_changed.emit(_debrief_panel.visible)
+
+	if _overlay.visible:
+		_syncing_ui = true
+		_dev_level_opt.selected = 1
+		_stand_btn.button_pressed = s.stand_installed
+		_l2_mat_opt.selected = s.material_type
+		_l2_len_opt.selected = s.length_preset
+		_throttle_slider.value = s.throttle
+		_throttle_val_lbl.text = "%.0f %%" % (s.throttle * 100.0)
+		_igniter_btn.button_pressed = s.igniter_active
+		_cutaway_btn.button_pressed = cutaway_on
+		_strobe_btn.button_pressed = tc.strobe_enabled
+		_strobe_slider.value = tc.strobe_phase_deg
+		_strobe_val_lbl.text = "%.0f°" % tc.strobe_phase_deg
+		_slow_opt.selected = tc.scale_index
+		_quality_opt.selected = save_mgr.quality_preset
+		_sdfgi_btn.button_pressed = save_mgr.sdfgi_enabled
+		_vol_slider.value = save_mgr.master_volume
+
+		_l2_sb_len_slider.value = s.total_length_m
+		_l2_sb_len_lbl.text = "%.2f м" % s.total_length_m
+		_l2_sb_ratio_slider.value = s.area_ratio
+		_l2_sb_ratio_lbl.text = "%.2f" % s.area_ratio
+		_l2_sb_diam_slider.value = s.comb_diameter_m * 1000.0
+		_l2_sb_diam_lbl.text = "%.0f мм" % (s.comb_diameter_m * 1000.0)
+		_l2_sb_len_slider.editable = ev2.sandbox_unlocked
+		_l2_sb_ratio_slider.editable = ev2.sandbox_unlocked
+		_l2_sb_diam_slider.editable = ev2.sandbox_unlocked
+		_l2_sb_hint.text = "Песочница U-трубы открыта — меняйте длину, асимметрию и камеру." if ev2.sandbox_unlocked else "Удержите пульсацию > 5 с (миссия 1), чтобы открыть ползунки."
+		_syncing_ui = false
+
+		_records_lbl.text = "U-труба макс.: %.1f гс  ·  Частоты: %.0f–%.0f Гц  ·  Изгиб макс.: %.0f °C" % [
+			ev2.max_avg_thrust_gf, ev2.min_freq_hz, ev2.max_freq_hz, ev2.max_bend_temp_c
+		]
+		var j_sig2: int = save_mgr.journal.size()
+		if j_sig2 != _cached_journal_sig:
+			_cached_journal_sig = j_sig2
+			_rebuild_journal(save_mgr)
+		var a_sig2: int = ev2.achievements.size() + ev1.achievements.size()
+		if a_sig2 != _cached_ach_sig:
+			_cached_ach_sig = a_sig2
+			_rebuild_achievements(ev1)
+		var m_sig2: int = ev1.completed_missions.size() * 10 + ev2.completed_missions.size()
+		if m_sig2 != _cached_career_mastered:
+			_cached_career_mastered = m_sig2
+			_rebuild_career_panel(ev1)
+
+
 # ------------------------------------------------------------------
 # Style helpers (modern dark slate + hairline border + amber accents)
 # ------------------------------------------------------------------
@@ -533,7 +817,7 @@ func _make_kpi_tile(label_txt: String, init_val: String) -> Dictionary:
 	val.modulate = COL_TEXT
 	vb.add_child(val)
 	panel.add_child(vb)
-	return {"panel": panel, "val": val}
+	return {"panel": panel, "val": val, "lbl": lbl}
 
 
 func _make_mission_row(title_txt: String, max_v: float, fill_col: Color) -> Dictionary:
@@ -563,7 +847,7 @@ func _make_mission_row(title_txt: String, max_v: float, fill_col: Color) -> Dict
 	bar.add_theme_stylebox_override("background", _make_bar_style(Color(1.0, 1.0, 1.0, 0.08)))
 	bar.add_theme_stylebox_override("fill", _make_bar_style(fill_col))
 	vb.add_child(bar)
-	return {"vbox": vb, "bar": bar, "txt": st}
+	return {"vbox": vb, "bar": bar, "txt": st, "title": t}
 
 
 # ------------------------------------------------------------------
@@ -601,6 +885,7 @@ func _build_hud() -> void:
 	eye_lbl.text = "УРОВЕНЬ 1 · БАНКА"
 	eye_lbl.add_theme_font_size_override("font_size", 10)
 	eye_lbl.modulate = COL_AMBER
+	_obj_eye_lbl = eye_lbl
 	obj_vb.add_child(eye_lbl)
 
 	_step_lbl = Label.new()
@@ -622,12 +907,16 @@ func _build_hud() -> void:
 	var m1: Dictionary = _make_mission_row("Первый запуск (Al > 5 с)", 5.0, COL_MINT)
 	var m2: Dictionary = _make_mission_row("Стеклянный урок (термошок)", 1.0, COL_AMBER)
 	var m3: Dictionary = _make_mission_row("Тяга ≥ 5 гс (3 с)", 3.0, COL_CYAN)
-	_m1_bar = m1["bar"]; _m1_txt = m1["txt"]
-	_m2_bar = m2["bar"]; _m2_txt = m2["txt"]
-	_m3_bar = m3["bar"]; _m3_txt = m3["txt"]
+	var m4: Dictionary = _make_mission_row("Разрез и предел металла", 1.0, COL_CORAL)
+	_m1_bar = m1["bar"]; _m1_txt = m1["txt"]; _m1_title = m1["title"]
+	_m2_bar = m2["bar"]; _m2_txt = m2["txt"]; _m2_title = m2["title"]
+	_m3_bar = m3["bar"]; _m3_txt = m3["txt"]; _m3_title = m3["title"]
+	_m4_vbox = m4["vbox"]; _m4_bar = m4["bar"]; _m4_txt = m4["txt"]; _m4_title = m4["title"]
+	_m4_vbox.visible = false
 	obj_vb.add_child(m1["vbox"])
 	obj_vb.add_child(m2["vbox"])
 	obj_vb.add_child(m3["vbox"])
+	obj_vb.add_child(m4["vbox"])
 	obj_card.add_child(obj_vb)
 	_obj_card = obj_card
 	add_child(obj_card)
@@ -737,6 +1026,7 @@ func _build_hud() -> void:
 	var ts: Dictionary = _make_kpi_tile("Сажа", "0 %")
 	_kpi_freq = tf["val"]; _kpi_thrust = tt["val"]; _kpi_press = tp["val"]
 	_kpi_wall = tw["val"]; _kpi_fuel = tfl["val"]; _kpi_soot = ts["val"]
+	_kpi_press_lbl = tp["lbl"]; _kpi_wall_lbl = tw["lbl"]
 	for t: Dictionary in [tf, tt, tp, tw, tfl, ts]:
 		kgrid.add_child(t["panel"])
 	tele_vb.add_child(kgrid)
@@ -786,6 +1076,7 @@ func _build_hud() -> void:
 	leg.add_theme_font_size_override("font_size", 9)
 	leg.modulate = COL_MUTED
 	leg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_osc_legend_lbl = leg
 	tele_vb.add_child(leg)
 
 	tele_card.add_child(tele_vb)
@@ -820,8 +1111,10 @@ func _build_hud() -> void:
 		_debrief_dismissed_reason = _last_failure_shown
 		_debrief_panel.visible = false
 		debrief_visibility_changed.emit(false)
-		if _last_failure_shown == JamJarState.FailureReason.THERMAL_SHOCK_SHATTER:
+		if active_level == 1 and _last_failure_shown == JamJarState.FailureReason.THERMAL_SHOCK_SHATTER:
 			glass_explanation_confirmed.emit()
+		elif active_level == 2:
+			utube_lesson_confirmed.emit()
 	)
 	dv.add_child(_debrief_ack_btn)
 	_debrief_panel.add_child(dv)
@@ -973,7 +1266,7 @@ func _build_welcome_modal() -> void:
 	var stages: HBoxContainer = HBoxContainer.new()
 	stages.add_theme_constant_override("separation", 10)
 	stages.add_child(_make_stage_chip("Банка", "Пульсирующий · открыт", true))
-	stages.add_child(_make_stage_chip("Труба", "Локвуд–Хиллер · скоро", false))
+	stages.add_child(_make_stage_chip("Труба", "Локвуд–Хиллер · [DEV]/Ур.1", true))
 	stages.add_child(_make_stage_chip("Турбина", "Турбореактивный · скоро", false))
 	vb.add_child(stages)
 
@@ -1141,6 +1434,20 @@ func _build_bench_tab() -> Control:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 9)
 
+	# Developer level selector (normal unlock still gates Level 2 behind Level 1 in Career!)
+	var dev_row: HBoxContainer = HBoxContainer.new()
+	dev_row.add_child(_mk_lbl("[DEV] Выбор уровня:", 190.0))
+	_dev_level_opt = OptionButton.new()
+	_dev_level_opt.add_item("Уровень 1 — Банка (Гельмгольц)", 0)
+	_dev_level_opt.add_item("Уровень 2 — U-труба Локвуда–Хиллера", 1)
+	_dev_level_opt.item_selected.connect(func(idx: int) -> void:
+		if not _syncing_ui:
+			level_switch_requested.emit(idx + 1)
+	)
+	dev_row.add_child(_dev_level_opt)
+	v.add_child(dev_row)
+	v.add_child(HSeparator.new())
+
 	var asm_row_btn: HBoxContainer = HBoxContainer.new()
 	asm_row_btn.add_theme_constant_override("separation", 10)
 	_stand_btn = CheckButton.new()
@@ -1157,6 +1464,8 @@ func _build_bench_tab() -> Control:
 	asm_row_btn.add_child(btn_asm_all)
 	v.add_child(asm_row_btn)
 
+	_l1_bench_box = VBoxContainer.new()
+	_l1_bench_box.add_theme_constant_override("separation", 8)
 	var vr: HBoxContainer = HBoxContainer.new()
 	vr.add_child(_mk_lbl("Сосуд (камера):", 190.0))
 	_vessel_opt = OptionButton.new()
@@ -1167,7 +1476,7 @@ func _build_bench_tab() -> Control:
 		if not _syncing_ui: vessel_selected.emit(idx)
 	)
 	vr.add_child(_vessel_opt)
-	v.add_child(vr)
+	_l1_bench_box.add_child(vr)
 
 	var lr: HBoxContainer = HBoxContainer.new()
 	lr.add_child(_mk_lbl("Крышка / горловина:", 190.0))
@@ -1179,7 +1488,75 @@ func _build_bench_tab() -> Control:
 		if not _syncing_ui: lid_selected.emit(idx)
 	)
 	lr.add_child(_lid_opt)
-	v.add_child(lr)
+	_l1_bench_box.add_child(lr)
+	v.add_child(_l1_bench_box)
+
+	_l2_bench_box = VBoxContainer.new()
+	_l2_bench_box.add_theme_constant_override("separation", 8)
+	_l2_bench_box.visible = false
+	var l2m_r: HBoxContainer = HBoxContainer.new()
+	l2m_r.add_child(_mk_lbl("Материал U-трубы:", 190.0))
+	_l2_mat_opt = OptionButton.new()
+	_l2_mat_opt.add_item("Нержавеющая сталь (~920 °C)", UTubeParams.MaterialType.STAINLESS_STEEL)
+	_l2_mat_opt.add_item("Конструкционная сталь (~590 °C)", UTubeParams.MaterialType.MILD_STEEL)
+	_l2_mat_opt.add_item("Тонкий алюминий (~410 °C)", UTubeParams.MaterialType.THIN_ALUMINUM)
+	_l2_mat_opt.item_selected.connect(func(idx: int) -> void:
+		if not _syncing_ui: utube_material_selected.emit(idx)
+	)
+	l2m_r.add_child(_l2_mat_opt)
+	_l2_bench_box.add_child(l2m_r)
+
+	var l2l_r: HBoxContainer = HBoxContainer.new()
+	l2l_r.add_child(_mk_lbl("Длина U-трубы:", 190.0))
+	_l2_len_opt = OptionButton.new()
+	_l2_len_opt.add_item("Короткая (0.85 м · выше Гц)", UTubeParams.LengthPreset.SHORT)
+	_l2_len_opt.add_item("Стандартная (1.15 м)", UTubeParams.LengthPreset.STANDARD)
+	_l2_len_opt.add_item("Длинная (1.55 м · ниже Гц)", UTubeParams.LengthPreset.LONG)
+	_l2_len_opt.item_selected.connect(func(idx: int) -> void:
+		if not _syncing_ui: utube_length_selected.emit(idx)
+	)
+	l2l_r.add_child(_l2_len_opt)
+	_l2_bench_box.add_child(l2l_r)
+
+	_l2_sb_hint = Label.new()
+	_l2_sb_hint.add_theme_font_size_override("font_size", 11)
+	_l2_sb_hint.modulate = COL_MUTED
+	_l2_bench_box.add_child(_l2_sb_hint)
+
+	_l2_sb_len_slider = HSlider.new()
+	_l2_sb_len_slider.min_value = 0.75; _l2_sb_len_slider.max_value = 1.70; _l2_sb_len_slider.step = 0.05; _l2_sb_len_slider.value = 1.15
+	_l2_sb_len_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l2_sb_len_lbl = _mk_lbl("1.15 м", 64.0)
+	var l2sr1: HBoxContainer = HBoxContainer.new()
+	l2sr1.add_child(_mk_lbl("Длина осевой (L):", 190.0)); l2sr1.add_child(_l2_sb_len_slider); l2sr1.add_child(_l2_sb_len_lbl)
+	_l2_bench_box.add_child(l2sr1)
+
+	_l2_sb_ratio_slider = HSlider.new()
+	_l2_sb_ratio_slider.min_value = 0.36; _l2_sb_ratio_slider.max_value = 1.04; _l2_sb_ratio_slider.step = 0.02; _l2_sb_ratio_slider.value = 0.62
+	_l2_sb_ratio_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l2_sb_ratio_lbl = _mk_lbl("0.62", 64.0)
+	var l2sr2: HBoxContainer = HBoxContainer.new()
+	l2sr2.add_child(_mk_lbl("A впуск / A выхлоп:", 190.0)); l2sr2.add_child(_l2_sb_ratio_slider); l2sr2.add_child(_l2_sb_ratio_lbl)
+	_l2_bench_box.add_child(l2sr2)
+
+	_l2_sb_diam_slider = HSlider.new()
+	_l2_sb_diam_slider.min_value = 52.0; _l2_sb_diam_slider.max_value = 95.0; _l2_sb_diam_slider.step = 1.0; _l2_sb_diam_slider.value = 72.0
+	_l2_sb_diam_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l2_sb_diam_lbl = _mk_lbl("72 мм", 64.0)
+	var l2sr3: HBoxContainer = HBoxContainer.new()
+	l2sr3.add_child(_mk_lbl("Диаметр изгиба:", 190.0)); l2sr3.add_child(_l2_sb_diam_slider); l2sr3.add_child(_l2_sb_diam_lbl)
+	_l2_bench_box.add_child(l2sr3)
+
+	var emit_l2_sb: Callable = func(_val: float) -> void:
+		_l2_sb_len_lbl.text = "%.2f м" % _l2_sb_len_slider.value
+		_l2_sb_ratio_lbl.text = "%.2f" % _l2_sb_ratio_slider.value
+		_l2_sb_diam_lbl.text = "%.0f мм" % _l2_sb_diam_slider.value
+		if not _syncing_ui:
+			utube_geometry_changed.emit(_l2_sb_len_slider.value, _l2_sb_ratio_slider.value, _l2_sb_diam_slider.value)
+	_l2_sb_len_slider.value_changed.connect(emit_l2_sb)
+	_l2_sb_ratio_slider.value_changed.connect(emit_l2_sb)
+	_l2_sb_diam_slider.value_changed.connect(emit_l2_sb)
+	v.add_child(_l2_bench_box)
 
 	var fr: HBoxContainer = HBoxContainer.new()
 	fr.add_child(_mk_lbl("Объём топлива:", 190.0))
@@ -1408,6 +1785,7 @@ func _build_summary_modal() -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.add_theme_font_size_override("font_size", 24)
 	t.modulate = COL_MINT
+	_summary_title = t
 	v.add_child(t)
 	var krow: HBoxContainer = HBoxContainer.new()
 	krow.add_theme_constant_override("separation", 10)
@@ -1457,11 +1835,29 @@ func _rebuild_career_panel(ev: MissionEvaluator) -> void:
 		_career_vbox.add_child(l)
 
 	var road_hdr: Label = Label.new()
-	road_hdr.text = "Дорожная карта карьеры (анонс Уровня 2)"
+	road_hdr.text = "Миссии Уровня 2 — U-труба Локвуда–Хиллера"
 	road_hdr.modulate = COL_AMBER
 	_career_vbox.add_child(road_hdr)
+	var m2_defs: Array[Array] = [
+		[UTubeMissionEvaluator.M1_LOCK_IN, "«Захват стоячей волны» — устойчивая работа > 5 с"],
+		[UTubeMissionEvaluator.M2_LENGTH_FREQ, "«Длина задаёт тон» — короткая vs длинная (≥ 25 %)"],
+		[UTubeMissionEvaluator.M3_DUAL_THRUST, "«Двойная реактивная тяга» — ≥ 35 гс в течение 3 с"],
+		[UTubeMissionEvaluator.M4_WAVE_AND_LIMIT, "«Стоячая волна и предел металла» — разрез + отказ + разбор"],
+	]
+	for md2: Array in m2_defs:
+		var l2: Label = Label.new()
+		var done2: bool = (_utube_ev_ref != null and _utube_ev_ref.completed_missions.has(str(md2[0])))
+		l2.text = ("%s  %s" % ["✓" if done2 else "○", str(md2[1])])
+		l2.modulate = COL_MINT if done2 else COL_TEXT
+		_career_vbox.add_child(l2)
+
+	var map_hdr: Label = Label.new()
+	map_hdr.text = "Дорожная карта карьеры"
+	map_hdr.modulate = COL_AMBER
+	_career_vbox.add_child(map_hdr)
 	var mastered: bool = ev.completed_missions.size() >= 3
-	for node_info: Dictionary in CareerData.get_career_nodes(mastered):
+	var mastered2: bool = (_utube_ev_ref != null and _utube_ev_ref.is_level2_mastered())
+	for node_info: Dictionary in CareerData.get_career_nodes(mastered, mastered2):
 		var nid: int = int(node_info.get("id", 0))
 		var is_open: bool = bool(node_info.get("unlocked", false))
 		var card: PanelContainer = PanelContainer.new()
@@ -1503,7 +1899,8 @@ func _rebuild_journal(save_mgr: SaveManager) -> void:
 	var txt: String = ""
 	for i: int in range(save_mgr.journal.size() - 1, -1, -1):
 		var e: Dictionary = save_mgr.journal[i]
-		txt += "[color=#8a95a5][%.1f с][/color] %s\n" % [float(e.get("t", 0.0)), str(e.get("text", ""))]
+		var entry_txt: String = str(e.get("text", e.get("summary", "")))
+		txt += "[color=#8a95a5][%.1f с][/color] %s\n" % [float(e.get("t", 0.0)), entry_txt]
 	_journal_text.text = txt if txt != "" else "[i]Журнал пока пуст — запустите первый опыт.[/i]"
 
 
@@ -1512,6 +1909,9 @@ func _rebuild_achievements(ev: MissionEvaluator) -> void:
 	for ad: Dictionary in CareerData.get_achievements_catalog():
 		var got: bool = ev.achievements.has(str(ad["id"]))
 		txt += ("%s [b]%s[/b] — %s\n" % ["[color=#3ce3b4]✓[/color]" if got else "○", str(ad["title"]), str(ad["desc"])])
+	for ad2: Dictionary in CareerData.get_utube_achievements_catalog():
+		var got2: bool = (_utube_ev_ref != null and _utube_ev_ref.achievements.has(str(ad2["id"])))
+		txt += ("%s [b]%s[/b] — %s\n" % ["[color=#3ce3b4]✓[/color]" if got2 else "○", str(ad2["title"]), str(ad2["desc"])])
 	_ach_text.text = txt
 
 

@@ -1,20 +1,23 @@
 class_name MainApp
 extends Node3D
 
-## Orchestrates Stage 1 (Level 1 — Playable Jam-Jar Slice):
-## workshop, FP player (with head collision & head-bob), 3-part physical assembly
-## (stand mount + 3 vessels + 3 lids/necks), Helmholtz simulation, procedural audio,
-## cutaway, 1/10 & 1/100 slow motion, strobe, career (3 missions + locked Level 2), and Russian UI.
+## Orchestrates Stage 3 (Level 1 Jam-Jar + Level 2 Valveless U-Tube Lockwood-Hiller):
+## workshop, FP player, 3-part assembly for both levels, Helmholtz & 1D U-tube wave sims,
+## procedural audio, cutaway, 1/10 & 1/100 slow motion, strobe, career & Russian UI.
 
 var workshop: WorkshopBuilder
 var player: PlayerController
 var stand_visual: JamJarVisual
+var utube_visual: UTubeVisual
 var audio_synth: EngineAudioSynth
 var hud: HudController
 
+var active_level: int = 1
 var sim: JamJarSim
+var utube_sim: UTubeSim
 var time_control: TimeControl
 var evaluator: MissionEvaluator
+var utube_evaluator: UTubeMissionEvaluator
 var save_manager: SaveManager
 
 var cutaway_enabled: bool = false
@@ -22,18 +25,23 @@ var skip_save_on_exit: bool = false
 var _inspect_active: bool = false
 var _inspect_label_ru: String = ""
 var _loose_parts: Array[LoosePart] = []
+var _utube_parts: Array[LoosePart] = []
 var _save_timer_s: float = 0.0
 
 
 func _ready() -> void:
 	sim = JamJarSim.new()
-	# Start Stage 1 ready to assemble (stand empty, all 3 vessels & 3 lids on the workbench)
+	# Start Level 1 ready to assemble (stand empty, all 3 vessels & 3 lids on the workbench)
 	sim.set_assembly(false, false, false)
+
+	utube_sim = UTubeSim.new()
+	utube_sim.set_assembly(false, false, false)
 
 	time_control = TimeControl.new(SimConstants.DEFAULT_FIXED_DT_S)
 	evaluator = MissionEvaluator.new()
+	utube_evaluator = UTubeMissionEvaluator.new()
 	save_manager = SaveManager.new()
-	save_manager.load_progress(evaluator)
+	save_manager.load_progress(evaluator, utube_evaluator)
 
 	workshop = WorkshopBuilder.new()
 	add_child(workshop)
@@ -46,7 +54,16 @@ func _ready() -> void:
 	add_child(stand_visual)
 	stand_visual.set_shimmer_enabled(save_manager.quality_preset >= 1)
 
+	utube_visual = UTubeVisual.new()
+	utube_visual.position = Vector3(WorkshopBuilder.BENCH_POS.x, WorkshopBuilder.BENCH_TOP_Y, WorkshopBuilder.BENCH_POS.z)
+	utube_visual.visible = false
+	add_child(utube_visual)
+	utube_visual.set_shimmer_enabled(save_manager.quality_preset >= 1)
+
 	_spawn_workbench_parts()
+	_spawn_utube_parts()
+	_set_stand_collision_enabled(stand_visual, true)
+	_set_stand_collision_enabled(utube_visual, false)
 
 	player = PlayerController.new()
 	player.position = Vector3(0.0, 0.05, -0.35)
@@ -119,53 +136,139 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	var steps: int = time_control.advance(sim, delta)
-	var sim_dt_advanced: float = float(steps) * SimConstants.DEFAULT_FIXED_DT_S
-	if sim_dt_advanced > 0.0:
-		evaluator.evaluate(sim.state, cutaway_enabled, sim_dt_advanced)
-		for note: String in evaluator.drain_notifications():
-			hud.push_toast(note)
-		var new_entries: Array[Dictionary] = evaluator.drain_journal_entries()
-		if not new_entries.is_empty():
-			save_manager.append_journal(new_entries)
-			save_manager.save_progress(evaluator)
-		if evaluator.consume_all_complete_flag():
-			hud.show_mission_complete_screen(evaluator)
-			player.set_input_locked(true)
-			time_control.paused = true
-
-	var display_state: JamJarState = time_control.get_display_state(sim)
 	var hov_id: String = ""
 	if player.current_target_node != null and player.current_target_node.has_meta("interact_id"):
 		hov_id = str(player.current_target_node.get_meta("interact_id"))
-	stand_visual.set_hovered_interact(hov_id)
-	stand_visual.update_from_state(display_state, cutaway_enabled)
-	audio_synth.synthesize(sim.state, time_control.get_time_scale(), time_control.paused)
 
-	hud.update_hud(
-		display_state,
-		time_control,
-		evaluator,
-		save_manager,
-		player.current_prompt_ru,
-		cutaway_enabled,
-		_inspect_active,
-		_inspect_label_ru,
-		sim.get_osc_dp_history(),
-		sim.get_osc_v_history(),
-		sim.get_trend_thrust_history(),
-		sim.get_trend_wall_c_history()
-	)
+	if active_level == 2:
+		var steps2: int = time_control.advance_utube(utube_sim, delta)
+		var dt2: float = float(steps2) * SimConstants.DEFAULT_FIXED_DT_S
+		if dt2 > 0.0:
+			utube_evaluator.evaluate(utube_sim.state, cutaway_enabled, dt2)
+			for note2: String in utube_evaluator.drain_notifications():
+				hud.push_toast(note2)
+			var ne2: Array[Dictionary] = utube_evaluator.drain_journal_entries()
+			if not ne2.is_empty():
+				save_manager.append_journal(ne2)
+				save_manager.save_progress(evaluator, utube_evaluator)
+			if utube_evaluator.consume_all_complete_flag():
+				hud.show_level2_complete_screen(utube_evaluator)
+				player.set_input_locked(true)
+				time_control.paused = true
+		var ds2: UTubeState = time_control.get_display_utube_state(utube_sim)
+		utube_visual.set_hovered_interact(hov_id)
+		utube_visual.update_from_state(ds2, cutaway_enabled)
+		audio_synth.synthesize_utube(utube_sim.state, time_control.get_time_scale(), time_control.paused)
+		hud.update_utube_hud(
+			ds2, time_control, utube_evaluator, evaluator, save_manager,
+			player.current_prompt_ru, cutaway_enabled, _inspect_active, _inspect_label_ru,
+			utube_sim.get_osc_dp_history(), utube_sim.get_osc_v_history(),
+			utube_sim.get_trend_thrust_history(), utube_sim.get_trend_bend_c_history()
+		)
+	else:
+		var steps: int = time_control.advance(sim, delta)
+		var sim_dt_advanced: float = float(steps) * SimConstants.DEFAULT_FIXED_DT_S
+		if sim_dt_advanced > 0.0:
+			evaluator.evaluate(sim.state, cutaway_enabled, sim_dt_advanced)
+			for note: String in evaluator.drain_notifications():
+				hud.push_toast(note)
+			var new_entries: Array[Dictionary] = evaluator.drain_journal_entries()
+			if not new_entries.is_empty():
+				save_manager.append_journal(new_entries)
+				save_manager.save_progress(evaluator, utube_evaluator)
+			if evaluator.consume_all_complete_flag():
+				hud.show_mission_complete_screen(evaluator)
+				player.set_input_locked(true)
+				time_control.paused = true
+
+		var display_state: JamJarState = time_control.get_display_state(sim)
+		stand_visual.set_hovered_interact(hov_id)
+		stand_visual.update_from_state(display_state, cutaway_enabled)
+		audio_synth.synthesize(sim.state, time_control.get_time_scale(), time_control.paused)
+
+		hud.update_hud(
+			display_state, time_control, evaluator, save_manager,
+			player.current_prompt_ru, cutaway_enabled, _inspect_active, _inspect_label_ru,
+			sim.get_osc_dp_history(), sim.get_osc_v_history(),
+			sim.get_trend_thrust_history(), sim.get_trend_wall_c_history()
+		)
 
 	_save_timer_s += delta
 	if _save_timer_s >= 10.0:
 		_save_timer_s = 0.0
-		save_manager.save_progress(evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator)
 
 
 func _exit_tree() -> void:
 	if not skip_save_on_exit and save_manager != null and evaluator != null:
-		save_manager.save_progress(evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator)
+
+
+func switch_to_level(level_id: int) -> void:
+	var target: int = clampi(level_id, 1, 2)
+	active_level = target
+	cutaway_enabled = false
+	time_control.reset()
+	var is_l2: bool = (target == 2)
+	stand_visual.visible = not is_l2
+	utube_visual.visible = is_l2
+	_set_stand_collision_enabled(stand_visual, not is_l2)
+	_set_stand_collision_enabled(utube_visual, is_l2)
+	for lp: LoosePart in _loose_parts:
+		lp.visible = not is_l2
+		lp.set_collision_layer_value(2, not is_l2)
+	for up: LoosePart in _utube_parts:
+		up.visible = is_l2
+		up.set_collision_layer_value(2, is_l2)
+	player.set_inspect_anchor(utube_visual if is_l2 else stand_visual)
+	hud.set_active_level(target)
+	if is_l2:
+		audio_synth.reset_utube_counters(utube_sim.state)
+		hud.push_toast("Уровень 2: U-труба Локвуда–Хиллера (1D стоячая волна λ/2)")
+	else:
+		audio_synth.reset_counters(sim.state)
+		hud.push_toast("Уровень 1: Бесклапанная банка (резонатор Гельмгольца)")
+
+
+func _set_stand_collision_enabled(root_node: Node, enabled: bool) -> void:
+	for ch: Node in root_node.find_children("*", "StaticBody3D", true, false):
+		var sb: StaticBody3D = ch as StaticBody3D
+		if sb != null:
+			sb.collision_layer = 2 if enabled else 0
+
+
+func _spawn_utube_parts() -> void:
+	var mat_specs: Array[Dictionary] = [
+		{"id": "ut_ss", "name": "U-труба: нержавейка (~920 °C)", "preset": UTubeParams.MaterialType.STAINLESS_STEEL, "x": -0.82, "col": Color(0.72, 0.74, 0.78)},
+		{"id": "ut_ms", "name": "U-труба: констр. сталь (~590 °C)", "preset": UTubeParams.MaterialType.MILD_STEEL, "x": -0.66, "col": Color(0.46, 0.44, 0.42)},
+		{"id": "ut_al", "name": "U-труба: тонкий Al (~410 °C)", "preset": UTubeParams.MaterialType.THIN_ALUMINUM, "x": -0.50, "col": Color(0.84, 0.87, 0.92)},
+	]
+	for ms: Dictionary in mat_specs:
+		var part: LoosePart = LoosePart.new()
+		var cm: CylinderMesh = CylinderMesh.new()
+		cm.top_radius = 0.032; cm.bottom_radius = 0.032; cm.height = 0.14
+		var mat: StandardMaterial3D = StandardMaterial3D.new()
+		mat.albedo_color = ms["col"]
+		mat.metallic = 0.88; mat.roughness = 0.30
+		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(ms["x"]), WorkshopBuilder.BENCH_TOP_Y + 0.072, WorkshopBuilder.BENCH_POS.z + 0.12)
+		part.setup(str(ms["id"]), str(ms["name"]), "utube_material", int(ms["preset"]), cm, mat, pos, 0.14)
+		part.visible = false
+		part.set_collision_layer_value(2, false)
+		add_child(part)
+		_utube_parts.append(part)
+
+	var mani_part: LoosePart = LoosePart.new()
+	var mcm: CylinderMesh = CylinderMesh.new()
+	mcm.top_radius = 0.022; mcm.bottom_radius = 0.026; mcm.height = 0.064
+	var mmat: StandardMaterial3D = StandardMaterial3D.new()
+	mmat.albedo_color = Color(0.86, 0.66, 0.24)
+	mmat.metallic = 0.92; mmat.roughness = 0.24
+	var mpos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + 0.62, WorkshopBuilder.BENCH_TOP_Y + 0.034, WorkshopBuilder.BENCH_POS.z + 0.24)
+	mani_part.setup("ut_mani", "Топливно-искровой коллектор", "utube_manifold", 0, mcm, mmat, mpos, 0.064)
+	mani_part.visible = false
+	mani_part.set_collision_layer_value(2, false)
+	add_child(mani_part)
+	_utube_parts.append(mani_part)
 
 
 func _spawn_workbench_parts() -> void:
@@ -253,6 +356,23 @@ func _spawn_workbench_parts() -> void:
 
 
 func _on_player_interact(interact_id: String) -> void:
+	if active_level == 2:
+		match interact_id:
+			"stand_mount":
+				utube_sim.set_assembly(true, utube_sim.state.tube_installed, utube_sim.state.manifold_installed)
+				hud.push_toast("Рама U-стенда установлена.")
+			"toggle_igniter":
+				utube_sim.set_igniter_active(not utube_sim.state.igniter_active)
+				if utube_sim.state.igniter_active:
+					save_manager.total_runs += 1
+			"bump_throttle":
+				var next_t2: float = utube_sim.state.throttle + 0.15
+				if next_t2 > 1.02:
+					next_t2 = 0.0
+				utube_sim.set_throttle(next_t2)
+				hud.push_toast("Подача топлива U-трубы: %.0f %%" % (utube_sim.state.throttle * 100.0))
+		return
+
 	match interact_id:
 		"stand_mount":
 			sim.set_assembly(true, sim.state.vessel_installed, sim.state.lid_installed)
@@ -278,6 +398,13 @@ func _on_part_swap(part: LoosePart) -> void:
 		sim.set_assembly(true, sim.state.vessel_installed, true)
 		sim.set_lid_preset(part.preset_id, true)
 		hud.push_toast("Установлена крышка: " + CareerData.get_lid_short_ru(part.preset_id))
+	elif part.role == "utube_material":
+		utube_sim.set_assembly(true, true, utube_sim.state.manifold_installed)
+		utube_sim.set_material(part.preset_id, true)
+		hud.push_toast("Установлена U-труба: " + CareerData.get_utube_material_short_ru(part.preset_id))
+	elif part.role == "utube_manifold":
+		utube_sim.set_assembly(true, utube_sim.state.tube_installed, true)
+		hud.push_toast("Установлен топливно-искровой коллектор.")
 
 
 func _on_inspect_changed(active: bool, label_ru: String) -> void:
@@ -286,8 +413,15 @@ func _on_inspect_changed(active: bool, label_ru: String) -> void:
 
 
 func _reset_experiment() -> void:
-	sim.reset(true)
 	time_control.reset()
+	if active_level == 2:
+		utube_sim.reset(true)
+		audio_synth.reset_utube_counters(utube_sim.state)
+		for up: LoosePart in _utube_parts:
+			up.reset_home()
+		hud.push_toast("U-труба охлаждена и сброшена.")
+		return
+	sim.reset(true)
 	stand_visual.reset_visual_counters()
 	audio_synth.reset_counters(sim.state)
 	for lp: LoosePart in _loose_parts:
@@ -303,19 +437,54 @@ func _connect_hud_signals() -> void:
 	)
 	hud.reset_requested.connect(_reset_experiment)
 	hud.refuel_requested.connect(func() -> void:
-		sim.refuel_only()
+		if active_level == 2:
+			utube_sim.refuel_only()
+		else:
+			sim.refuel_only()
 		hud.push_toast("Резервуар дозаправлен.")
 	)
 	hud.debrief_visibility_changed.connect(func(vis: bool) -> void:
 		if not hud.is_overlay_open() and not hud.is_welcome_open() and not hud._summary_modal.visible:
 			player.set_cursor_free(vis)
 	)
+	hud.level_switch_requested.connect(func(lid: int) -> void:
+		switch_to_level(lid)
+	)
 	hud.stand_toggled.connect(func(on: bool) -> void:
-		sim.set_assembly(on, sim.state.vessel_installed, sim.state.lid_installed)
+		if active_level == 2:
+			utube_sim.set_assembly(on, utube_sim.state.tube_installed, utube_sim.state.manifold_installed)
+		else:
+			sim.set_assembly(on, sim.state.vessel_installed, sim.state.lid_installed)
 	)
 	hud.assemble_all_requested.connect(func() -> void:
-		sim.set_assembly(true, true, true)
-		hud.push_toast("Стенд полностью собран: можно открывать топливо и давать искру!")
+		if active_level == 2:
+			utube_sim.set_assembly(true, true, true)
+			hud.push_toast("U-стенд полностью собран: откройте топливо (~45 %) и дайте искру!")
+		else:
+			sim.set_assembly(true, true, true)
+			hud.push_toast("Стенд полностью собран: можно открывать топливо и давать искру!")
+	)
+	hud.utube_material_selected.connect(func(mt: int) -> void:
+		utube_sim.set_material(mt, true)
+		hud.push_toast("Материал U-трубы: " + CareerData.get_utube_material_short_ru(mt))
+	)
+	hud.utube_length_selected.connect(func(lp: int) -> void:
+		utube_sim.set_length_preset(lp, true)
+		hud.push_toast("Длина U-трубы: " + CareerData.get_utube_length_short_ru(lp))
+	)
+	hud.utube_geometry_changed.connect(func(len_m: float, ratio: float, diam_mm: float) -> void:
+		if utube_evaluator.sandbox_unlocked:
+			utube_sim.set_custom_geometry(len_m, ratio, diam_mm / 1000.0)
+	)
+	hud.utube_lesson_confirmed.connect(func() -> void:
+		utube_evaluator.mark_lesson_read(utube_sim.state)
+		for note2: String in utube_evaluator.drain_notifications():
+			hud.push_toast(note2)
+		if utube_evaluator.consume_all_complete_flag():
+			hud.show_level2_complete_screen(utube_evaluator)
+			player.set_input_locked(true)
+			time_control.paused = true
+		save_manager.save_progress(evaluator, utube_evaluator)
 	)
 	hud.vessel_selected.connect(func(vt: int) -> void:
 		sim.set_vessel_type(vt, true)
@@ -328,9 +497,17 @@ func _connect_hud_signals() -> void:
 	hud.fuel_charge_changed.connect(func(kg: float) -> void:
 		sim.set_fuel_charge_kg(kg)
 	)
-	hud.throttle_changed.connect(func(v: float) -> void: sim.set_throttle(v))
+	hud.throttle_changed.connect(func(v: float) -> void:
+		if active_level == 2:
+			utube_sim.set_throttle(v)
+		else:
+			sim.set_throttle(v)
+	)
 	hud.igniter_toggled.connect(func(on: bool) -> void:
-		sim.set_igniter_active(on)
+		if active_level == 2:
+			utube_sim.set_igniter_active(on)
+		else:
+			sim.set_igniter_active(on)
 		if on:
 			save_manager.total_runs += 1
 	)
@@ -346,18 +523,21 @@ func _connect_hud_signals() -> void:
 		save_manager.quality_preset = q
 		workshop.apply_quality_preset(q)
 		stand_visual.set_shimmer_enabled(q >= 1)
-		save_manager.save_progress(evaluator)
+		utube_visual.set_shimmer_enabled(q >= 1)
+		save_manager.save_progress(evaluator, utube_evaluator)
 	)
 	hud.sdfgi_toggled.connect(func(on: bool) -> void:
 		save_manager.sdfgi_enabled = on
 		workshop.set_sdfgi_enabled(on)
-		save_manager.save_progress(evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator)
 		hud.push_toast("SDFGI: " + ("ВКЛ" if on else "ВЫКЛ"))
 	)
 	hud.csv_export_requested.connect(func() -> void:
-		var path: String = save_manager.export_csv(sim.get_csv_text())
+		var csv_txt: String = utube_sim.get_csv_text() if active_level == 2 else sim.get_csv_text()
+		var rows_cnt: int = utube_sim.get_csv_row_count() if active_level == 2 else sim.get_csv_row_count()
+		var path: String = save_manager.export_csv(csv_txt)
 		if path != "":
-			hud.push_toast("CSV сохранён (%d строк): %s" % [sim.get_csv_row_count(), path.get_file()])
+			hud.push_toast("CSV сохранён (%d строк): %s" % [rows_cnt, path.get_file()])
 		else:
 			hud.push_toast("Не удалось сохранить CSV.")
 	)
@@ -373,7 +553,7 @@ func _connect_hud_signals() -> void:
 			hud.show_mission_complete_screen(evaluator)
 			player.set_input_locked(true)
 			time_control.paused = true
-		save_manager.save_progress(evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator)
 	)
 	hud.sandbox_start_requested.connect(func() -> void:
 		if evaluator.sandbox_unlocked:
@@ -386,6 +566,6 @@ func _connect_hud_signals() -> void:
 			hud.push_toast("Песочница Уровня 1 активна.")
 	)
 	hud.quit_requested.connect(func() -> void:
-		save_manager.save_progress(evaluator)
+		save_manager.save_progress(evaluator, utube_evaluator)
 		get_tree().quit()
 	)

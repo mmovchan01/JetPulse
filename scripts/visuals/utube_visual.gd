@@ -1,0 +1,688 @@
+class_name UTubeVisual
+extends Node3D
+
+## 3D Lockwood-Hiller valveless U-tube test stand (Level 2).
+## Mounted horizontally in the XY plane facing the player so the iconic U-bend silhouette,
+## standing-wave cutaway (lambda/2), and twin rearward open-end exhaust plumes read clearly
+## from both standing workbench view and crouched close-ups at either open end!
+## Driven strictly by UTubeState — zero baked animations, opaque metal shader (no fake X-ray).
+
+const VISUAL_SCALE: float = 0.72    # 1.15 m physical centerline -> compact tabletop showcase
+const LEG_OFFSET_Y: float = 0.118   # half vertical spacing between upper intake & lower tailpipe
+const BEND_CENTER_X: float = -0.22  # U-bend apex on the left; both open ends discharge to +X!
+
+var cradle_group: Node3D
+var tube_mesh: MeshInstance3D
+var manifold_group: Node3D
+var cutaway_ribbon_mesh: MeshInstance3D
+var intake_flame_mesh: MeshInstance3D
+var tail_flame_mesh: MeshInstance3D
+var intake_shimmer_mesh: MeshInstance3D
+var tail_shimmer_mesh: MeshInstance3D
+var spark_mesh: MeshInstance3D
+var spark_light: OmniLight3D
+var bend_glow_light: OmniLight3D
+var valve_wheel: Node3D
+var fuel_bottle_liquid: MeshInstance3D
+var ignition_led: MeshInstance3D
+var ghost_tube_mesh: MeshInstance3D
+var ghost_manifold_mesh: MeshInstance3D
+var length_marker_mesh: MeshInstance3D
+var lbl_stand: Label3D
+var lbl_fuel: Label3D
+var lbl_spark: Label3D
+var lbl_intake_end: Label3D
+var lbl_tail_end: Label3D
+
+var _tube_metal_mat: ShaderMaterial
+var _cutaway_mat: ShaderMaterial
+var _intake_flame_mat: ShaderMaterial
+var _tail_flame_mat: ShaderMaterial
+var _intake_shimmer_mat: ShaderMaterial
+var _tail_shimmer_mat: ShaderMaterial
+var _led_mat: StandardMaterial3D
+var _valve_mat: StandardMaterial3D
+var _ign_box_mat: StandardMaterial3D
+var _wave_img: Image
+var _wave_tex: ImageTexture
+var _shimmer_allowed: bool = true
+var _hovered_interact_id: String = ""
+var _active_geo_sig: String = ""
+var _intake_tip_pos: Vector3 = Vector3(0.24, 0.31, 0.0)
+var _tail_tip_pos: Vector3 = Vector3(0.32, 0.08, 0.0)
+
+
+func _ready() -> void:
+	_init_materials()
+	_build_base_and_cradle()
+	_build_tube_assembly()
+	_build_controls_and_ruler()
+	apply_geometry(UTubeParams.MaterialType.STAINLESS_STEEL, 1.15, 0.62, 0.072)
+
+
+func _init_materials() -> void:
+	var metal_sh: Shader = load("res://shaders/metal_heat.gdshader")
+	_tube_metal_mat = ShaderMaterial.new()
+	_tube_metal_mat.shader = metal_sh
+	_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.68, 0.70, 0.73))
+	_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.28)
+
+	_wave_img = Image.create(UTubeParams.CELL_COUNT, 1, false, Image.FORMAT_RGB8)
+	_wave_img.fill(Color(0.5, 0.0, 0.5))
+	_wave_tex = ImageTexture.create_from_image(_wave_img)
+
+	_cutaway_mat = ShaderMaterial.new()
+	_cutaway_mat.shader = load("res://shaders/utube_cutaway.gdshader")
+	_cutaway_mat.set_shader_parameter("u_wave_tex", _wave_tex)
+
+	var flame_sh: Shader = load("res://shaders/pulse_flame.gdshader")
+	_intake_flame_mat = ShaderMaterial.new()
+	_intake_flame_mat.shader = flame_sh
+	_intake_flame_mat.set_shader_parameter("u_is_exhaust", 1.0)
+	_tail_flame_mat = ShaderMaterial.new()
+	_tail_flame_mat.shader = flame_sh
+	_tail_flame_mat.set_shader_parameter("u_is_exhaust", 1.0)
+
+	var sh_sh: Shader = load("res://shaders/heat_shimmer.gdshader")
+	_intake_shimmer_mat = ShaderMaterial.new()
+	_intake_shimmer_mat.shader = sh_sh
+	_tail_shimmer_mat = ShaderMaterial.new()
+	_tail_shimmer_mat.shader = sh_sh
+
+
+func _make_metal(col: Color, metallic: float, roughness: float) -> StandardMaterial3D:
+	var m: StandardMaterial3D = StandardMaterial3D.new()
+	m.albedo_color = col
+	m.metallic = metallic
+	m.roughness = roughness
+	return m
+
+
+func _build_base_and_cradle() -> void:
+	var cast_iron: StandardMaterial3D = _make_metal(Color(0.14, 0.15, 0.17), 0.78, 0.48)
+	var steel_br: StandardMaterial3D = _make_metal(Color(0.42, 0.44, 0.46), 0.88, 0.30)
+	var brass_mat: StandardMaterial3D = _make_metal(Color(0.84, 0.64, 0.24), 0.94, 0.24)
+	var rubber_mat: StandardMaterial3D = _make_metal(Color(0.08, 0.08, 0.09), 0.06, 0.88)
+
+	# Heavy rectangular steel testbed plate
+	var plate: MeshInstance3D = MeshInstance3D.new()
+	var pm: BoxMesh = BoxMesh.new()
+	pm.size = Vector3(0.86, 0.022, 0.34)
+	plate.mesh = pm
+	plate.material_override = cast_iron
+	plate.position = Vector3(0.06, 0.015, 0.0)
+	add_child(plate)
+
+	for sx: float in [-0.34, 0.46]:
+		for sz: float in [-0.13, 0.13]:
+			var foot: MeshInstance3D = MeshInstance3D.new()
+			var fm: CylinderMesh = CylinderMesh.new()
+			fm.top_radius = 0.018; fm.bottom_radius = 0.020; fm.height = 0.008
+			foot.mesh = fm; foot.material_override = rubber_mat
+			foot.position = Vector3(sx, 0.004, sz)
+			add_child(foot)
+
+	# Removable twin-rail steel cradle mount (Part 1 of 3-part assembly)
+	cradle_group = Node3D.new()
+	cradle_group.name = "UTubeCradleMount"
+	add_child(cradle_group)
+	for cx: float in [-0.10, 0.16]:
+		var post: MeshInstance3D = MeshInstance3D.new()
+		var pbm: BoxMesh = BoxMesh.new()
+		pbm.size = Vector3(0.028, 0.16, 0.095)
+		post.mesh = pbm; post.material_override = cast_iron
+		post.position = Vector3(cx, 0.10, -0.052)
+		cradle_group.add_child(post)
+
+		var saddle: MeshInstance3D = MeshInstance3D.new()
+		var sdm: BoxMesh = BoxMesh.new()
+		sdm.size = Vector3(0.036, 0.018, 0.11)
+		saddle.mesh = sdm; saddle.material_override = brass_mat
+		saddle.position = Vector3(cx, 0.185, -0.032)
+		cradle_group.add_child(saddle)
+
+	var crossbar: MeshInstance3D = MeshInstance3D.new()
+	var cbm: BoxMesh = BoxMesh.new()
+	cbm.size = Vector3(0.32, 0.016, 0.022)
+	crossbar.mesh = cbm; crossbar.material_override = steel_br
+	crossbar.position = Vector3(0.03, 0.068, -0.052)
+	cradle_group.add_child(crossbar)
+
+	# Broad raycast target for cradle / U-tube / manifold bench assembly
+	var stand_body: StaticBody3D = StaticBody3D.new()
+	stand_body.collision_layer = 2
+	stand_body.collision_mask = 0
+	stand_body.set_meta("interact_id", "stand_mount")
+	stand_body.set_meta("prompt_ru", "Установить раму U-стенда / деталь")
+	var col: CollisionShape3D = CollisionShape3D.new()
+	var shape: BoxShape3D = BoxShape3D.new()
+	shape.size = Vector3(0.76, 0.36, 0.24)
+	col.shape = shape
+	col.position = Vector3(0.05, 0.20, 0.0)
+	stand_body.add_child(col)
+	add_child(stand_body)
+
+
+func _build_tube_assembly() -> void:
+	tube_mesh = MeshInstance3D.new()
+	tube_mesh.material_override = _tube_metal_mat
+	add_child(tube_mesh)
+
+	cutaway_ribbon_mesh = MeshInstance3D.new()
+	cutaway_ribbon_mesh.material_override = _cutaway_mat
+	cutaway_ribbon_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cutaway_ribbon_mesh.visible = false
+	add_child(cutaway_ribbon_mesh)
+
+	# Removable fuel injector + ceramic spark-plug manifold bridge at U-bend apex (Part 3)
+	manifold_group = Node3D.new()
+	add_child(manifold_group)
+	var brass_mat: StandardMaterial3D = _make_metal(Color(0.86, 0.66, 0.24), 0.94, 0.24)
+	var copper_mat: StandardMaterial3D = _make_metal(Color(0.84, 0.46, 0.24), 0.92, 0.26)
+	var ceramic_mat: StandardMaterial3D = StandardMaterial3D.new()
+	ceramic_mat.albedo_color = Color(0.92, 0.90, 0.85)
+	ceramic_mat.roughness = 0.28
+
+	var boss: MeshInstance3D = MeshInstance3D.new()
+	var bm: CylinderMesh = CylinderMesh.new()
+	bm.top_radius = 0.017; bm.bottom_radius = 0.022; bm.height = 0.036
+	boss.mesh = bm; boss.material_override = brass_mat
+	boss.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+	boss.position = Vector3(BEND_CENTER_X - 0.145, 0.215, 0.0)
+	manifold_group.add_child(boss)
+
+	var plug: MeshInstance3D = MeshInstance3D.new()
+	var plm: CylinderMesh = CylinderMesh.new()
+	plm.top_radius = 0.008; plm.bottom_radius = 0.010; plm.height = 0.044
+	plug.mesh = plm; plug.material_override = ceramic_mat
+	plug.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+	plug.position = Vector3(BEND_CENTER_X - 0.175, 0.215, 0.0)
+	manifold_group.add_child(plug)
+
+	# Copper fuel line from valve block up to U-bend boss
+	var fline: MeshInstance3D = MeshInstance3D.new()
+	var flm: CylinderMesh = CylinderMesh.new()
+	flm.top_radius = 0.0042; flm.bottom_radius = 0.0042; flm.height = 0.165
+	fline.mesh = flm; fline.material_override = copper_mat
+	fline.rotation_degrees = Vector3(0.0, 0.0, 12.0)
+	fline.position = Vector3(BEND_CENTER_X - 0.125, 0.132, 0.0)
+	manifold_group.add_child(fline)
+
+	# Translucent amber assembly ghosts when parts are missing
+	var g_mat: StandardMaterial3D = StandardMaterial3D.new()
+	g_mat.albedo_color = Color(0.96, 0.68, 0.24, 0.18)
+	g_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	g_mat.emission_enabled = true
+	g_mat.emission = Color(0.96, 0.68, 0.22)
+	g_mat.emission_energy_multiplier = 0.55
+	g_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	ghost_tube_mesh = MeshInstance3D.new()
+	ghost_tube_mesh.material_override = g_mat
+	ghost_tube_mesh.visible = false
+	add_child(ghost_tube_mesh)
+
+	ghost_manifold_mesh = MeshInstance3D.new()
+	var gm: CylinderMesh = CylinderMesh.new()
+	gm.top_radius = 0.020; gm.bottom_radius = 0.022; gm.height = 0.056
+	ghost_manifold_mesh.mesh = gm; ghost_manifold_mesh.material_override = g_mat
+	ghost_manifold_mesh.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+	ghost_manifold_mesh.position = Vector3(BEND_CENTER_X - 0.155, 0.215, 0.0)
+	ghost_manifold_mesh.visible = false
+	add_child(ghost_manifold_mesh)
+
+	# Twin open-end exhaust flame plumes pointing RIGHT (+X) so crouching there shows BOTH jets!
+	intake_flame_mesh = _make_plume_mesh(_intake_flame_mat, 0.028, 0.19)
+	intake_flame_mesh.rotation_degrees = Vector3(0.0, 0.0, -90.0)
+	intake_flame_mesh.visible = false
+	add_child(intake_flame_mesh)
+
+	tail_flame_mesh = _make_plume_mesh(_tail_flame_mat, 0.036, 0.26)
+	tail_flame_mesh.rotation_degrees = Vector3(0.0, 0.0, -90.0)
+	tail_flame_mesh.visible = false
+	add_child(tail_flame_mesh)
+
+	intake_shimmer_mesh = _make_plume_mesh(_intake_shimmer_mat, 0.046, 0.24)
+	intake_shimmer_mesh.rotation_degrees = Vector3(0.0, 0.0, -90.0)
+	intake_shimmer_mesh.visible = false
+	add_child(intake_shimmer_mesh)
+
+	tail_shimmer_mesh = _make_plume_mesh(_tail_shimmer_mat, 0.056, 0.30)
+	tail_shimmer_mesh.rotation_degrees = Vector3(0.0, 0.0, -90.0)
+	tail_shimmer_mesh.visible = false
+	add_child(tail_shimmer_mesh)
+
+	# Spark arc & bend thermal light
+	var sp_mat: StandardMaterial3D = StandardMaterial3D.new()
+	sp_mat.albedo_color = Color(0.55, 0.88, 1.0)
+	sp_mat.emission_enabled = true; sp_mat.emission = Color(0.45, 0.84, 1.0); sp_mat.emission_energy_multiplier = 7.0
+	sp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark_mesh = MeshInstance3D.new()
+	var sm: SphereMesh = SphereMesh.new()
+	sm.radius = 0.012; sm.height = 0.024
+	spark_mesh.mesh = sm; spark_mesh.material_override = sp_mat
+	spark_mesh.position = Vector3(BEND_CENTER_X - 0.115, 0.215, 0.02)
+	spark_mesh.visible = false
+	add_child(spark_mesh)
+
+	spark_light = OmniLight3D.new()
+	spark_light.light_color = Color(0.46, 0.84, 1.0)
+	spark_light.omni_range = 0.65; spark_light.light_energy = 0.0
+	spark_light.position = Vector3(BEND_CENTER_X - 0.12, 0.215, 0.08)
+	add_child(spark_light)
+
+	bend_glow_light = OmniLight3D.new()
+	bend_glow_light.light_color = Color(1.0, 0.44, 0.12)
+	bend_glow_light.omni_range = 0.90; bend_glow_light.light_energy = 0.0
+	bend_glow_light.position = Vector3(BEND_CENTER_X - 0.05, 0.215, 0.09)
+	add_child(bend_glow_light)
+
+
+func _build_controls_and_ruler() -> void:
+	var brass_mat: StandardMaterial3D = _make_metal(Color(0.86, 0.66, 0.26), 0.94, 0.24)
+	var copper_mat: StandardMaterial3D = _make_metal(Color(0.84, 0.48, 0.26), 0.94, 0.24)
+
+	# Visual brass-ticked length scale ruler directly beneath U-tube legs so Short vs Long reads immediately!
+	var ruler: MeshInstance3D = MeshInstance3D.new()
+	var rm: BoxMesh = BoxMesh.new()
+	rm.size = Vector3(0.76, 0.008, 0.032)
+	ruler.mesh = rm; ruler.material_override = brass_mat
+	ruler.position = Vector3(0.08, 0.030, 0.135)
+	add_child(ruler)
+
+	length_marker_mesh = MeshInstance3D.new()
+	var mm: BoxMesh = BoxMesh.new()
+	mm.size = Vector3(0.010, 0.022, 0.038)
+	length_marker_mesh.mesh = mm
+	length_marker_mesh.material_override = _make_metal(Color(0.95, 0.34, 0.18), 0.40, 0.36)
+	length_marker_mesh.position = Vector3(0.28, 0.038, 0.135)
+	add_child(length_marker_mesh)
+
+	# Fuel bottle + valve block on front-left of baseplate
+	var bottle_glass: StandardMaterial3D = StandardMaterial3D.new()
+	bottle_glass.albedo_color = Color(0.82, 0.90, 0.92, 0.24)
+	bottle_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bottle_glass.roughness = 0.06
+	var bottle: MeshInstance3D = MeshInstance3D.new()
+	var btm: CylinderMesh = CylinderMesh.new()
+	btm.top_radius = 0.036; btm.bottom_radius = 0.036; btm.height = 0.125
+	bottle.mesh = btm; bottle.material_override = bottle_glass
+	bottle.position = Vector3(-0.44, 0.065, 0.11)
+	bottle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(bottle)
+
+	var liq_mat: StandardMaterial3D = StandardMaterial3D.new()
+	liq_mat.albedo_color = Color(0.84, 0.56, 0.18, 0.78)
+	liq_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fuel_bottle_liquid = MeshInstance3D.new()
+	var lm: CylinderMesh = CylinderMesh.new()
+	lm.top_radius = 0.032; lm.bottom_radius = 0.032; lm.height = 0.092
+	fuel_bottle_liquid.mesh = lm; fuel_bottle_liquid.material_override = liq_mat
+	fuel_bottle_liquid.position = Vector3(-0.44, 0.052, 0.11)
+	add_child(fuel_bottle_liquid)
+
+	var v_block: MeshInstance3D = MeshInstance3D.new()
+	var vbm: BoxMesh = BoxMesh.new()
+	vbm.size = Vector3(0.038, 0.044, 0.034)
+	v_block.mesh = vbm; v_block.material_override = brass_mat
+	v_block.position = Vector3(-0.34, 0.060, 0.12)
+	add_child(v_block)
+
+	_valve_mat = _make_metal(Color(0.76, 0.16, 0.14), 0.42, 0.34)
+	valve_wheel = Node3D.new()
+	valve_wheel.position = Vector3(-0.34, 0.060, 0.165)
+	add_child(valve_wheel)
+	var vw_mesh: MeshInstance3D = MeshInstance3D.new()
+	var vwt: TorusMesh = TorusMesh.new()
+	vwt.inner_radius = 0.020; vwt.outer_radius = 0.029
+	vw_mesh.mesh = vwt; vw_mesh.material_override = _valve_mat
+	vw_mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	valve_wheel.add_child(vw_mesh)
+	for sp_ang: float in [0.0, 90.0]:
+		var sp: MeshInstance3D = MeshInstance3D.new()
+		var spm: BoxMesh = BoxMesh.new()
+		spm.size = Vector3(0.048, 0.006, 0.006)
+		sp.mesh = spm; sp.material_override = _valve_mat
+		sp.rotation_degrees = Vector3(0.0, 0.0, sp_ang)
+		valve_wheel.add_child(sp)
+
+	var v_body: StaticBody3D = StaticBody3D.new()
+	v_body.collision_layer = 2; v_body.collision_mask = 0
+	v_body.set_meta("interact_id", "bump_throttle")
+	v_body.set_meta("prompt_ru", "Повернуть вентиль топлива (+10 %)")
+	var vc: CollisionShape3D = CollisionShape3D.new()
+	var vs: SphereShape3D = SphereShape3D.new()
+	vs.radius = 0.056
+	vc.shape = vs; v_body.add_child(vc)
+	valve_wheel.add_child(v_body)
+
+	# Steel ignition controller box on front-center-left
+	_ign_box_mat = _make_metal(Color(0.16, 0.18, 0.20), 0.72, 0.42)
+	var ign_box: MeshInstance3D = MeshInstance3D.new()
+	var ibm: BoxMesh = BoxMesh.new()
+	ibm.size = Vector3(0.105, 0.058, 0.102)
+	ign_box.mesh = ibm; ign_box.material_override = _ign_box_mat
+	ign_box.position = Vector3(-0.22, 0.055, 0.165)
+	add_child(ign_box)
+
+	_led_mat = StandardMaterial3D.new()
+	_led_mat.albedo_color = Color(0.18, 0.22, 0.24)
+	_led_mat.emission_enabled = true; _led_mat.emission = Color(0.25, 0.88, 1.0); _led_mat.emission_energy_multiplier = 0.0
+	ignition_led = MeshInstance3D.new()
+	var ldm: SphereMesh = SphereMesh.new()
+	ldm.radius = 0.008; ldm.height = 0.016
+	ignition_led.mesh = ldm; ignition_led.material_override = _led_mat
+	ignition_led.position = Vector3(-0.22, 0.088, 0.19)
+	add_child(ignition_led)
+
+	var ign_body: StaticBody3D = StaticBody3D.new()
+	ign_body.collision_layer = 2; ign_body.collision_mask = 0
+	ign_body.set_meta("interact_id", "toggle_igniter")
+	ign_body.set_meta("prompt_ru", "Вкл/выкл искру зажигания")
+	var ic: CollisionShape3D = CollisionShape3D.new()
+	var ishp: BoxShape3D = BoxShape3D.new()
+	ishp.size = Vector3(0.13, 0.09, 0.13)
+	ic.shape = ishp; ign_body.add_child(ic)
+	ign_box.add_child(ign_body)
+
+	# HV wire up to spark plug
+	var wire: MeshInstance3D = MeshInstance3D.new()
+	var wm: CylinderMesh = CylinderMesh.new()
+	wm.top_radius = 0.0032; wm.bottom_radius = 0.0032; wm.height = 0.21
+	wire.mesh = wm; wire.material_override = _make_metal(Color(0.84, 0.18, 0.12), 0.18, 0.56)
+	wire.rotation_degrees = Vector3(36.0, 0.0, 38.0)
+	wire.position = Vector3(-0.31, 0.14, 0.08)
+	add_child(wire)
+
+	# Subtle copper supply bridge
+	var br: MeshInstance3D = MeshInstance3D.new()
+	var brm: CylinderMesh = CylinderMesh.new()
+	brm.top_radius = 0.004; brm.bottom_radius = 0.004; brm.height = 0.10
+	br.mesh = brm; br.material_override = copper_mat
+	br.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+	br.position = Vector3(-0.39, 0.060, 0.12)
+	add_child(br)
+
+	# Clean floating billboard callouts (only shown when needed or hovered!)
+	lbl_stand = _make_floating_tag("Соберите U-стенд", Vector3(0.04, 0.38, 0.0), Color(0.98, 0.72, 0.28))
+	lbl_fuel = _make_floating_tag("Топливо 0%", Vector3(-0.34, 0.135, 0.165), Color(0.98, 0.72, 0.28))
+	lbl_spark = _make_floating_tag("Искра", Vector3(-0.22, 0.145, 0.165), Color(0.98, 0.72, 0.28))
+	lbl_intake_end = _make_floating_tag("Впуск / обр. импульс", Vector3(0.28, 0.39, 0.0), Color(0.32, 0.88, 1.0))
+	lbl_tail_end = _make_floating_tag("Выхлопная труба", Vector3(0.36, 0.04, 0.0), Color(0.98, 0.76, 0.32))
+
+
+func _make_plume_mesh(mat: ShaderMaterial, radius: float, length: float) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	var cm: CylinderMesh = CylinderMesh.new()
+	cm.top_radius = radius * 0.20
+	cm.bottom_radius = radius
+	cm.height = length
+	cm.radial_segments = 24
+	cm.cap_top = false; cm.cap_bottom = false
+	mi.mesh = cm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+func _make_floating_tag(txt: String, pos: Vector3, col: Color) -> Label3D:
+	var l: Label3D = Label3D.new()
+	l.text = txt
+	l.font_size = 18
+	l.pixel_size = 0.00090
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.modulate = col
+	l.outline_modulate = Color(0.03, 0.04, 0.05, 0.95)
+	l.outline_size = 6
+	l.position = pos
+	l.visible = false
+	add_child(l)
+	return l
+
+
+func apply_geometry(mat_type: int, length_m: float, area_ratio: float, comb_diam_m: float) -> void:
+	var sig: String = "%d_%.3f_%.3f_%.3f" % [mat_type, length_m, area_ratio, comb_diam_m]
+	if sig == _active_geo_sig:
+		return
+	_active_geo_sig = sig
+
+	match mat_type:
+		UTubeParams.MaterialType.STAINLESS_STEEL:
+			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.72, 0.74, 0.78))
+			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.26)
+		UTubeParams.MaterialType.MILD_STEEL:
+			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.46, 0.44, 0.42))
+			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.42)
+		UTubeParams.MaterialType.THIN_ALUMINUM:
+			_tube_metal_mat.set_shader_parameter("u_base_color", Color(0.84, 0.87, 0.92))
+			_tube_metal_mat.set_shader_parameter("u_base_roughness", 0.22)
+
+	# Build smooth curved centerline from intake tip (+X upper) -> U-bend (-X) -> tailpipe tip (+X lower)
+	var half_l: float = length_m * VISUAL_SCALE * 0.5
+	var bend_r: float = LEG_OFFSET_Y
+	var pts: Array[Vector3] = []
+	var radii: Array[float] = []
+	var r_tail: float = 0.025
+	var r_in: float = r_tail * sqrt(clampf(area_ratio, 0.36, 1.05))
+	var r_comb: float = clampf(comb_diam_m * 0.54, 0.029, 0.049)
+
+	var leg_in_len: float = maxf(0.18, half_l * 0.78 - bend_r * 0.5)
+	var leg_tail_len: float = maxf(0.24, half_l * 0.96 - bend_r * 0.5)
+
+	var samples: int = 36
+	for i: int in range(samples + 1):
+		var s: float = float(i) / float(samples)
+		var pos: Vector3 = Vector3.ZERO
+		if s < 0.34:
+			var t_in: float = s / 0.34
+			pos = Vector3(BEND_CENTER_X + lerpf(leg_in_len, 0.0, t_in), 0.215 + bend_r, 0.0)
+		elif s <= 0.66:
+			var t_b: float = (s - 0.34) / 0.32
+			var ang: float = lerpf(PI * 0.5, PI * 1.5, t_b)
+			pos = Vector3(BEND_CENTER_X + cos(ang) * bend_r, 0.215 + sin(ang) * bend_r, 0.0)
+		else:
+			var t_tl: float = (s - 0.66) / 0.34
+			pos = Vector3(BEND_CENTER_X + lerpf(0.0, leg_tail_len, t_tl), 0.215 - bend_r, 0.0)
+		pts.append(pos)
+
+		var rad: float = r_tail
+		if s < 0.32:
+			rad = r_in
+		elif s < 0.42:
+			var a1: float = (s - 0.32) / 0.10
+			rad = lerpf(r_in, r_comb, a1 * a1 * (3.0 - 2.0 * a1))
+		elif s < 0.58:
+			rad = r_comb
+		elif s < 0.68:
+			var a2: float = (s - 0.58) / 0.10
+			rad = lerpf(r_comb, r_tail, a2 * a2 * (3.0 - 2.0 * a2))
+		else:
+			var a3: float = (s - 0.68) / 0.32
+			rad = r_tail * (1.0 + 0.18 * a3)
+		radii.append(rad)
+
+	var built_tube: ArrayMesh = _build_swept_utube_mesh(pts, radii, 20)
+	tube_mesh.mesh = built_tube
+	ghost_tube_mesh.mesh = built_tube
+
+	cutaway_ribbon_mesh.mesh = _build_cutaway_ribbon_mesh(pts, radii)
+
+	_intake_tip_pos = pts[0]
+	_tail_tip_pos = pts[pts.size() - 1]
+	intake_flame_mesh.position = _intake_tip_pos + Vector3(0.095, 0.0, 0.0)
+	tail_flame_mesh.position = _tail_tip_pos + Vector3(0.13, 0.0, 0.0)
+	intake_shimmer_mesh.position = _intake_tip_pos + Vector3(0.12, 0.0, 0.0)
+	tail_shimmer_mesh.position = _tail_tip_pos + Vector3(0.15, 0.0, 0.0)
+	length_marker_mesh.position.x = clampf(_tail_tip_pos.x, -0.25, 0.45)
+	lbl_intake_end.position = _intake_tip_pos + Vector3(0.0, 0.068, 0.0)
+	lbl_tail_end.position = _tail_tip_pos + Vector3(0.0, -0.062, 0.0)
+
+
+func update_from_state(s: UTubeState, cutaway_enabled: bool) -> void:
+	apply_geometry(s.material_type, s.total_length_m, s.area_ratio, s.comb_diameter_m)
+
+	cradle_group.visible = s.stand_installed
+	tube_mesh.visible = s.tube_installed
+	manifold_group.visible = s.manifold_installed
+	ghost_tube_mesh.visible = not s.tube_installed
+	ghost_manifold_mesh.visible = s.tube_installed and not s.manifold_installed
+
+	var cut_val: float = 1.0 if cutaway_enabled else 0.0
+	_tube_metal_mat.set_shader_parameter("u_heat_norm", clampf(s.wall_heat_norm, 0.0, 1.0))
+	_tube_metal_mat.set_shader_parameter("u_soot_level", clampf(s.soot_level, 0.0, 1.0))
+	_tube_metal_mat.set_shader_parameter("u_cutaway", cut_val)
+
+	# Upload live 1D standing-wave profile into 20x1 RGB ImageTexture
+	if cutaway_enabled and s.tube_installed:
+		for i: int in range(UTubeParams.CELL_COUNT):
+			var rp: float = clampf(0.5 + 0.5 * s.p_profile[i], 0.0, 1.0)
+			var gt: float = clampf(s.t_profile[i], 0.0, 1.0)
+			var bu: float = clampf(0.5 + 0.5 * s.u_profile[i], 0.0, 1.0)
+			_wave_img.set_pixel(i, 0, Color(rp, gt, bu))
+		_wave_tex.update(_wave_img)
+	cutaway_ribbon_mesh.visible = cutaway_enabled and s.tube_installed
+	_cutaway_mat.set_shader_parameter("u_enabled", cut_val)
+	_cutaway_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
+
+	# Twin open-end exhaust plumes driven by real PDE velocities (u_in < 0 discharges rearward, u_tail > 0 discharges rearward!)
+	var active_jet: bool = s.running and s.assembly_complete and not s.overheated
+	var in_jet: float = clampf(maxf(0.0, -s.u_intake_m_s) / 28.0, 0.0, 1.2)
+	var tl_jet: float = clampf(maxf(0.0, s.u_tail_m_s) / 28.0, 0.0, 1.2)
+	intake_flame_mesh.visible = active_jet and in_jet > 0.04
+	tail_flame_mesh.visible = active_jet and tl_jet > 0.04
+	intake_shimmer_mesh.visible = _shimmer_allowed and active_jet and in_jet > 0.08
+	tail_shimmer_mesh.visible = _shimmer_allowed and active_jet and tl_jet > 0.08
+
+	if active_jet:
+		var intens: float = clampf(s.combustion_intensity * 1.05, 0.0, 1.15)
+		_intake_flame_mat.set_shader_parameter("u_intensity", intens * maxf(0.25, in_jet))
+		_intake_flame_mat.set_shader_parameter("u_phi", clampf(s.equivalence_ratio, 0.0, 4.0))
+		_intake_flame_mat.set_shader_parameter("u_velocity_norm", in_jet)
+		_intake_flame_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
+		_intake_flame_mat.set_shader_parameter("u_soot", s.soot_level)
+
+		_tail_flame_mat.set_shader_parameter("u_intensity", intens * maxf(0.30, tl_jet))
+		_tail_flame_mat.set_shader_parameter("u_phi", clampf(s.equivalence_ratio, 0.0, 4.0))
+		_tail_flame_mat.set_shader_parameter("u_velocity_norm", tl_jet)
+		_tail_flame_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
+		_tail_flame_mat.set_shader_parameter("u_soot", s.soot_level)
+
+		_intake_shimmer_mat.set_shader_parameter("u_intensity", clampf(in_jet * 0.78, 0.0, 1.0))
+		_intake_shimmer_mat.set_shader_parameter("u_velocity_norm", in_jet)
+		_intake_shimmer_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
+		_tail_shimmer_mat.set_shader_parameter("u_intensity", clampf(tl_jet * 0.85, 0.0, 1.0))
+		_tail_shimmer_mat.set_shader_parameter("u_velocity_norm", tl_jet)
+		_tail_shimmer_mat.set_shader_parameter("u_phase", s.cycle_phase_rad)
+
+		intake_flame_mesh.scale = Vector3(0.85 + 0.30 * in_jet, 0.65 + 0.65 * in_jet, 0.85 + 0.30 * in_jet)
+		tail_flame_mesh.scale = Vector3(0.90 + 0.30 * tl_jet, 0.70 + 0.70 * tl_jet, 0.90 + 0.30 * tl_jet)
+		bend_glow_light.light_energy = clampf((s.wall_heat_norm - 0.35) * 1.4, 0.0, 0.95)
+	else:
+		bend_glow_light.light_energy = lerpf(bend_glow_light.light_energy, 0.0, 0.15)
+
+	spark_mesh.visible = s.spark_flash > 0.15 and s.assembly_complete and not s.overheated
+	spark_light.light_energy = s.spark_flash * 0.70 if spark_mesh.visible else 0.0
+
+	valve_wheel.rotation_degrees = Vector3(0.0, 0.0, -s.throttle * 270.0)
+	fuel_bottle_liquid.scale = Vector3(1.0, maxf(0.02, s.fuel_level_frac), 1.0)
+	fuel_bottle_liquid.position.y = 0.015 + 0.044 * maxf(0.02, s.fuel_level_frac)
+
+	if s.igniter_active and s.assembly_complete and not s.overheated:
+		_led_mat.emission = Color(0.25, 0.88, 1.0); _led_mat.emission_energy_multiplier = 3.6
+	elif s.failed:
+		_led_mat.emission = Color(1.0, 0.22, 0.14); _led_mat.emission_energy_multiplier = 2.8
+	else:
+		_led_mat.emission_energy_multiplier = 0.0
+
+	# Guided pulsing highlights & clean floating billboard tags
+	var pulse_h: float = 0.55 + 0.45 * sin(float(Time.get_ticks_msec()) * 0.006)
+	var need_asm: bool = not s.assembly_complete
+	var need_fuel: bool = s.assembly_complete and not s.ignited and s.throttle < 0.18 and not s.overheated
+	var need_spark: bool = s.assembly_complete and not s.ignited and s.throttle >= 0.18 and not s.overheated
+	var hov_stand: bool = _hovered_interact_id == "stand_mount"
+	var hov_fuel: bool = _hovered_interact_id == "bump_throttle"
+	var hov_spark: bool = _hovered_interact_id == "toggle_igniter"
+
+	lbl_stand.visible = need_asm or hov_stand
+	lbl_fuel.visible = need_fuel or hov_fuel
+	lbl_fuel.text = "Топливо %.0f%%" % (s.throttle * 100.0)
+	lbl_spark.visible = need_spark or hov_spark
+	lbl_spark.text = "Искра ВКЛ" if s.igniter_active else "Искра"
+	lbl_intake_end.visible = cutaway_enabled and s.tube_installed
+	lbl_tail_end.visible = cutaway_enabled and s.tube_installed
+
+	_valve_mat.emission_enabled = need_fuel or hov_fuel
+	_valve_mat.emission = Color(0.98, 0.62, 0.18)
+	_valve_mat.emission_energy_multiplier = (0.75 if hov_fuel else 0.48 * pulse_h) if (need_fuel or hov_fuel) else 0.0
+	_ign_box_mat.emission_enabled = need_spark or hov_spark
+	_ign_box_mat.emission = Color(0.32, 0.84, 1.0) if s.igniter_active else Color(0.98, 0.68, 0.22)
+	_ign_box_mat.emission_energy_multiplier = (0.62 if hov_spark else 0.36 * pulse_h) if (need_spark or hov_spark) else 0.0
+
+
+func set_hovered_interact(interact_id: String) -> void:
+	_hovered_interact_id = interact_id
+
+
+func set_shimmer_enabled(enabled: bool) -> void:
+	_shimmer_allowed = enabled
+	if not enabled:
+		if intake_shimmer_mesh != null: intake_shimmer_mesh.visible = false
+		if tail_shimmer_mesh != null: tail_shimmer_mesh.visible = false
+
+
+static func _build_swept_utube_mesh(pts: Array[Vector3], radii: Array[float], segs: int) -> ArrayMesh:
+	# Sweeps a closed double-walled metal tube along the XY centerline using Godot CW winding.
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n_pts: int = pts.size()
+	for i: int in range(n_pts - 1):
+		var t0: Vector3 = (pts[mini(i + 1, n_pts - 1)] - pts[maxi(i - 1, 0)]).normalized()
+		var t1: Vector3 = (pts[mini(i + 2, n_pts - 1)] - pts[i]).normalized()
+		var side0: Vector3 = Vector3(-t0.y, t0.x, 0.0).normalized()
+		var side1: Vector3 = Vector3(-t1.y, t1.x, 0.0).normalized()
+		var r0: float = radii[i]
+		var r1: float = radii[i + 1]
+		var u0: float = float(i) / float(n_pts - 1)
+		var u1: float = float(i + 1) / float(n_pts - 1)
+
+		for s: int in range(segs):
+			var a0: float = float(s) / float(segs) * TAU
+			var a1: float = float(s + 1) / float(segs) * TAU
+			var v0: float = float(s) / float(segs)
+			var v1: float = float(s + 1) / float(segs)
+			var c00: Vector3 = pts[i] + (side0 * cos(a0) + Vector3.BACK * sin(a0)) * r0
+			var c10: Vector3 = pts[i + 1] + (side1 * cos(a0) + Vector3.BACK * sin(a0)) * r1
+			var c01: Vector3 = pts[i] + (side0 * cos(a1) + Vector3.BACK * sin(a1)) * r0
+			var c11: Vector3 = pts[i + 1] + (side1 * cos(a1) + Vector3.BACK * sin(a1)) * r1
+			st.set_uv(Vector2(u0, v0)); st.add_vertex(c00)
+			st.set_uv(Vector2(u1, v0)); st.add_vertex(c10)
+			st.set_uv(Vector2(u1, v1)); st.add_vertex(c11)
+			st.set_uv(Vector2(u0, v0)); st.add_vertex(c00)
+			st.set_uv(Vector2(u1, v1)); st.add_vertex(c11)
+			st.set_uv(Vector2(u0, v1)); st.add_vertex(c01)
+	st.generate_normals()
+	return st.commit()
+
+
+static func _build_cutaway_ribbon_mesh(pts: Array[Vector3], radii: Array[float]) -> ArrayMesh:
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n_pts: int = pts.size()
+	for i: int in range(n_pts - 1):
+		var t0: Vector3 = (pts[mini(i + 1, n_pts - 1)] - pts[maxi(i - 1, 0)]).normalized()
+		var t1: Vector3 = (pts[mini(i + 2, n_pts - 1)] - pts[i]).normalized()
+		var n0: Vector3 = Vector3(-t0.y, t0.x, 0.0).normalized() * (radii[i] * 0.90)
+		var n1: Vector3 = Vector3(-t1.y, t1.x, 0.0).normalized() * (radii[i + 1] * 0.90)
+		var u0: float = float(i) / float(n_pts - 1)
+		var u1: float = float(i + 1) / float(n_pts - 1)
+		var p00: Vector3 = pts[i] - n0 + Vector3(0.0, 0.0, 0.002)
+		var p01: Vector3 = pts[i] + n0 + Vector3(0.0, 0.0, 0.002)
+		var p10: Vector3 = pts[i + 1] - n1 + Vector3(0.0, 0.0, 0.002)
+		var p11: Vector3 = pts[i + 1] + n1 + Vector3(0.0, 0.0, 0.002)
+		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(p00)
+		st.set_uv(Vector2(u1, 0.0)); st.add_vertex(p10)
+		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(p11)
+		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(p00)
+		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(p11)
+		st.set_uv(Vector2(u0, 1.0)); st.add_vertex(p01)
+	st.generate_normals()
+	return st.commit()
