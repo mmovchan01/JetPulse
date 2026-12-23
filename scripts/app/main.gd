@@ -238,33 +238,74 @@ func _set_stand_collision_enabled(root_node: Node, enabled: bool) -> void:
 
 
 func _spawn_utube_parts() -> void:
+	var norm_tex: ImageTexture = ProceduralTextures.make_brushed_metal_normal(128)
+	var scratch_tex: ImageTexture = ProceduralTextures.make_scratch_roughness(256)
+	# Miniature curved U-tube sample sections (not plain cylinders!) + brass collar flanges
+	var mini_pts: Array[Vector3] = []
+	var mini_rads: Array[float] = []
+	for i: int in range(19):
+		var a: float = lerpf(-PI * 0.5, PI * 0.5, float(i) / 18.0)
+		mini_pts.append(Vector3(cos(a) * 0.036 - 0.015, sin(a) * 0.044 + 0.008, 0.0))
+		mini_rads.append(0.013 + 0.005 * sin(float(i) / 18.0 * PI))
+	var mini_u_mesh: ArrayMesh = UTubeVisual._build_swept_utube_mesh(mini_pts, mini_rads, 14)
+
 	var mat_specs: Array[Dictionary] = [
-		{"id": "ut_ss", "name": "U-труба: нержавейка (~920 °C)", "preset": UTubeParams.MaterialType.STAINLESS_STEEL, "x": -0.82, "col": Color(0.72, 0.74, 0.78)},
-		{"id": "ut_ms", "name": "U-труба: констр. сталь (~590 °C)", "preset": UTubeParams.MaterialType.MILD_STEEL, "x": -0.66, "col": Color(0.46, 0.44, 0.42)},
-		{"id": "ut_al", "name": "U-труба: тонкий Al (~410 °C)", "preset": UTubeParams.MaterialType.THIN_ALUMINUM, "x": -0.50, "col": Color(0.84, 0.87, 0.92)},
+		{"id": "ut_ss", "name": "U-труба: нержавейка (~920 °C)", "preset": UTubeParams.MaterialType.STAINLESS_STEEL, "x": -0.82, "col": Color(0.76, 0.78, 0.82), "rough": 0.24},
+		{"id": "ut_ms", "name": "U-труба: констр. сталь (~590 °C)", "preset": UTubeParams.MaterialType.MILD_STEEL, "x": -0.66, "col": Color(0.46, 0.43, 0.40), "rough": 0.40},
+		{"id": "ut_al", "name": "U-труба: тонкий Al (~410 °C)", "preset": UTubeParams.MaterialType.THIN_ALUMINUM, "x": -0.50, "col": Color(0.86, 0.89, 0.94), "rough": 0.20},
 	]
 	for ms: Dictionary in mat_specs:
 		var part: LoosePart = LoosePart.new()
-		var cm: CylinderMesh = CylinderMesh.new()
-		cm.top_radius = 0.032; cm.bottom_radius = 0.032; cm.height = 0.14
 		var mat: StandardMaterial3D = StandardMaterial3D.new()
 		mat.albedo_color = ms["col"]
-		mat.metallic = 0.88; mat.roughness = 0.30
-		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(ms["x"]), WorkshopBuilder.BENCH_TOP_Y + 0.072, WorkshopBuilder.BENCH_POS.z + 0.12)
-		part.setup(str(ms["id"]), str(ms["name"]), "utube_material", int(ms["preset"]), cm, mat, pos, 0.14)
+		mat.metallic = 0.92; mat.roughness = float(ms["rough"])
+		mat.normal_enabled = true; mat.normal_texture = norm_tex; mat.normal_scale = 0.45
+		mat.roughness_texture = scratch_tex
+		var pos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + float(ms["x"]), WorkshopBuilder.BENCH_TOP_Y + 0.052, WorkshopBuilder.BENCH_POS.z + 0.12)
+		part.setup(str(ms["id"]), str(ms["name"]), "utube_material", int(ms["preset"]), mini_u_mesh, mat, pos, 0.105)
+		part.rotation_degrees = Vector3(0.0, 26.0, 0.0)
+		part.home_rotation = part.rotation
+		# Add brass end-flange collars to spare mini U-tube
+		var fl_mat: StandardMaterial3D = StandardMaterial3D.new()
+		fl_mat.albedo_color = Color(0.86, 0.66, 0.24); fl_mat.metallic = 0.94; fl_mat.roughness = 0.22
+		for fy: float in [-0.036, 0.052]:
+			var collar: MeshInstance3D = MeshInstance3D.new()
+			var ct: TorusMesh = TorusMesh.new()
+			ct.inner_radius = 0.011; ct.outer_radius = 0.016
+			collar.mesh = ct; collar.material_override = fl_mat
+			collar.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+			collar.position = Vector3(-0.015, fy, 0.0)
+			part.add_child(collar)
 		part.visible = false
 		part.set_collision_layer_value(2, false)
 		add_child(part)
 		_utube_parts.append(part)
 
+	# Detailed spare brass fuel/spark manifold block with ceramic insulator sleeve
 	var mani_part: LoosePart = LoosePart.new()
 	var mcm: CylinderMesh = CylinderMesh.new()
-	mcm.top_radius = 0.022; mcm.bottom_radius = 0.026; mcm.height = 0.064
+	mcm.top_radius = 0.020; mcm.bottom_radius = 0.024; mcm.height = 0.044
 	var mmat: StandardMaterial3D = StandardMaterial3D.new()
 	mmat.albedo_color = Color(0.86, 0.66, 0.24)
-	mmat.metallic = 0.92; mmat.roughness = 0.24
-	var mpos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + 0.62, WorkshopBuilder.BENCH_TOP_Y + 0.034, WorkshopBuilder.BENCH_POS.z + 0.24)
-	mani_part.setup("ut_mani", "Топливно-искровой коллектор", "utube_manifold", 0, mcm, mmat, mpos, 0.064)
+	mmat.metallic = 0.94; mmat.roughness = 0.22
+	mmat.normal_enabled = true; mmat.normal_texture = norm_tex; mmat.normal_scale = 0.35
+	var mpos: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x + 0.62, WorkshopBuilder.BENCH_TOP_Y + 0.024, WorkshopBuilder.BENCH_POS.z + 0.24)
+	mani_part.setup("ut_mani", "Топливно-искровой коллектор", "utube_manifold", 0, mcm, mmat, mpos, 0.048)
+	var cer: MeshInstance3D = MeshInstance3D.new()
+	var cm2: CylinderMesh = CylinderMesh.new()
+	cm2.top_radius = 0.008; cm2.bottom_radius = 0.010; cm2.height = 0.046
+	cer.mesh = cm2
+	var cmat: StandardMaterial3D = StandardMaterial3D.new()
+	cmat.albedo_color = Color(0.92, 0.90, 0.85); cmat.roughness = 0.26
+	cer.material_override = cmat
+	cer.position = Vector3(0.0, 0.036, 0.0)
+	mani_part.add_child(cer)
+	var nut: MeshInstance3D = MeshInstance3D.new()
+	var nm: CylinderMesh = CylinderMesh.new()
+	nm.top_radius = 0.015; nm.bottom_radius = 0.015; nm.height = 0.014; nm.radial_segments = 6
+	nut.mesh = nm; nut.material_override = mmat
+	nut.position = Vector3(0.0, 0.026, 0.0)
+	mani_part.add_child(nut)
 	mani_part.visible = false
 	mani_part.set_collision_layer_value(2, false)
 	add_child(mani_part)

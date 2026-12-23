@@ -96,7 +96,7 @@ func run_all() -> Dictionary:
 	_check(sim_sh.state.pulse_freq_hz > sim_std.state.pulse_freq_hz + 15.0, "Short tube Hz must exceed standard (%.1f vs %.1f)" % [sim_sh.state.pulse_freq_hz, sim_std.state.pulse_freq_hz])
 	_check(sim_std.state.pulse_freq_hz > sim_lg.state.pulse_freq_hz + 15.0, "Standard tube Hz must exceed long (%.1f vs %.1f)" % [sim_std.state.pulse_freq_hz, sim_lg.state.pulse_freq_hz])
 	var shift_pct: float = ((sim_sh.state.pulse_freq_hz - sim_lg.state.pulse_freq_hz) / maxf(1.0, sim_lg.state.pulse_freq_hz)) * 100.0
-	_check(shift_pct >= 45.0, "Short vs Long shift must be >= 45% (got %.1f%%)" % shift_pct)
+	_check(shift_pct >= 45.0, "Short vs Long shift must be >= 45%% (got %.1f%%)" % shift_pct)
 
 	# 6. Material thermal profile & overheat limit (bend hottest, thin Al overheats fast!)
 	var sim_al: UTubeSim = UTubeSim.new()

@@ -87,9 +87,9 @@ func _run_sequence() -> void:
 
 	# 5. Crouched right at BOTH open ends during operation -> pulsating twin exhaust plumes!
 	app.cutaway_enabled = false
-	app.player.global_position = Vector3(0.68, 0.05, -0.82)
+	app.player.global_position = Vector3(0.72, 0.05, -0.86)
 	app.player.force_crouch_state(true, true)
-	app.player.set_view_angles(0.42, -0.06)
+	app.player.set_view_angles(0.46, -0.02)
 	await _wait_frames(8)
 	_save_png(abs_dir + "/stage3_05_l2_crouched_exhaust.png")
 

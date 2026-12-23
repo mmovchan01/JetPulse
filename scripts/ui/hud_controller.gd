@@ -307,6 +307,8 @@ func show_mission_complete_screen(ev: MissionEvaluator) -> void:
 		"Все 3 задачи Уровня 1 выполнены. Пик запуска: %.1f гс · сдвиг частоты: %.1f %%.\n" % [ev.max_peak_thrust_gf, ev.max_freq_shift_pct]
 		+ "Открыта песочница и Уровень 2 (U-труба Локвуда–Хиллера)!"
 	)
+	if _debrief_panel != null:
+		_debrief_panel.visible = false
 	_summary_modal.visible = true
 
 
@@ -326,6 +328,8 @@ func show_level2_complete_screen(ev2: UTubeMissionEvaluator) -> void:
 		+ "Уровень 3 (клапанный ПуВРД) разблокирован в карьере (модуль следующего этапа).\n"
 		+ "Ограничение: учебная 1D-модель показывает физику λ/2, но не заменяет инженерный расчёт."
 	)
+	if _debrief_panel != null:
+		_debrief_panel.visible = false
 	_summary_modal.visible = true
 
 
@@ -343,6 +347,12 @@ func push_toast(msg: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if _toast_pill != null:
+		var leg_on: bool = _legend_pill != null and _legend_pill.visible
+		var target_top: float = (132.0 if leg_on else 52.0)
+		if _toast_pill.offset_top != target_top:
+			_toast_pill.offset_top = target_top
+			_toast_pill.offset_bottom = target_top + 30.0
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:

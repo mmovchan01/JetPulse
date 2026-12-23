@@ -90,12 +90,27 @@ func _init_materials() -> void:
 	_tail_shimmer_mat.shader = sh_sh
 
 
+var _brushed_norm_tex: Texture2D = null
+var _scratch_rough_tex: Texture2D = null
+
+
 func _make_metal(col: Color, metallic: float, roughness: float) -> StandardMaterial3D:
+	if _brushed_norm_tex == null:
+		_brushed_norm_tex = ProceduralTextures.make_brushed_metal_normal(128)
+		_scratch_rough_tex = ProceduralTextures.make_scratch_roughness(256)
 	var m: StandardMaterial3D = StandardMaterial3D.new()
 	m.albedo_color = col
 	m.metallic = metallic
 	m.roughness = roughness
+	if metallic > 0.35:
+		m.normal_enabled = true
+		m.normal_texture = _brushed_norm_tex
+		m.normal_scale = 0.32
+		m.roughness_texture = _scratch_rough_tex
 	return m
+
+
+const TUBE_CENTER_Y: float = 0.242  # elevated cleanly above baseplate so lower plume never clips!
 
 
 func _build_base_and_cradle() -> void:
@@ -107,10 +122,10 @@ func _build_base_and_cradle() -> void:
 	# Heavy rectangular steel testbed plate
 	var plate: MeshInstance3D = MeshInstance3D.new()
 	var pm: BoxMesh = BoxMesh.new()
-	pm.size = Vector3(0.86, 0.022, 0.34)
+	pm.size = Vector3(0.86, 0.020, 0.34)
 	plate.mesh = pm
 	plate.material_override = cast_iron
-	plate.position = Vector3(0.06, 0.015, 0.0)
+	plate.position = Vector3(0.06, 0.014, 0.0)
 	add_child(plate)
 
 	for sx: float in [-0.34, 0.46]:
@@ -122,30 +137,30 @@ func _build_base_and_cradle() -> void:
 			foot.position = Vector3(sx, 0.004, sz)
 			add_child(foot)
 
-	# Removable twin-rail steel cradle mount (Part 1 of 3-part assembly)
+	# Removable twin-rail steel cradle mount shifted behind the open nozzles (zero exhaust blocking!)
 	cradle_group = Node3D.new()
 	cradle_group.name = "UTubeCradleMount"
 	add_child(cradle_group)
-	for cx: float in [-0.10, 0.16]:
+	for cx: float in [-0.17, -0.02]:
 		var post: MeshInstance3D = MeshInstance3D.new()
 		var pbm: BoxMesh = BoxMesh.new()
-		pbm.size = Vector3(0.028, 0.16, 0.095)
+		pbm.size = Vector3(0.026, 0.072, 0.082)
 		post.mesh = pbm; post.material_override = cast_iron
-		post.position = Vector3(cx, 0.10, -0.052)
+		post.position = Vector3(cx, 0.056, -0.032)
 		cradle_group.add_child(post)
 
 		var saddle: MeshInstance3D = MeshInstance3D.new()
 		var sdm: BoxMesh = BoxMesh.new()
-		sdm.size = Vector3(0.036, 0.018, 0.11)
+		sdm.size = Vector3(0.036, 0.014, 0.090)
 		saddle.mesh = sdm; saddle.material_override = brass_mat
-		saddle.position = Vector3(cx, 0.185, -0.032)
+		saddle.position = Vector3(cx, 0.094, -0.012)
 		cradle_group.add_child(saddle)
 
 	var crossbar: MeshInstance3D = MeshInstance3D.new()
 	var cbm: BoxMesh = BoxMesh.new()
-	cbm.size = Vector3(0.32, 0.016, 0.022)
+	cbm.size = Vector3(0.20, 0.016, 0.022)
 	crossbar.mesh = cbm; crossbar.material_override = steel_br
-	crossbar.position = Vector3(0.03, 0.068, -0.052)
+	crossbar.position = Vector3(-0.095, 0.052, -0.032)
 	cradle_group.add_child(crossbar)
 
 	# Broad raycast target for cradle / U-tube / manifold bench assembly
@@ -188,7 +203,7 @@ func _build_tube_assembly() -> void:
 	bm.top_radius = 0.017; bm.bottom_radius = 0.022; bm.height = 0.036
 	boss.mesh = bm; boss.material_override = brass_mat
 	boss.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-	boss.position = Vector3(BEND_CENTER_X - 0.145, 0.215, 0.0)
+	boss.position = Vector3(BEND_CENTER_X - 0.145, TUBE_CENTER_Y, 0.0)
 	manifold_group.add_child(boss)
 
 	var plug: MeshInstance3D = MeshInstance3D.new()
@@ -196,16 +211,16 @@ func _build_tube_assembly() -> void:
 	plm.top_radius = 0.008; plm.bottom_radius = 0.010; plm.height = 0.044
 	plug.mesh = plm; plug.material_override = ceramic_mat
 	plug.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-	plug.position = Vector3(BEND_CENTER_X - 0.175, 0.215, 0.0)
+	plug.position = Vector3(BEND_CENTER_X - 0.175, TUBE_CENTER_Y, 0.0)
 	manifold_group.add_child(plug)
 
 	# Copper fuel line from valve block up to U-bend boss
 	var fline: MeshInstance3D = MeshInstance3D.new()
 	var flm: CylinderMesh = CylinderMesh.new()
-	flm.top_radius = 0.0042; flm.bottom_radius = 0.0042; flm.height = 0.165
+	flm.top_radius = 0.0042; flm.bottom_radius = 0.0042; flm.height = 0.19
 	fline.mesh = flm; fline.material_override = copper_mat
 	fline.rotation_degrees = Vector3(0.0, 0.0, 12.0)
-	fline.position = Vector3(BEND_CENTER_X - 0.125, 0.132, 0.0)
+	fline.position = Vector3(BEND_CENTER_X - 0.125, 0.145, 0.0)
 	manifold_group.add_child(fline)
 
 	# Translucent amber assembly ghosts when parts are missing
@@ -226,7 +241,7 @@ func _build_tube_assembly() -> void:
 	gm.top_radius = 0.020; gm.bottom_radius = 0.022; gm.height = 0.056
 	ghost_manifold_mesh.mesh = gm; ghost_manifold_mesh.material_override = g_mat
 	ghost_manifold_mesh.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-	ghost_manifold_mesh.position = Vector3(BEND_CENTER_X - 0.155, 0.215, 0.0)
+	ghost_manifold_mesh.position = Vector3(BEND_CENTER_X - 0.155, TUBE_CENTER_Y, 0.0)
 	ghost_manifold_mesh.visible = false
 	add_child(ghost_manifold_mesh)
 
@@ -260,20 +275,20 @@ func _build_tube_assembly() -> void:
 	var sm: SphereMesh = SphereMesh.new()
 	sm.radius = 0.012; sm.height = 0.024
 	spark_mesh.mesh = sm; spark_mesh.material_override = sp_mat
-	spark_mesh.position = Vector3(BEND_CENTER_X - 0.115, 0.215, 0.02)
+	spark_mesh.position = Vector3(BEND_CENTER_X - 0.115, TUBE_CENTER_Y, 0.02)
 	spark_mesh.visible = false
 	add_child(spark_mesh)
 
 	spark_light = OmniLight3D.new()
 	spark_light.light_color = Color(0.46, 0.84, 1.0)
 	spark_light.omni_range = 0.65; spark_light.light_energy = 0.0
-	spark_light.position = Vector3(BEND_CENTER_X - 0.12, 0.215, 0.08)
+	spark_light.position = Vector3(BEND_CENTER_X - 0.12, TUBE_CENTER_Y, 0.08)
 	add_child(spark_light)
 
 	bend_glow_light = OmniLight3D.new()
 	bend_glow_light.light_color = Color(1.0, 0.44, 0.12)
 	bend_glow_light.omni_range = 0.90; bend_glow_light.light_energy = 0.0
-	bend_glow_light.position = Vector3(BEND_CENTER_X - 0.05, 0.215, 0.09)
+	bend_glow_light.position = Vector3(BEND_CENTER_X - 0.05, TUBE_CENTER_Y, 0.09)
 	add_child(bend_glow_light)
 
 
@@ -281,13 +296,31 @@ func _build_controls_and_ruler() -> void:
 	var brass_mat: StandardMaterial3D = _make_metal(Color(0.86, 0.66, 0.26), 0.94, 0.24)
 	var copper_mat: StandardMaterial3D = _make_metal(Color(0.84, 0.48, 0.26), 0.94, 0.24)
 
-	# Visual brass-ticked length scale ruler directly beneath U-tube legs so Short vs Long reads immediately!
+	# Visual engraved brass-ticked length scale ruler directly beneath U-tube legs!
+	var ruler_mat: StandardMaterial3D = StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/ruler_30cm.png"):
+		ruler_mat.albedo_texture = load("res://assets/textures/ruler_30cm.png")
+		ruler_mat.albedo_color = Color(0.96, 0.84, 0.56)
+	else:
+		ruler_mat.albedo_color = Color(0.86, 0.66, 0.26)
+	ruler_mat.metallic = 0.72
+	ruler_mat.roughness = 0.30
 	var ruler: MeshInstance3D = MeshInstance3D.new()
 	var rm: BoxMesh = BoxMesh.new()
-	rm.size = Vector3(0.76, 0.008, 0.032)
-	ruler.mesh = rm; ruler.material_override = brass_mat
-	ruler.position = Vector3(0.08, 0.030, 0.135)
+	rm.size = Vector3(0.76, 0.008, 0.036)
+	ruler.mesh = rm; ruler.material_override = ruler_mat
+	ruler.position = Vector3(0.08, 0.028, 0.135)
 	add_child(ruler)
+
+	# Engraved tick bars marking 0.85 m, 1.15 m, and 1.55 m presets along the ruler
+	var tick_mat: StandardMaterial3D = _make_metal(Color(0.14, 0.10, 0.06), 0.20, 0.70)
+	for tx: float in [0.006, 0.109, 0.247]:
+		var tk: MeshInstance3D = MeshInstance3D.new()
+		var tkm: BoxMesh = BoxMesh.new()
+		tkm.size = Vector3(0.004, 0.011, 0.040)
+		tk.mesh = tkm; tk.material_override = tick_mat
+		tk.position = Vector3(tx, 0.031, 0.135)
+		add_child(tk)
 
 	length_marker_mesh = MeshInstance3D.new()
 	var mm: BoxMesh = BoxMesh.new()
@@ -403,11 +436,11 @@ func _build_controls_and_ruler() -> void:
 	add_child(br)
 
 	# Clean floating billboard callouts (only shown when needed or hovered!)
-	lbl_stand = _make_floating_tag("Соберите U-стенд", Vector3(0.04, 0.38, 0.0), Color(0.98, 0.72, 0.28))
-	lbl_fuel = _make_floating_tag("Топливо 0%", Vector3(-0.34, 0.135, 0.165), Color(0.98, 0.72, 0.28))
-	lbl_spark = _make_floating_tag("Искра", Vector3(-0.22, 0.145, 0.165), Color(0.98, 0.72, 0.28))
-	lbl_intake_end = _make_floating_tag("Впуск / обр. импульс", Vector3(0.28, 0.39, 0.0), Color(0.32, 0.88, 1.0))
-	lbl_tail_end = _make_floating_tag("Выхлопная труба", Vector3(0.36, 0.04, 0.0), Color(0.98, 0.76, 0.32))
+	lbl_stand = _make_floating_tag("Соберите U-стенд", Vector3(0.04, 0.42, 0.0), Color(0.98, 0.72, 0.28))
+	lbl_fuel = _make_floating_tag("Топливо 0%", Vector3(-0.37, 0.175, 0.185), Color(0.98, 0.72, 0.28))
+	lbl_spark = _make_floating_tag("Искра", Vector3(-0.22, 0.155, 0.190), Color(0.98, 0.72, 0.28))
+	lbl_intake_end = _make_floating_tag("Впуск / обр. импульс", Vector3(0.28, 0.43, 0.0), Color(0.32, 0.88, 1.0))
+	lbl_tail_end = _make_floating_tag("Выхлопная труба", Vector3(0.36, 0.06, 0.0), Color(0.98, 0.76, 0.32))
 
 
 func _make_plume_mesh(mat: ShaderMaterial, radius: float, length: float) -> MeshInstance3D:
@@ -474,14 +507,14 @@ func apply_geometry(mat_type: int, length_m: float, area_ratio: float, comb_diam
 		var pos: Vector3 = Vector3.ZERO
 		if s < 0.34:
 			var t_in: float = s / 0.34
-			pos = Vector3(BEND_CENTER_X + lerpf(leg_in_len, 0.0, t_in), 0.215 + bend_r, 0.0)
+			pos = Vector3(BEND_CENTER_X + lerpf(leg_in_len, 0.0, t_in), TUBE_CENTER_Y + bend_r, 0.0)
 		elif s <= 0.66:
 			var t_b: float = (s - 0.34) / 0.32
 			var ang: float = lerpf(PI * 0.5, PI * 1.5, t_b)
-			pos = Vector3(BEND_CENTER_X + cos(ang) * bend_r, 0.215 + sin(ang) * bend_r, 0.0)
+			pos = Vector3(BEND_CENTER_X + cos(ang) * bend_r, TUBE_CENTER_Y + sin(ang) * bend_r, 0.0)
 		else:
 			var t_tl: float = (s - 0.66) / 0.34
-			pos = Vector3(BEND_CENTER_X + lerpf(0.0, leg_tail_len, t_tl), 0.215 - bend_r, 0.0)
+			pos = Vector3(BEND_CENTER_X + lerpf(0.0, leg_tail_len, t_tl), TUBE_CENTER_Y - bend_r, 0.0)
 		pts.append(pos)
 
 		var rad: float = r_tail
