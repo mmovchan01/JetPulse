@@ -41,25 +41,25 @@ func evaluate(s: TurbineState, cutaway_on: bool = false) -> Array[String]:
 		completed_missions[M1_CLEAN_START] = true
 		newly_unlocked.append("Миссия L4-1: Чистый пуск (< 800 °C)")
 		_unlock_ach("ach_l4_clean_lightoff", "Чистый розжиг турбины", newly_unlocked)
-		_log_event("Пуск", "Выполнен чистый запуск: пик TIT %.0f °C ≤ 800 °C" % (s.start_peak_tit_k - 273.15))
+		_log_event("Пуск", "Выполнен чистый запуск: пик TIT %.0f °C ≤ 800 °C" % (s.start_peak_tit_k - 273.15), s.sim_time_s)
 
 	# Mission 2: Steady cruise output (RPM >= 72k, PR >= 1.50, cruise_time >= 4 s, shaft >= 1.5 kW or thrust >= 100 gf)
 	if s.cruise_time_s >= 4.0 and (s.peak_shaft_power_kw >= 1.5 or s.peak_thrust_gf >= 100.0) and not completed_missions.has(M2_CRUISE_OUTPUT):
 		completed_missions[M2_CRUISE_OUTPUT] = true
 		newly_unlocked.append("Миссия L4-2: Крейсерский режим Брайтона")
 		_unlock_ach("ach_l4_cruise_master", "Поток без клапанов", newly_unlocked)
-		_log_event("Режим", "Устойчивый крейсер: %.0f об/мин, PR %.2f, %.1f кВт / %.0f гс" % [s.rpm, s.pressure_ratio, s.shaft_power_kw, s.thrust_gf])
+		_log_event("Режим", "Устойчивый крейсер: %.0f об/мин, PR %.2f, %.1f кВт / %.0f гс" % [s.rpm, s.pressure_ratio, s.shaft_power_kw, s.thrust_gf], s.sim_time_s)
 
 	# Mission 3: Change demand under load and observe inertial spool response
 	if s.load_step_armed and s.load_step_max_delta_rpm >= 2500.0 and not completed_missions.has(M3_LOAD_STEP):
 		completed_missions[M3_LOAD_STEP] = true
 		newly_unlocked.append("Миссия L4-3: Нагрузка и инерция ротора")
-		_log_event("Нагрузка", "Зафиксирован отклик вала на ступень нагрузки: ΔRPM = %.0f" % s.load_step_max_delta_rpm)
+		_log_event("Нагрузка", "Зафиксирован отклик вала на ступень нагрузки: ΔRPM = %.0f" % s.load_step_max_delta_rpm, s.sim_time_s)
 
 	# Detect new surge event
 	if s.surge_events > _last_surge_events:
 		_last_surge_events = s.surge_events
-		_log_event("Помпаж", "Неустойчивость компрессора: PR=%.2f > PR_surge=%.2f (запас %.1f %%)" % [s.pressure_ratio, s.pr_surge, s.surge_margin * 100.0])
+		_log_event("Помпаж", "Неустойчивость компрессора: PR=%.2f > PR_surge=%.2f (запас %.1f %%)" % [s.pressure_ratio, s.pr_surge, s.surge_margin * 100.0], s.sim_time_s)
 		if cutaway_on:
 			_unlock_ach("ach_l4_surge_diag", "Диагност помпажа", newly_unlocked)
 
@@ -67,7 +67,7 @@ func evaluate(s: TurbineState, cutaway_on: bool = false) -> Array[String]:
 	if s.fail_events > _last_fail_events:
 		_last_fail_events = s.fail_events
 		var ft: Dictionary = CareerData.get_turbine_failure_text(s.failure_reason)
-		_log_event("Отказ", "%s (TIT %.0f °C, масло %.0f кПа)" % [str(ft.get("title", "Отказ")), s.t4_tit_k - 273.15, s.oil_pressure_kpa])
+		_log_event("Отказ", "%s (TIT %.0f °C, масло %.0f кПа)" % [str(ft.get("title", "Отказ")), s.t4_tit_k - 273.15, s.oil_pressure_kpa], s.sim_time_s)
 
 	return newly_unlocked
 
@@ -156,8 +156,9 @@ func _unlock_ach(id: String, title: String, out: Array[String]) -> void:
 		out.append("Достижение: " + title)
 
 
-func _log_event(tag: String, text: String) -> void:
+func _log_event(tag: String, text: String, sim_t: float = 0.0) -> void:
 	pending_journal.append({
+		"t": snappedf(sim_t, 0.1),
 		"time": Time.get_time_string_from_system(),
 		"tag": "L4 · " + tag,
 		"text": text,

@@ -99,7 +99,7 @@ func _run() -> void:
 	await _snap("stage35_08_virtual_20l_vessel.png", Vector3(0.28, 0.05, -0.58), Vector3(0.0, 1.08, -1.65), false)
 
 	# 9. Level 2 U-tube X-ray particles & propagating pressure bands
-	_app.switch_to_level(2)
+	_app.switch_to_level(2, true)
 	_app.utube_visual.reset_particles()
 	_app.utube_sim.set_assembly(true, true, true)
 	_app.utube_sim.set_material(UTubeParams.MaterialType.STAINLESS_STEEL, true)
@@ -124,7 +124,7 @@ func _run() -> void:
 	await _snap("stage35_09_l2_utube_particles.png", Vector3(-0.08, 0.05, -0.34), Vector3(0.0, 1.05, -1.65), false)
 
 	# 10. Subsonic exhaust close-up (NO Mach shock diamonds!)
-	_app.switch_to_level(1)
+	_app.switch_to_level(1, true)
 	_setup_l1(JamJarParams.VesselType.ALUMINUM_CAN, JamJarParams.LidPreset.WIDE_THROAT, 0.42)
 	_app.cutaway_enabled = false
 	_app.set_lights_on(false, true)

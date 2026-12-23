@@ -38,7 +38,7 @@ func _run() -> void:
 	root.add_child(main_app)
 	await process_frame
 	main_app.hud.hide_welcome_screen()
-	main_app.switch_to_level(5)
+	main_app.switch_to_level(5, true)
 	main_app.player.set_input_locked(false)
 	main_app.time_control.paused = false
 	var bp: Vector3 = Vector3(WorkshopBuilder.BENCH_POS.x, WorkshopBuilder.BENCH_TOP_Y + TurbojetVisual.CENTER_Y, WorkshopBuilder.BENCH_POS.z)

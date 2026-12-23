@@ -7,7 +7,9 @@ mono_crash.*.json
 
 # Export & verification artifacts
 artifacts/
+build/
 builds/
+captures/
 *.pck
 *.zip
 *.log

@@ -54,39 +54,39 @@ func evaluate(s: TurbojetState, cutaway_on: bool = false) -> Array[String]:
 		completed_missions[M1_CLEAN_CYCLE] = true
 		newly_unlocked.append("Миссия L5-1: Сборка, запуск и малый газ (Песочница ТРД открыта!)")
 		_unlock_ach("ach_l5_first_idle", "Чистый запуск ТРД", newly_unlocked)
-		_log_event("Пуск ТРД", "Устойчивый малый газ: %.0f об/мин, PR %.2f, TIT %.0f °C" % [s.rpm, s.pressure_ratio, s.t4_tit_k - 273.15])
+		_log_event("Пуск ТРД", "Устойчивый малый газ: %.0f об/мин, PR %.2f, TIT %.0f °C" % [s.rpm, s.pressure_ratio, s.t4_tit_k - 273.15], s.sim_time_s)
 
 	# M2: Throttle transient from idle to high thrust (measure thrust >= 35 N & spool delta >= 40k)
 	if s.transient_max_delta_rpm >= 40000.0 and s.peak_thrust_n >= 35.0 and not completed_missions.has(M2_TRANSIENT_THRUST):
 		completed_missions[M2_TRANSIENT_THRUST] = true
 		newly_unlocked.append("Миссия L5-2: Приёмистость и измерение тяги")
 		_unlock_ach("ach_l5_full_thrust", "Мастер приёмистости", newly_unlocked)
-		_log_event("Тяга ТРД", "Отклик ротора +%.0f об/мин, тяга %.1f Н (M=%.2f)" % [s.transient_max_delta_rpm, s.peak_thrust_n, s.peak_mach])
+		_log_event("Тяга ТРД", "Отклик ротора +%.0f об/мин, тяга %.1f Н (M=%.2f)" % [s.transient_max_delta_rpm, s.peak_thrust_n, s.peak_mach], s.sim_time_s)
 
 	# M3: Real hot start -> fuel cutoff -> dry-crank cool -> clean restart
 	if s.hot_start_recovered and not completed_missions.has(M3_HOT_START_RECOVERY):
 		completed_missions[M3_HOT_START_RECOVERY] = true
 		newly_unlocked.append("Миссия L5-3: Восстановление после горячего пуска")
 		_unlock_ach("ach_l5_hot_recover", "Хладнокровная продувка", newly_unlocked)
-		_log_event("Восстановление", "Горячий пуск снят продувкой (< 250 °C) и выполнен чистый повторный запуск")
+		_log_event("Восстановление", "Горячий пуск снят продувкой (< 250 °C) и выполнен чистый повторный запуск", s.sim_time_s)
 
 	# M5: Clean shutdown from running -> coast-down < 18k -> clean restart >= 55k
 	if s.clean_restart_achieved and not completed_missions.has(M5_SHUTDOWN_RESTART):
 		completed_missions[M5_SHUTDOWN_RESTART] = true
 		newly_unlocked.append("Миссия L5-5: Штатный останов и повторный пуск")
 		_unlock_ach("ach_l5_full_cycle", "Полный цикл ТРД", newly_unlocked)
-		_log_event("Цикл ТРД", "Выполнен штатный останов (выбег < 18 000 об/мин) и повторный выход на режим")
+		_log_event("Цикл ТРД", "Выполнен штатный останов (выбег < 18 000 об/мин) и повторный выход на режим", s.sim_time_s)
 
 	if s.surge_events > _last_surge_events:
 		_last_surge_events = s.surge_events
-		_log_event("Помпаж ТРД", "Неустойчивость компрессора: PR=%.2f > PR_surge=%.2f (запас %.1f %%)" % [s.pressure_ratio, s.pr_surge, s.surge_margin * 100.0])
+		_log_event("Помпаж ТРД", "Неустойчивость компрессора: PR=%.2f > PR_surge=%.2f (запас %.1f %%)" % [s.pressure_ratio, s.pr_surge, s.surge_margin * 100.0], s.sim_time_s)
 		if cutaway_on:
 			_unlock_ach("ach_l5_limit_analyst", "Аналитик пределов", newly_unlocked)
 
 	if s.fail_events > _last_fail_events:
 		_last_fail_events = s.fail_events
 		var ft: Dictionary = CareerData.get_turbojet_failure_text(s.failure_reason)
-		_log_event("Отказ ТРД", "%s (RPM %.0f, TIT %.0f °C)" % [str(ft.get("title", "Отказ")), s.rpm, s.t4_tit_k - 273.15])
+		_log_event("Отказ ТРД", "%s (RPM %.0f, TIT %.0f °C)" % [str(ft.get("title", "Отказ")), s.rpm, s.t4_tit_k - 273.15], s.sim_time_s)
 
 	return newly_unlocked
 
@@ -128,8 +128,8 @@ func _unlock_ach(id: String, title: String, out: Array[String]) -> void:
 		out.append("Достижение: «%s»" % title)
 
 
-func _log_event(tag: String, text: String) -> void:
-	pending_journal.append({"tag": tag, "text": text})
+func _log_event(tag: String, text: String, sim_t: float = 0.0) -> void:
+	pending_journal.append({"t": snappedf(sim_t, 0.1), "tag": "L5 · " + tag, "text": text})
 
 
 func to_dict() -> Dictionary:
@@ -147,8 +147,12 @@ func to_dict() -> Dictionary:
 
 
 func load_from_dict(d: Dictionary) -> void:
-	completed_missions = d.get("completed_missions", {}).duplicate()
-	unlocked_achievements = d.get("unlocked_achievements", {}).duplicate()
+	var cm: Variant = d.get("completed_missions", {})
+	if typeof(cm) == TYPE_DICTIONARY:
+		completed_missions = cm.duplicate()
+	var ua: Variant = d.get("unlocked_achievements", {})
+	if typeof(ua) == TYPE_DICTIONARY:
+		unlocked_achievements = ua.duplicate()
 	best_rpm = float(d.get("best_rpm", 0.0))
 	best_pr = float(d.get("best_pr", 1.0))
 	best_thrust_n = float(d.get("best_thrust_n", 0.0))

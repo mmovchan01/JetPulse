@@ -54,7 +54,7 @@ func _run_sequence() -> void:
 	_save_png(abs_dir + "/stage3_01_l1_regression.png")
 
 	# 2. Switch to Level 2 (Lockwood-Hiller U-tube) — assembled bench framing
-	app.switch_to_level(2)
+	app.switch_to_level(2, true)
 	app.utube_sim.set_assembly(true, true, true)
 	app.utube_sim.set_material(UTubeParams.MaterialType.STAINLESS_STEEL, true)
 	app.utube_sim.set_length_preset(UTubeParams.LengthPreset.STANDARD, true)

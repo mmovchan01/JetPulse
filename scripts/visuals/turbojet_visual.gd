@@ -481,11 +481,11 @@ func _build_hotspots() -> void:
 
 func _prompt_for_id(interact_id: String) -> String:
 	match interact_id:
-		"inspect_intake": return "[E] Осмотреть впуск и лопатки компрессора"
-		"toggle_starter": return "[E] Стартер / продувка (вкл./выкл.)"
-		"toggle_igniter": return "[E] Искра розжига (вкл./выкл.)"
-		"toggle_cutoff": return "[E] Стоп-кран топлива (отсечка / подача)"
-		_: return "[E] Взаимодействовать"
+		"inspect_intake": return "[F] Осмотреть впуск и лопатки компрессора"
+		"toggle_starter": return "[F] Стартер / продувка (вкл./выкл.)"
+		"toggle_igniter": return "[F] Искра розжига (вкл./выкл.)"
+		"toggle_cutoff": return "[F] Стоп-кран топлива (отсечка / подача)"
+		_: return "[F] Взаимодействовать"
 
 
 func _add_hotspot(interact_id: String, pos: Vector3, sz: Vector3) -> void:

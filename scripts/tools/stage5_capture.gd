@@ -25,7 +25,7 @@ func _run() -> void:
 	await _wait_frames(8)
 
 	main.hud.hide_welcome_screen()
-	main.switch_to_level(4)
+	main.switch_to_level(4, true)
 	main.player.set_input_locked(false)
 	main.time_control.paused = false
 	await _wait_frames(4)

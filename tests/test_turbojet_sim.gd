@@ -274,7 +274,11 @@ func _test_missions_save_v5_and_csv() -> void:
 	ev5.acknowledge_failure(TurbojetState.FailureReason.COMPRESSOR_SURGE)
 	_check(ev5.is_level5_mastered(), "All 5 L5 missions must mark career finale mastered")
 
-	var sm: SaveManager = SaveManager.new()
+	var tmp_path: String = "user://test_jetpulse_v5_save.json"
+	var abs_tmp: String = ProjectSettings.globalize_path(tmp_path)
+	if FileAccess.file_exists(tmp_path):
+		DirAccess.remove_absolute(abs_tmp)
+	var sm: SaveManager = SaveManager.new(tmp_path)
 	var ev1: MissionEvaluator = MissionEvaluator.new()
 	var ev2: UTubeMissionEvaluator = UTubeMissionEvaluator.new()
 	var ev3: ValvedMissionEvaluator = ValvedMissionEvaluator.new()
@@ -284,6 +288,25 @@ func _test_missions_save_v5_and_csv() -> void:
 	var loaded_ev5: TurbojetMissionEvaluator = TurbojetMissionEvaluator.new()
 	sm.load_progress(ev1, ev2, ev3, ev4, loaded_ev5)
 	_check(loaded_ev5.is_level5_mastered(), "SaveManager v5 load_progress must restore L5 mastery")
+
+	# Verify backwards-compatibility loading a v4 save without turbojet_career
+	var v4_file: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
+	if v4_file != null:
+		v4_file.store_string(JSON.stringify({
+			"version": 4,
+			"total_runs": 12,
+			"career": {"completed_missions": {"m1_first_run": true}},
+			"turbine_career": {"best_rpm": 88000.0},
+		}))
+		v4_file.close()
+	var sm_v4: SaveManager = SaveManager.new(tmp_path)
+	var ev1_b: MissionEvaluator = MissionEvaluator.new()
+	var ev4_b: TurbineMissionEvaluator = TurbineMissionEvaluator.new()
+	var ev5_b: TurbojetMissionEvaluator = TurbojetMissionEvaluator.new()
+	sm_v4.load_progress(ev1_b, ev2, ev3, ev4_b, ev5_b)
+	_check(sm_v4.total_runs == 12 and ev4_b.best_rpm == 88000.0 and not ev5_b.is_level5_mastered(), "SaveManager must load legacy v4 JSON without losing progress")
+	if FileAccess.file_exists(tmp_path):
+		DirAccess.remove_absolute(abs_tmp)
 
 	var sim: TurbojetSim = TurbojetSim.new(TurbojetParams.RigPreset.STANDARD_KJ80)
 	_step_for(sim, 0.5)

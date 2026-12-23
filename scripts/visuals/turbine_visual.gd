@@ -592,11 +592,11 @@ func _add_hotspot(interact_id: String, pos: Vector3, sz: Vector3, parent: Node3D
 
 func _prompt_for_id(iid: String) -> String:
 	match iid:
-		"inspect_intake": return "[E] Осмотр впуска · присядьте для проверки потока"
-		"inspect_bearing": return "[E] Маслосистема / подшипники CHRA (вкл/выкл насос)"
-		"toggle_starter": return "[E] Стартер (вкл/выкл)"
-		"toggle_igniter": return "[E] Искра розжига (вкл/выкл)"
-		_: return "[E] Осмотр"
+		"inspect_intake": return "[F] Осмотр впуска · присядьте для проверки потока"
+		"inspect_bearing": return "[F] Маслосистема / подшипники CHRA (вкл/выкл насос)"
+		"toggle_starter": return "[F] Стартер (вкл/выкл)"
+		"toggle_igniter": return "[F] Искра розжига (вкл/выкл)"
+		_: return "[F] Осмотр"
 
 
 func set_lights_off(off: bool) -> void:

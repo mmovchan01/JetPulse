@@ -553,16 +553,16 @@ func update_turbojet_hud(
 	if _dock_capture_chip != null:
 		_dock_capture_chip.visible = cursor_free
 	if _dock_cut_lbl != null:
-		_dock_cut_lbl.text = "C · Разрез: " + ("ВКЛ" if cutaway_on else "ВЫКЛ")
+		_dock_cut_lbl.text = "%s · Разрез: %s" % [get_action_key_label(&"cutaway"), "ВКЛ" if cutaway_on else "ВЫКЛ"]
 		_dock_cut_lbl.modulate = COL_MINT if cutaway_on else COL_TEXT
 	if _dock_lights_lbl != null:
-		_dock_lights_lbl.text = "L · Свет: " + ("ВКЛ" if lights_on else "ВЫКЛ")
+		_dock_lights_lbl.text = "%s · Свет: %s" % [get_action_key_label(&"toggle_lights"), "ВКЛ" if lights_on else "ВЫКЛ"]
 		_dock_lights_lbl.modulate = COL_AMBER if not lights_on else COL_TEXT
 	if _dock_slow_lbl != null:
 		var sc: float = tc.get_time_scale()
-		_dock_slow_lbl.text = "T · Скорость: %s" % ("1/100" if sc < 0.05 else ("1/10" if sc < 0.5 else "1×"))
+		_dock_slow_lbl.text = "%s · Скорость: %s" % [get_action_key_label(&"slow_motion"), "1/100" if sc < 0.05 else ("1/10" if sc < 0.5 else "1×")]
 	if _dock_strobe_lbl != null:
-		_dock_strobe_lbl.text = "G · Строб: " + ("ВКЛ" if tc.strobe_enabled else "ВЫКЛ")
+		_dock_strobe_lbl.text = "%s · Строб: %s" % [get_action_key_label(&"strobe"), "ВКЛ" if tc.strobe_enabled else "ВЫКЛ"]
 		_dock_strobe_lbl.modulate = COL_CYAN if tc.strobe_enabled else COL_TEXT
 	if _mode_pill != null:
 		var show_mode: bool = cutaway_on or tc.strobe_enabled or inspect_lbl != "" or s.intake_crouch_factor > 0.25
@@ -591,7 +591,7 @@ func update_turbojet_hud(
 		else:
 			_step_lbl.text = "ГОРЯЧИЙ ПУСК: держите отсечку ВКЛ и продувайте стартером (TIT %.0f → 250 °C)" % (s.t4_tit_k - 273.15)
 	elif s.failed:
-		_step_lbl.text = "Аварийный останов: изучите разбор или нажмите [R] Сброс"
+		_step_lbl.text = "Аварийный останов: изучите разбор или нажмите [%s] Сброс" % get_action_key_label(&"reset_experiment")
 	elif s.in_surge:
 		_step_lbl.text = "ПОМПАЖ (~12 Гц)! Откройте впуск или приберите РУД"
 	elif not s.flame_lit:
@@ -674,7 +674,7 @@ func update_turbojet_hud(
 		_l5_clear_hot_btn.visible = (s.failed and s.failure_reason == TurbojetState.FailureReason.HOT_START)
 		_l5_clear_hot_btn.disabled = not can_clear_hot
 		_l5_clear_hot_btn.text = "Снять блокировку горячего пуска (готово!)" if can_clear_hot else "Охладите продувкой: TIT %.0f → <250 °C" % (s.t4_tit_k - 273.15)
-		var sb_open: bool = ev5.is_sandbox_unlocked() or ev1.completed_missions.size() >= 3
+		var sb_open: bool = ev5.is_sandbox_unlocked()
 		_l5_sandbox_btn.disabled = not sb_open
 		_l5_sandbox_btn.button_pressed = p.sandbox_active
 		_l5_noz_slider.editable = sb_open and p.sandbox_active
@@ -720,16 +720,16 @@ func update_turbine_hud(
 	if _dock_capture_chip != null:
 		_dock_capture_chip.visible = cursor_free
 	if _dock_cut_lbl != null:
-		_dock_cut_lbl.text = "C · Разрез: " + ("ВКЛ" if cutaway_on else "ВЫКЛ")
+		_dock_cut_lbl.text = "%s · Разрез: %s" % [get_action_key_label(&"cutaway"), "ВКЛ" if cutaway_on else "ВЫКЛ"]
 		_dock_cut_lbl.modulate = COL_MINT if cutaway_on else COL_TEXT
 	if _dock_lights_lbl != null:
-		_dock_lights_lbl.text = "L · Свет: " + ("ВКЛ" if lights_on else "ВЫКЛ")
+		_dock_lights_lbl.text = "%s · Свет: %s" % [get_action_key_label(&"toggle_lights"), "ВКЛ" if lights_on else "ВЫКЛ"]
 		_dock_lights_lbl.modulate = COL_AMBER if not lights_on else COL_TEXT
 	if _dock_slow_lbl != null:
 		var sc: float = tc.get_time_scale()
-		_dock_slow_lbl.text = "T · Скорость: %s" % ("1/100" if sc < 0.05 else ("1/10" if sc < 0.5 else "1×"))
+		_dock_slow_lbl.text = "%s · Скорость: %s" % [get_action_key_label(&"slow_motion"), "1/100" if sc < 0.05 else ("1/10" if sc < 0.5 else "1×")]
 	if _dock_strobe_lbl != null:
-		_dock_strobe_lbl.text = "G · Строб: " + ("ВКЛ" if tc.strobe_enabled else "ВЫКЛ")
+		_dock_strobe_lbl.text = "%s · Строб: %s" % [get_action_key_label(&"strobe"), "ВКЛ" if tc.strobe_enabled else "ВЫКЛ"]
 		_dock_strobe_lbl.modulate = COL_CYAN if tc.strobe_enabled else COL_TEXT
 	if _mode_pill != null:
 		var show_mode: bool = cutaway_on or tc.strobe_enabled or inspect_lbl != "" or s.intake_crouch_factor > 0.25
@@ -754,7 +754,7 @@ func update_turbine_hud(
 	if not p.is_assembled():
 		_step_lbl.text = "Шаг 1: Соберите 5 узлов стенда в меню [Esc]"
 	elif s.failed:
-		_step_lbl.text = "Аварийный останов: изучите разбор или [R] Сброс"
+		_step_lbl.text = "Аварийный останов: изучите разбор или [%s] Сброс" % get_action_key_label(&"reset_experiment")
 	elif s.in_surge:
 		_step_lbl.text = "ПОМПАЖ (~11.5 Гц)! Откройте впуск или снизьте нагрузку"
 	elif not s.flame_lit:
@@ -2302,9 +2302,9 @@ func _build_bench_tab() -> Control:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 9)
 
-	# Developer level selector (normal unlock still gates Level 2 behind Level 1 in Career!)
+	# Developer level selector (locked levels strictly gated in release builds; [DEV] bypass only in debug builds)
 	var dev_row: HBoxContainer = HBoxContainer.new()
-	dev_row.add_child(_mk_lbl("[DEV] Выбор уровня:", 190.0))
+	dev_row.add_child(_mk_lbl("[DEV] Выбор уровня:" if OS.is_debug_build() else "Выбор уровня:", 190.0))
 	_dev_level_opt = OptionButton.new()
 	_dev_level_opt.add_item("Уровень 1 — Банка (Гельмгольц)", 0)
 	_dev_level_opt.add_item("Уровень 2 — U-труба Локвуда–Хиллера", 1)
@@ -2975,6 +2975,17 @@ func _build_summary_modal() -> void:
 func _rebuild_career_panel(ev: MissionEvaluator) -> void:
 	for c: Node in _career_vbox.get_children():
 		c.queue_free()
+	var _ev_l1: bool = (ev.completed_missions.size() >= 3)
+	var _ev_l2: bool = (_utube_ev_ref != null and _utube_ev_ref.is_level2_mastered())
+	var _ev_l3: bool = (_valved_ev_ref != null and _valved_ev_ref.is_level3_mastered())
+	var _ev_l4: bool = (_turbine_ev_ref != null and _turbine_ev_ref.is_level4_mastered())
+	if _dev_level_opt != null and _dev_level_opt.item_count >= 5:
+		var allow_all: bool = OS.is_debug_build()
+		_dev_level_opt.set_item_disabled(0, false)
+		_dev_level_opt.set_item_disabled(1, not (allow_all or _ev_l1))
+		_dev_level_opt.set_item_disabled(2, not (allow_all or _ev_l2))
+		_dev_level_opt.set_item_disabled(3, not (allow_all or _ev_l3))
+		_dev_level_opt.set_item_disabled(4, not (allow_all or _ev_l4))
 	var m_hdr: Label = Label.new()
 	m_hdr.text = "Миссии Уровня 1"
 	m_hdr.modulate = COL_AMBER
@@ -3015,7 +3026,7 @@ func _rebuild_career_panel(ev: MissionEvaluator) -> void:
 	var m3_defs: Array[Array] = [
 		[ValvedMissionEvaluator.M1_VALVED_RUN, "«Устойчивый пуск» — работа > 5 с"],
 		[ValvedMissionEvaluator.M2_COMPARE_VALVE, "«До и после замены» — сравнить изношенный и новый клапан"],
-		[ValvedMissionEvaluator.M3_SLOWMO_INSPECT, "«Разрез и осмотр» — разрез + замедление 1/10× + осмотр [E]"],
+		[ValvedMissionEvaluator.M3_SLOWMO_INSPECT, "«Разрез и осмотр» — разрез + замедление 1/10× + осмотр [F]"],
 		[ValvedMissionEvaluator.M4_FAILURE_THEORY, "«Отказ и сравнение» — поломка/коробление + урок L1/L2/L3"],
 	]
 	for md3: Array in m3_defs:

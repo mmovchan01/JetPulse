@@ -10,10 +10,14 @@ extends RefCounted
 const SQRT_R_INV: float = 1.0 / 16.94255 # 1 / sqrt(287.05)
 const SURGE_FREQ_HZ: float = 11.5        # Greitzer-style plenum-compressor chuff oscillation
 const TRACE_SAMPLE_DT: float = 0.025     # 40 Hz oscilloscope sampling for readable trends
+const CSV_SAMPLE_INTERVAL_S: float = 0.10
+const MAX_CSV_ROWS: int = 1200
 
 var params: TurbineParams = TurbineParams.new()
 var state: TurbineState = TurbineState.new()
 var _trace_accum: float = 0.0
+var _csv_accum_s: float = 0.0
+var _csv_rows: Array[String] = []
 var _was_in_surge: bool = false
 var _prev_load: float = 0.0
 
@@ -48,6 +52,10 @@ func reset(refill_fuel: bool = true) -> void:
 	state.oil_pump_on = params.oil_pump_on
 	state.starter_active = params.starter_active
 	state.igniter_active = params.igniter_active
+	_trace_accum = 0.0
+	_csv_accum_s = 0.0
+	_csv_rows.clear()
+	_csv_rows.append("time_s,preset,phase,rpm,pressure_ratio,pr_surge,surge_margin,t2_c,t4_tit_c,t5_egt_c,comb_metal_c,turb_metal_c,mdot_air_kg_s,mdot_fuel_kg_s,phi,oil_pressure_kpa,bearing_temp_c,shaft_power_kw,thrust_gf,in_surge,failure_reason")
 	_trace_accum = 0.0
 	_was_in_surge = false
 	_prev_load = params.load_demand
@@ -439,24 +447,24 @@ func _update_profiles_and_traces(dt: float) -> void:
 		state.tit_trace[c] = clampf((state.t4_tit_k - params.ambient_temp_k) / 1100.0, 0.0, 1.0)
 		state.rpm_trace[c] = clampf(state.n_norm, 0.0, 1.15)
 		state.trace_cursor = (c + 1) % TurbineState.TRACE_LEN
+	_csv_accum_s += dt
+	if _csv_accum_s >= CSV_SAMPLE_INTERVAL_S and _csv_rows.size() < MAX_CSV_ROWS:
+		_csv_accum_s = fposmod(_csv_accum_s, CSV_SAMPLE_INTERVAL_S)
+		_csv_rows.append(
+			"%.3f,%s,%d,%.1f,%.3f,%.3f,%.3f,%.1f,%.1f,%.1f,%.1f,%.1f,%.5f,%.6f,%.3f,%.1f,%.1f,%.3f,%.2f,%d,%d" % [
+				state.sim_time_s, params.preset_id, state.phase, state.rpm, state.pressure_ratio,
+				state.pr_surge, state.surge_margin, state.t2_k - 273.15, state.t4_tit_k - 273.15,
+				state.t5_egt_k - 273.15, state.comb_metal_k - 273.15, state.turb_metal_k - 273.15,
+				state.mdot_comp_eff_kg_s, state.mdot_fuel_kg_s, state.equivalence_ratio,
+				state.oil_pressure_kpa, state.bearing_temp_k - 273.15, state.shaft_power_kw,
+				state.thrust_gf, 1 if state.in_surge else 0, state.failure_reason
+			]
+		)
 
 
 func get_csv_text() -> String:
-	var lines: Array[String] = [
-		"time_s,preset,phase,rpm,pressure_ratio,pr_surge,surge_margin,t2_c,t4_tit_c,t5_egt_c,comb_metal_c,turb_metal_c,mdot_air_kg_s,mdot_fuel_kg_s,phi,oil_pressure_kpa,bearing_temp_c,shaft_power_kw,thrust_gf,in_surge,failure_reason"
-	]
-	lines.append(
-		"%.3f,%s,%d,%.1f,%.3f,%.3f,%.3f,%.1f,%.1f,%.1f,%.1f,%.1f,%.5f,%.6f,%.3f,%.1f,%.1f,%.3f,%.2f,%d,%d" % [
-			state.sim_time_s, params.preset_id, state.phase, state.rpm, state.pressure_ratio,
-			state.pr_surge, state.surge_margin, state.t2_k - 273.15, state.t4_tit_k - 273.15,
-			state.t5_egt_k - 273.15, state.comb_metal_k - 273.15, state.turb_metal_k - 273.15,
-			state.mdot_comp_eff_kg_s, state.mdot_fuel_kg_s, state.equivalence_ratio,
-			state.oil_pressure_kpa, state.bearing_temp_k - 273.15, state.shaft_power_kw,
-			state.thrust_gf, 1 if state.in_surge else 0, state.failure_reason
-		]
-	)
-	return "\n".join(lines) + "\n"
+	return "\n".join(_csv_rows) + "\n"
 
 
 func get_csv_row_count() -> int:
-	return 1
+	return maxi(0, _csv_rows.size() - 1)

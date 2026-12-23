@@ -36,7 +36,7 @@ func _run() -> void:
 	_app.valved_evaluator.sandbox_unlocked = true
 
 	# 1. Level 1 regression (aluminum running, cutaway)
-	_app.switch_to_level(1)
+	_app.switch_to_level(1, true)
 	_app.sim.reset(true)
 	_app.sim.set_assembly(true, true, true)
 	_app.sim.set_vessel_type(JamJarParams.VesselType.ALUMINUM_CAN, true)
@@ -49,7 +49,7 @@ func _run() -> void:
 	await _snap("stage4_01_l1_regression.png", Vector3(0.02, 0.05, -0.96), Vector3(0.0, 1.00, -1.65), true)
 
 	# 2. Level 2 regression (stainless U-tube running, cutaway)
-	_app.switch_to_level(2)
+	_app.switch_to_level(2, true)
 	_app.utube_sim.reset(true)
 	_app.utube_sim.set_assembly(true, true, true)
 	_app.utube_sim.set_material(UTubeParams.MaterialType.STAINLESS_STEEL, true)
@@ -61,7 +61,7 @@ func _run() -> void:
 	await _snap("stage4_02_l2_regression.png", Vector3(-0.08, 0.05, -0.34), Vector3(0.0, 1.05, -1.65), false)
 
 	# 3. Level 3 assembled stand overview (4-part assembly + spare cassettes on bench)
-	_app.switch_to_level(3)
+	_app.switch_to_level(3, true)
 	_app.valved_sim.set_assembly(true, true, true, true)
 	_app.valved_sim.replace_valve(ValvedParams.ValvePreset.SPRING_STEEL_NEW, false)
 	_app.cutaway_enabled = false

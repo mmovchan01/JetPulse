@@ -352,8 +352,21 @@ func _exit_tree() -> void:
 		save_manager.save_progress(evaluator, utube_evaluator, valved_evaluator, turbine_evaluator, turbojet_evaluator)
 
 
-func switch_to_level(level_id: int) -> void:
+func is_level_unlocked(level_id: int) -> bool:
+	match level_id:
+		1: return true
+		2: return evaluator != null and evaluator.completed_missions.size() >= 3
+		3: return utube_evaluator != null and utube_evaluator.is_level2_mastered()
+		4: return valved_evaluator != null and valved_evaluator.is_level3_mastered()
+		5: return turbine_evaluator != null and turbine_evaluator.is_level4_mastered()
+		_: return false
+
+
+func switch_to_level(level_id: int, dev_bypass: bool = false) -> void:
 	var target: int = clampi(level_id, 1, 5)
+	if not dev_bypass and not is_level_unlocked(target):
+		hud.push_toast("Уровень %d заблокирован — сначала завершите все миссии Уровня %d." % [target, target - 1])
+		return
 	active_level = target
 	cutaway_enabled = false
 	player.exit_inspect()
@@ -928,7 +941,7 @@ func _connect_hud_signals() -> void:
 			player.set_cursor_free(vis)
 	)
 	hud.level_switch_requested.connect(func(lid: int) -> void:
-		switch_to_level(lid)
+		switch_to_level(lid, OS.is_debug_build())
 	)
 	hud.stand_toggled.connect(func(on: bool) -> void:
 		if active_level == 5:
@@ -1033,7 +1046,7 @@ func _connect_hud_signals() -> void:
 			hud.push_toast("Сначала охладите турбину продувкой ниже 250 °C при закрытой отсечке.")
 	)
 	hud.turbojet_sandbox_changed.connect(func(active: bool, noz_a: float, pr_m: float, iner_m: float) -> void:
-		if turbojet_evaluator.is_sandbox_unlocked() or evaluator.completed_missions.size() >= 3:
+		if turbojet_evaluator.is_sandbox_unlocked():
 			turbojet_sim.params.sandbox_active = active
 			turbojet_sim.params.sandbox_nozzle_area_m2 = noz_a
 			turbojet_sim.params.sandbox_pr_mult = pr_m
