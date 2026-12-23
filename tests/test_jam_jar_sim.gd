@@ -265,8 +265,7 @@ func test_save_manager_roundtrip() -> void:
 
 	# Stage 2 CSV telemetry export & reset check
 	var sim_csv: JamJarSim = JamJarSim.new()
-	sim_csv.set_throttle(0.45)
-	_step(sim_csv, 0.5)
+	_run_sim(sim_csv, 0.5, 0.45, -1.0, -1.0)
 	var csv_txt: String = sim_csv.get_csv_text()
 	_assert_true(sim_csv.get_csv_row_count() >= 4, "CSV ring buffer logs 10 Hz rows")
 	_assert_true(csv_txt.begins_with("time_s,vessel_type,lid_preset"), "CSV starts with header columns")
