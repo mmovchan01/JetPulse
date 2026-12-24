@@ -18,20 +18,21 @@
 
 ```powershell
 # 1. Импорт проекта (headless)
-godot4 --headless --import --path .
+godot --headless --path . --import
 
 # 2. Все автотесты (Этап 0 + L1 + L2 + Stage 3.5 + L3 + L4 + L5; код 1 при ошибке)
-godot4 --headless --script res://tests/test_runner.gd --path .
+godot --headless --path . --script res://tests/test_runner.gd
 
 # 3. Обычный запуск
-godot4 --path .
+godot --path .
 
 # 4. Релизный экспорт под Windows x86_64 (нужны установленные шаблоны экспорта Godot 4.8)
 mkdir -Force build\windows
-godot4 --headless --path . --export-release "Windows Desktop" build/windows/JetPulse.exe
+godot --headless --path . --export-release "Windows Desktop" build/windows/JetPulse.exe
 ```
 
-*В релизном экспорте (`OS.is_debug_build() == false`) заблокированные уровни нельзя открыть раньше времени; в редакторе и debug-сборке доступен `[DEV] Выбор уровня`.*
+*Если бинарник на вашем ПК установлен как `godot4`, замените `godot` на `godot4`. В релизном экспорте (`OS.is_debug_build() == false`) заблокированные уровни нельзя открыть раньше времени; в редакторе и debug-сборке доступен `[DEV] Выбор уровня`.*
+*Буфер CSV на L4/L5 сохраняет заголовок + до 1 199 строк с шагом `0.10 с` (**первые ~120 с после `reset()`**, затем запись останавливается — это не бесконечная история; `reset()` очищает буфер). На L1–L3 лимит — `600` строк.*
 
 ## Управление (`project.godot` Input Map)
 

@@ -243,7 +243,7 @@ func test_stage1_three_missions_and_sandbox_unlock() -> void:
 
 func test_save_manager_roundtrip() -> void:
 	var test_path: String = "user://jetpulse_test_save.json"
-	var mgr: SaveManager = SaveManager.new(test_path)
+	var mgr: SaveManager = SaveManager.create_for_test(test_path)
 	var ev_out: MissionEvaluator = MissionEvaluator.new()
 	ev_out.completed_missions[MissionEvaluator.M1_FIRST_RUN] = true
 	ev_out.sandbox_unlocked = true
@@ -256,7 +256,7 @@ func test_save_manager_roundtrip() -> void:
 	mgr.append_journal([{"summary": "Тест", "freq_hz": 230.0, "thrust_gf": 8.2, "wall_c": 240.0, "phi": 1.15}])
 	_assert_true(mgr.save_progress(ev_out), "SaveManager writes JSON successfully")
 
-	var mgr_in: SaveManager = SaveManager.new(test_path)
+	var mgr_in: SaveManager = SaveManager.create_for_test(test_path)
 	var ev_in: MissionEvaluator = MissionEvaluator.new()
 	mgr_in.load_progress(ev_in)
 	_assert_true(ev_in.sandbox_unlocked and ev_in.glass_explanation_read, "SaveManager restores mission flags")

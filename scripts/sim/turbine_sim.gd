@@ -56,7 +56,6 @@ func reset(refill_fuel: bool = true) -> void:
 	_csv_accum_s = 0.0
 	_csv_rows.clear()
 	_csv_rows.append("time_s,preset,phase,rpm,pressure_ratio,pr_surge,surge_margin,t2_c,t4_tit_c,t5_egt_c,comb_metal_c,turb_metal_c,mdot_air_kg_s,mdot_fuel_kg_s,phi,oil_pressure_kpa,bearing_temp_c,shaft_power_kw,thrust_gf,in_surge,failure_reason")
-	_trace_accum = 0.0
 	_was_in_surge = false
 	_prev_load = params.load_demand
 

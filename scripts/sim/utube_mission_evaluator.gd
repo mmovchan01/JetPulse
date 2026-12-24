@@ -35,8 +35,10 @@ var _last_stall_cnt: int = 0
 
 
 func load_from_dict(data: Dictionary) -> void:
-	completed_missions = data.get("completed_missions", {}).duplicate()
-	achievements = data.get("achievements", {}).duplicate()
+	var cm: Variant = data.get("completed_missions", {})
+	completed_missions = cm.duplicate() if typeof(cm) == TYPE_DICTIONARY else {}
+	var ach: Variant = data.get("achievements", {})
+	achievements = ach.duplicate() if typeof(ach) == TYPE_DICTIONARY else {}
 	sandbox_unlocked = bool(data.get("sandbox_unlocked", false))
 	level3_unlocked = bool(data.get("level3_unlocked", false))
 	measured_short_hz = float(data.get("measured_short_hz", 0.0))

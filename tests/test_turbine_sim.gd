@@ -252,12 +252,12 @@ func _test_mission_evaluator_and_save_v4() -> void:
 	_assert(ev4.is_level4_mastered(), "All 5 Level 4 missions should complete mastery")
 
 	var tmp_path: String = "user://test_turbine_v4_save.json"
-	var sm: SaveManager = SaveManager.new(tmp_path)
+	var sm: SaveManager = SaveManager.create_for_test(tmp_path)
 	var ok: bool = sm.save_progress(MissionEvaluator.new(), UTubeMissionEvaluator.new(), ValvedMissionEvaluator.new(), ev4)
 	_assert(ok, "SaveManager v4 write should succeed")
 
 	var ev4_loaded: TurbineMissionEvaluator = TurbineMissionEvaluator.new()
-	var sm2: SaveManager = SaveManager.new(tmp_path)
+	var sm2: SaveManager = SaveManager.create_for_test(tmp_path)
 	sm2.load_progress(MissionEvaluator.new(), UTubeMissionEvaluator.new(), ValvedMissionEvaluator.new(), ev4_loaded)
 	_assert(ev4_loaded.is_level4_mastered(), "SaveManager v4 round-trip should preserve Level 4 mastery")
 	if FileAccess.file_exists(tmp_path):

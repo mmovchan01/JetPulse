@@ -591,12 +591,13 @@ func _add_hotspot(interact_id: String, pos: Vector3, sz: Vector3, parent: Node3D
 
 
 func _prompt_for_id(iid: String) -> String:
+	var k_int: String = CareerData.get_action_key_label(&"interact")
 	match iid:
-		"inspect_intake": return "[F] Осмотр впуска · присядьте для проверки потока"
-		"inspect_bearing": return "[F] Маслосистема / подшипники CHRA (вкл/выкл насос)"
-		"toggle_starter": return "[F] Стартер (вкл/выкл)"
-		"toggle_igniter": return "[F] Искра розжига (вкл/выкл)"
-		_: return "[F] Осмотр"
+		"inspect_intake": return "[%s] Осмотр впуска · присядьте для проверки потока" % k_int
+		"inspect_bearing": return "[%s] Маслосистема / подшипники CHRA (вкл/выкл насос)" % k_int
+		"toggle_starter": return "[%s] Стартер (вкл/выкл)" % k_int
+		"toggle_igniter": return "[%s] Искра розжига (вкл/выкл)" % k_int
+		_: return "[%s] Осмотр" % k_int
 
 
 func set_lights_off(off: bool) -> void:

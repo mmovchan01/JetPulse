@@ -39,8 +39,10 @@ var _mission_just_all_complete: bool = false
 
 
 func load_from_dict(data: Dictionary) -> void:
-	completed_missions = data.get("completed_missions", {}).duplicate()
-	achievements = data.get("achievements", {}).duplicate()
+	var cm: Variant = data.get("completed_missions", {})
+	completed_missions = cm.duplicate() if typeof(cm) == TYPE_DICTIONARY else {}
+	var ach: Variant = data.get("achievements", {})
+	achievements = ach.duplicate() if typeof(ach) == TYPE_DICTIONARY else {}
 	sandbox_unlocked = bool(data.get("sandbox_unlocked", false))
 	saw_glass_crack = bool(data.get("saw_glass_crack", false))
 	glass_explanation_read = bool(data.get("glass_explanation_read", false))
@@ -48,7 +50,8 @@ func load_from_dict(data: Dictionary) -> void:
 	saw_rich_failure = bool(data.get("saw_rich_failure", false))
 	saw_overheat = bool(data.get("saw_overheat", false))
 	saw_cutaway_running = bool(data.get("saw_cutaway_running", false))
-	measured_freqs_by_key = data.get("measured_freqs_by_key", {}).duplicate()
+	var mf: Variant = data.get("measured_freqs_by_key", {})
+	measured_freqs_by_key = mf.duplicate() if typeof(mf) == TYPE_DICTIONARY else {}
 	max_freq_shift_pct = float(data.get("max_freq_shift_pct", 0.0))
 	max_avg_thrust_gf = float(data.get("max_avg_thrust_gf", 0.0))
 	max_peak_thrust_gf = float(data.get("max_peak_thrust_gf", 0.0))

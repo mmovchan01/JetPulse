@@ -5,6 +5,28 @@ extends RefCounted
 ## failure explanations, achievements, and engineering glossary (no DIY fabrication instructions).
 
 
+static func get_action_key_label(action_name: StringName) -> String:
+	if not InputMap.has_action(action_name):
+		return "?"
+	var events: Array[InputEvent] = InputMap.action_get_events(action_name)
+	if events.is_empty():
+		return "?"
+	var ev: InputEvent = events[0]
+	if ev is InputEventKey:
+		var kev: InputEventKey = ev
+		var txt: String = OS.get_keycode_string(kev.physical_keycode if kev.physical_keycode != 0 else kev.keycode)
+		match txt:
+			"Escape":
+				return "Esc"
+			"Space":
+				return "Пробел"
+			"Control":
+				return "Ctrl"
+			_:
+				return txt
+	return ev.as_text()
+
+
 static func get_career_nodes(
 	level1_mastered: bool,
 	level2_mastered: bool = false,
@@ -331,7 +353,7 @@ static func get_utube_failure_text(reason: int) -> Dictionary:
 		UTubeState.FailureReason.NO_FUEL:
 			return {
 				"title": "Топливо закончилось",
-				"body": "Резервуар пуст — выполните дозаправку в меню [Esc].",
+				"body": "Резервуар пуст — выполните дозаправку в меню [%s]." % get_action_key_label(&"pause"),
 			}
 		UTubeState.FailureReason.LEAN_MISFIRE:
 			return {
@@ -408,7 +430,7 @@ static func get_valved_failure_text(reason: int) -> Dictionary:
 		ValvedState.FailureReason.NO_FUEL:
 			return {
 				"title": "Топливо закончилось",
-				"body": "Резервуар пуст — выполните дозаправку в меню [Esc].",
+				"body": "Резервуар пуст — выполните дозаправку в меню [%s]." % get_action_key_label(&"pause"),
 			}
 		ValvedState.FailureReason.LEAN_MISFIRE:
 			return {
@@ -428,7 +450,7 @@ static func get_valved_failure_text(reason: int) -> Dictionary:
 		ValvedState.FailureReason.VALVE_FATIGUE_FRACTURE:
 			return {
 				"title": "Усталостное разрушение лепестка",
-				"body": "Многократные удары и прогиб лепестков при высокой температуре превысили предел выносливости (кривая Басквина). Один из лепестков надломился и потерял посадку — возник сильный обратный выброс горячих газов во впуск. Осмотрите клапан [F] и замените кассету на новую.\n\nСравнение с бесклапанными (Уровни 1 и 2): у банки и U-трубы нет движущихся деталей, поэтому они не страдают от усталости клапана, но проигрывают в запирании давления.",
+				"body": "Многократные удары и прогиб лепестков при высокой температуре превысили предел выносливости (кривая Басквина). Один из лепестков надломился и потерял посадку — возник сильный обратный выброс горячих газов во впуск. Осмотрите клапан [%s] и замените кассету на новую.\n\nСравнение с бесклапанными (Уровни 1 и 2): у банки и U-трубы нет движущихся деталей, поэтому они не страдают от усталости клапана, но проигрывают в запирании давления." % get_action_key_label(&"interact"),
 			}
 		ValvedState.FailureReason.VALVE_OVERHEAT_WARP:
 			return {
@@ -438,7 +460,7 @@ static func get_valved_failure_text(reason: int) -> Dictionary:
 		ValvedState.FailureReason.VALVE_STUCK_OR_BROKEN:
 			return {
 				"title": "Клапан повреждён или негерметичен",
-				"body": "Двигатель не может создать и запереть импульс давления в камере из-за разрушенного или сильно изношенного лепестка. Выполните осмотр [F] и замените кассету клапана.",
+				"body": "Двигатель не может создать и запереть импульс давления в камере из-за разрушенного или сильно изношенного лепестка. Выполните осмотр [%s] и замените кассету клапана." % get_action_key_label(&"interact"),
 			}
 		ValvedState.FailureReason.BODY_OVERHEAT:
 			return {
@@ -651,7 +673,7 @@ static func get_turbojet_failure_text(reason: int) -> Dictionary:
 		TurbojetState.FailureReason.NO_FUEL:
 			return {
 				"title": "Топливо закончилось",
-				"body": "Виртуальный бак пуст. Выполните сброс [F5] для дозаправки.",
+				"body": "Виртуальный бак пуст. Выполните сброс [%s] для дозаправки." % get_action_key_label(&"reset_experiment"),
 			}
 		TurbojetState.FailureReason.HOT_START:
 			return {

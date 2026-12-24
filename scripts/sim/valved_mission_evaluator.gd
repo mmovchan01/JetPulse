@@ -45,8 +45,10 @@ var _last_fail_cnt: int = 0
 
 
 func load_from_dict(data: Dictionary) -> void:
-	completed_missions = data.get("completed_missions", {}).duplicate()
-	achievements = data.get("achievements", {}).duplicate()
+	var cm: Variant = data.get("completed_missions", {})
+	completed_missions = cm.duplicate() if typeof(cm) == TYPE_DICTIONARY else {}
+	var ach: Variant = data.get("achievements", {})
+	achievements = ach.duplicate() if typeof(ach) == TYPE_DICTIONARY else {}
 	sandbox_unlocked = bool(data.get("sandbox_unlocked", false))
 	level4_unlocked = bool(data.get("level4_unlocked", false))
 	before_measured = bool(data.get("before_measured", false))

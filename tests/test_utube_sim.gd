@@ -147,13 +147,13 @@ func run_all() -> Dictionary:
 
 	# 9. SaveManager v2 round-trip persistence + Career unlock gating
 	var tmp_save: String = "user://test_utube_save_tmp.json"
-	var sm: SaveManager = SaveManager.new(tmp_save)
+	var sm: SaveManager = SaveManager.create_for_test(tmp_save)
 	var ev1: MissionEvaluator = MissionEvaluator.new()
 	ev1.completed_missions[MissionEvaluator.M1_FIRST_RUN] = true
 	ev1.completed_missions[MissionEvaluator.M2_GLASS_LESSON] = true
 	ev1.completed_missions[MissionEvaluator.M3_THRUST] = true
 	_check(sm.save_progress(ev1, ev2), "SaveManager v2 save should succeed")
-	var sm2: SaveManager = SaveManager.new(tmp_save)
+	var sm2: SaveManager = SaveManager.create_for_test(tmp_save)
 	var ev1_b: MissionEvaluator = MissionEvaluator.new()
 	var ev2_b: UTubeMissionEvaluator = UTubeMissionEvaluator.new()
 	sm2.load_progress(ev1_b, ev2_b)

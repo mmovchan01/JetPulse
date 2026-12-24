@@ -480,12 +480,13 @@ func _build_hotspots() -> void:
 
 
 func _prompt_for_id(interact_id: String) -> String:
+	var k_int: String = CareerData.get_action_key_label(&"interact")
 	match interact_id:
-		"inspect_intake": return "[F] Осмотреть впуск и лопатки компрессора"
-		"toggle_starter": return "[F] Стартер / продувка (вкл./выкл.)"
-		"toggle_igniter": return "[F] Искра розжига (вкл./выкл.)"
-		"toggle_cutoff": return "[F] Стоп-кран топлива (отсечка / подача)"
-		_: return "[F] Взаимодействовать"
+		"inspect_intake": return "[%s] Осмотреть впуск и лопатки компрессора" % k_int
+		"toggle_starter": return "[%s] Стартер / продувка (вкл./выкл.)" % k_int
+		"toggle_igniter": return "[%s] Искра розжига (вкл./выкл.)" % k_int
+		"toggle_cutoff": return "[%s] Стоп-кран топлива (отсечка / подача)" % k_int
+		_: return "[%s] Взаимодействовать" % k_int
 
 
 func _add_hotspot(interact_id: String, pos: Vector3, sz: Vector3) -> void:

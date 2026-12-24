@@ -362,7 +362,7 @@ func _update_look_ray() -> void:
 					new_hover = node
 				if held_part != null:
 					if node.has_meta("interact_id") and str(node.get_meta("interact_id")) == "stand_mount":
-						current_prompt_ru = "Установить «%s» на стенд  ·  [G] Вернуть" % held_part.display_name_ru
+						current_prompt_ru = "Установить «%s» на стенд  ·  [%s] Вернуть" % [held_part.display_name_ru, CareerData.get_action_key_label(&"pickup")]
 					else:
 						current_prompt_ru = "[ЛКМ / F / G] Поставить «%s» обратно" % held_part.display_name_ru
 				elif node.has_meta("prompt_ru"):

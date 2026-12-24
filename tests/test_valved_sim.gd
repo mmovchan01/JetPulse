@@ -218,7 +218,7 @@ func _test_missions_and_level4_unlock() -> void:
 
 func _test_save_v3_round_trip() -> void:
 	var path: String = "user://test_jetpulse_v3_save.json"
-	var sm: SaveManager = SaveManager.new(path)
+	var sm: SaveManager = SaveManager.create_for_test(path)
 	var ev1: MissionEvaluator = MissionEvaluator.new()
 	var ev2: UTubeMissionEvaluator = UTubeMissionEvaluator.new()
 	var ev3: ValvedMissionEvaluator = ValvedMissionEvaluator.new()
@@ -227,7 +227,7 @@ func _test_save_v3_round_trip() -> void:
 	ev3.max_avg_thrust_gf = 84.5
 	_check(sm.save_progress(ev1, ev2, ev3), "SaveManager v3 writes JSON cleanly")
 
-	var sm2: SaveManager = SaveManager.new(path)
+	var sm2: SaveManager = SaveManager.create_for_test(path)
 	var ev3_loaded: ValvedMissionEvaluator = ValvedMissionEvaluator.new()
 	sm2.load_progress(MissionEvaluator.new(), UTubeMissionEvaluator.new(), ev3_loaded)
 	_check(ev3_loaded.sandbox_unlocked and ev3_loaded.completed_missions.has(ValvedMissionEvaluator.M1_VALVED_RUN) and absf(ev3_loaded.max_avg_thrust_gf - 84.5) < 0.1, "SaveManager v3 restores valved_career accurately")

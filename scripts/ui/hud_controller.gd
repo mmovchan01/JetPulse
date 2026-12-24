@@ -375,25 +375,7 @@ func set_active_level(level_id: int) -> void:
 
 
 func get_action_key_label(action_name: StringName) -> String:
-	if not InputMap.has_action(action_name):
-		return "?"
-	var events: Array[InputEvent] = InputMap.action_get_events(action_name)
-	if events.is_empty():
-		return "?"
-	var ev: InputEvent = events[0]
-	if ev is InputEventKey:
-		var kev: InputEventKey = ev
-		var txt: String = OS.get_keycode_string(kev.physical_keycode if kev.physical_keycode != 0 else kev.keycode)
-		match txt:
-			"Escape":
-				return "Esc"
-			"Space":
-				return "Пробел"
-			"Control":
-				return "Ctrl"
-			_:
-				return txt
-	return ev.as_text()
+	return CareerData.get_action_key_label(action_name)
 
 
 func hide_welcome_screen() -> void:
@@ -584,10 +566,10 @@ func update_turbojet_hud(
 
 	var phase_ru: String = CareerData.get_turbojet_phase_label_ru(s.phase)
 	if not p.is_assembled():
-		_step_lbl.text = "Шаг 1: Соберите все 5 узлов ТРД в меню [Esc]"
+		_step_lbl.text = "Шаг 1: Соберите все 5 узлов ТРД в меню [%s]" % get_action_key_label(&"pause")
 	elif s.failed and s.failure_reason == TurbojetState.FailureReason.HOT_START:
 		if s.t4_tit_k < p.hot_start_cool_limit_k:
-			_step_lbl.text = "Охлаждено (< 250 °C)! Откройте [Esc] → «Снять блокировку» и запустите заново"
+			_step_lbl.text = "Охлаждено (< 250 °C)! Откройте [%s] → «Снять блокировку» и запустите заново" % get_action_key_label(&"pause")
 		else:
 			_step_lbl.text = "ГОРЯЧИЙ ПУСК: держите отсечку ВКЛ и продувайте стартером (TIT %.0f → 250 °C)" % (s.t4_tit_k - 273.15)
 	elif s.failed:
@@ -752,7 +734,7 @@ func update_turbine_hud(
 
 	var phase_ru: String = CareerData.get_turbine_phase_label_ru(s.phase)
 	if not p.is_assembled():
-		_step_lbl.text = "Шаг 1: Соберите 5 узлов стенда в меню [Esc]"
+		_step_lbl.text = "Шаг 1: Соберите 5 узлов стенда в меню [%s]" % get_action_key_label(&"pause")
 	elif s.failed:
 		_step_lbl.text = "Аварийный останов: изучите разбор или [%s] Сброс" % get_action_key_label(&"reset_experiment")
 	elif s.in_surge:
@@ -1043,13 +1025,13 @@ func update_hud(
 	elif not s.ignited:
 		_step_lbl.text = "Нажмите на блок искры слева от стенда для запуска"
 	elif not m1_done:
-		_step_lbl.text = "Удерживайте работу алюминиевой банки > 5 с (попробуйте [X] Разрез или [T] 1/10×)"
+		_step_lbl.text = "Удерживайте работу алюминиевой банки > 5 с (попробуйте [%s] Разрез или [%s] 1/10×)" % [get_action_key_label(&"cutaway"), get_action_key_label(&"slow_motion")]
 	elif not m2_done:
-		_step_lbl.text = "Поставьте стеклянную банку ([C] Присед — ближе к пламени) и изучите термошок"
+		_step_lbl.text = "Поставьте стеклянную банку ([%s] Присед — ближе к пламени) и изучите термошок" % get_action_key_label(&"crouch")
 	elif not m3_done:
-		_step_lbl.text = "Удерживайте тягу ≥ 5 гс в течение 3 с ([B] Строб — фаза цикла)"
+		_step_lbl.text = "Удерживайте тягу ≥ 5 гс в течение 3 с ([%s] Строб — фаза цикла)" % get_action_key_label(&"strobe")
 	else:
-		_step_lbl.text = "Уровень 1 пройден! Песочница и экспорт CSV доступны в [Esc]"
+		_step_lbl.text = "Уровень 1 пройден! Песочница и экспорт CSV доступны в [%s]" % get_action_key_label(&"pause")
 
 	# Mission progress bars
 	_m1_bar.value = minf(s.aluminum_stable_run_s, 5.0)
@@ -1257,11 +1239,11 @@ func update_utube_hud(
 	elif not m1_done:
 		_step_lbl.text = "Удерживайте стоячую волну > 5 с (присядьте справа у сопел!)"
 	elif not m2_done:
-		_step_lbl.text = "Сравните короткую (0.85 м) и длинную (1.55 м) U-трубы в [Esc]"
+		_step_lbl.text = "Сравните короткую (0.85 м) и длинную (1.55 м) U-трубы в [%s]" % get_action_key_label(&"pause")
 	elif not m3_done:
 		_step_lbl.text = "Удерживайте тягу двух концов ≥ 35 гс в течение 3 с"
 	elif not m4_done:
-		_step_lbl.text = "Включите [X] Разрез и изучите перегрев тонкого Al / срыв волны"
+		_step_lbl.text = "Включите [%s] Разрез и изучите перегрев тонкого Al / срыв волны" % get_action_key_label(&"cutaway")
 	else:
 		_step_lbl.text = "Уровень 2 пройден! Уровень 3 открыт в Карьере"
 
@@ -1433,9 +1415,9 @@ func update_valved_hud(
 
 	var step_txt: String = ""
 	if not s.assembly_complete:
-		step_txt = "Соберите клапанный стенд (4 детали) или нажмите «Собрать всё сразу» в [Esc]."
+		step_txt = "Соберите клапанный стенд (4 детали) или нажмите «Собрать всё сразу» в [%s]." % get_action_key_label(&"pause")
 	elif s.valve_broken:
-		step_txt = "Лепесток разрушен! Наведите на клапан [%s] или откройте [Esc] → Заменить клапан." % k_int
+		step_txt = "Лепесток разрушен! Наведите на клапан [%s] или откройте [%s] → Заменить клапан." % [k_int, get_action_key_label(&"pause")]
 	elif not s.running:
 		step_txt = "Удерживайте [%s] для запуска (подача ~50–60 %%). Осмотр клапана: [%s]." % [k_ign, k_int]
 	elif not ev3.completed_missions.has(ValvedMissionEvaluator.M2_COMPARE_VALVE):
@@ -2040,7 +2022,7 @@ func _build_hud() -> void:
 	dh.add_child(_make_dock_item("[Q/E] Наклон"))
 	dh.add_child(_make_dock_item("[%s] Осмотр" % get_action_key_label(&"inspect")))
 	dh.add_child(_make_dock_item("[ПКМ] Зум"))
-	dh.add_child(_make_dock_item("[Tab] Курсор"))
+	dh.add_child(_make_dock_item("[%s] Курсор" % get_action_key_label(&"toggle_cursor")))
 	_dock_cut_lbl = _make_dock_item("[%s] Разрез" % get_action_key_label(&"cutaway"))
 	dh.add_child(_dock_cut_lbl)
 	_dock_lights_lbl = _make_dock_item("[%s] Свет" % get_action_key_label(&"toggle_lights"))
@@ -3026,7 +3008,7 @@ func _rebuild_career_panel(ev: MissionEvaluator) -> void:
 	var m3_defs: Array[Array] = [
 		[ValvedMissionEvaluator.M1_VALVED_RUN, "«Устойчивый пуск» — работа > 5 с"],
 		[ValvedMissionEvaluator.M2_COMPARE_VALVE, "«До и после замены» — сравнить изношенный и новый клапан"],
-		[ValvedMissionEvaluator.M3_SLOWMO_INSPECT, "«Разрез и осмотр» — разрез + замедление 1/10× + осмотр [F]"],
+		[ValvedMissionEvaluator.M3_SLOWMO_INSPECT, "«Разрез и осмотр» — разрез + замедление 1/10× + осмотр [%s]" % get_action_key_label(&"interact")],
 		[ValvedMissionEvaluator.M4_FAILURE_THEORY, "«Отказ и сравнение» — поломка/коробление + урок L1/L2/L3"],
 	]
 	for md3: Array in m3_defs:

@@ -187,7 +187,7 @@ func _build_baseplate_and_stand() -> void:
 	var sb_stand: StaticBody3D = StaticBody3D.new()
 	sb_stand.collision_layer = 2
 	sb_stand.set_meta("interact_id", "stand_mount")
-	sb_stand.set_meta("prompt_ru", "Установить / собрать клапанную кассету [F]")
+	sb_stand.set_meta("prompt_ru", "Установить / собрать клапанную кассету [%s]" % CareerData.get_action_key_label(&"interact"))
 	var scs: CollisionShape3D = CollisionShape3D.new()
 	var sbox: BoxShape3D = BoxShape3D.new()
 	sbox.size = Vector3(0.45, 0.14, 0.24)
@@ -297,7 +297,7 @@ func _build_valve_cartridge() -> void:
 	inspect_valve_area = Area3D.new()
 	inspect_valve_area.name = "InspectValveArea"
 	inspect_valve_area.set_meta("interact_id", "inspect_valve")
-	inspect_valve_area.set_meta("interact_label", "Осмотреть лепестковый клапан [F]")
+	inspect_valve_area.set_meta("interact_label", "Осмотреть лепестковый клапан [%s]" % CareerData.get_action_key_label(&"interact"))
 	var cs: CollisionShape3D = CollisionShape3D.new()
 	var sp: SphereShape3D = SphereShape3D.new()
 	sp.radius = 0.090
@@ -310,7 +310,7 @@ func _build_valve_cartridge() -> void:
 	var sb_valve: StaticBody3D = StaticBody3D.new()
 	sb_valve.collision_layer = 2
 	sb_valve.set_meta("interact_id", "inspect_valve")
-	sb_valve.set_meta("prompt_ru", "Осмотреть клапан [F]")
+	sb_valve.set_meta("prompt_ru", "Осмотреть клапан [%s]" % CareerData.get_action_key_label(&"interact"))
 	var cs_sb: CollisionShape3D = CollisionShape3D.new()
 	var sp_sb: SphereShape3D = SphereShape3D.new()
 	sp_sb.radius = 0.088
@@ -412,7 +412,7 @@ func _build_manifold_group() -> void:
 	var sb_thr: StaticBody3D = StaticBody3D.new()
 	sb_thr.collision_layer = 2
 	sb_thr.set_meta("interact_id", "bump_throttle")
-	sb_thr.set_meta("prompt_ru", "Добавить подачу топлива [F]")
+	sb_thr.set_meta("prompt_ru", "Добавить подачу топлива [%s]" % CareerData.get_action_key_label(&"interact"))
 	var tcs: CollisionShape3D = CollisionShape3D.new()
 	var tsp: SphereShape3D = SphereShape3D.new()
 	tsp.radius = 0.045
@@ -424,7 +424,7 @@ func _build_manifold_group() -> void:
 	var sb_ign: StaticBody3D = StaticBody3D.new()
 	sb_ign.collision_layer = 2
 	sb_ign.set_meta("interact_id", "toggle_igniter")
-	sb_ign.set_meta("prompt_ru", "Вкл/выкл искру зажигания [F]")
+	sb_ign.set_meta("prompt_ru", "Вкл/выкл искру зажигания [%s]" % CareerData.get_action_key_label(&"interact"))
 	var ics: CollisionShape3D = CollisionShape3D.new()
 	var isp: SphereShape3D = SphereShape3D.new()
 	isp.radius = 0.042

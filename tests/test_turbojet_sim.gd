@@ -41,6 +41,7 @@ func run_all() -> Dictionary:
 	_test_shutdown_coast_and_restart()
 	_test_no_fake_shock_diamonds()
 	_test_missions_save_v5_and_csv()
+	_test_stage7_gate_hardening()
 
 	return {"passed": _passed, "failed": _failed, "errors": _errors}
 
@@ -278,7 +279,7 @@ func _test_missions_save_v5_and_csv() -> void:
 	var abs_tmp: String = ProjectSettings.globalize_path(tmp_path)
 	if FileAccess.file_exists(tmp_path):
 		DirAccess.remove_absolute(abs_tmp)
-	var sm: SaveManager = SaveManager.new(tmp_path)
+	var sm: SaveManager = SaveManager.create_for_test(tmp_path)
 	var ev1: MissionEvaluator = MissionEvaluator.new()
 	var ev2: UTubeMissionEvaluator = UTubeMissionEvaluator.new()
 	var ev3: ValvedMissionEvaluator = ValvedMissionEvaluator.new()
@@ -299,7 +300,7 @@ func _test_missions_save_v5_and_csv() -> void:
 			"turbine_career": {"best_rpm": 88000.0},
 		}))
 		v4_file.close()
-	var sm_v4: SaveManager = SaveManager.new(tmp_path)
+	var sm_v4: SaveManager = SaveManager.create_for_test(tmp_path)
 	var ev1_b: MissionEvaluator = MissionEvaluator.new()
 	var ev4_b: TurbineMissionEvaluator = TurbineMissionEvaluator.new()
 	var ev5_b: TurbojetMissionEvaluator = TurbojetMissionEvaluator.new()
@@ -311,3 +312,96 @@ func _test_missions_save_v5_and_csv() -> void:
 	var sim: TurbojetSim = TurbojetSim.new(TurbojetParams.RigPreset.STANDARD_KJ80)
 	_step_for(sim, 0.5)
 	_check(sim.get_csv_row_count() >= 5 and sim.get_csv_text().begins_with("t_s,phase,rpm"), "CSV export must contain header and sampled rows")
+
+
+func _test_stage7_gate_hardening() -> void:
+	# 1. Fail-fast guard must prevent tests from writing or reading production save path
+	# Use direct constructor + log_guard_errors=false in this self-test so clean logs stay free of false ERROR lines
+	var guard_sm: SaveManager = SaveManager.new(SaveManager.DEFAULT_PATH, true)
+	guard_sm.log_guard_errors = false
+	var ev1: MissionEvaluator = MissionEvaluator.new()
+	var ev2: UTubeMissionEvaluator = UTubeMissionEvaluator.new()
+	var ev3: ValvedMissionEvaluator = ValvedMissionEvaluator.new()
+	var ev4: TurbineMissionEvaluator = TurbineMissionEvaluator.new()
+	var ev5: TurbojetMissionEvaluator = TurbojetMissionEvaluator.new()
+	_check(guard_sm.is_production_path(), "Guard must identify DEFAULT_PATH as production save")
+	_check(not guard_sm.save_progress(ev1, ev2, ev3, ev4, ev5) and guard_sm.last_guard_error != "", "Test SaveManager must refuse writing production save path")
+
+	# 2. Corrupted, empty, wrong-type, and oversized saves must never crash L1-L5 evaluators
+	var bad_path: String = "user://test_jetpulse_corrupt_save.json"
+	var abs_bad: String = ProjectSettings.globalize_path(bad_path)
+	var bf: FileAccess = FileAccess.open(bad_path, FileAccess.WRITE)
+	if bf != null:
+		bf.store_string("{not valid json")
+		bf.close()
+	var sm_bad: SaveManager = SaveManager.create_for_test(bad_path)
+	sm_bad.load_progress(ev1, ev2, ev3, ev4, ev5)
+	_check(sm_bad.total_runs == 0 and sm_bad.journal.is_empty(), "Malformed JSON must leave default safe state")
+
+	var big_journal: Array = [123, "bad"]
+	for i: int in range(120):
+		big_journal.append({"t": float(i), "text": "entry %d" % i})
+	var wf: FileAccess = FileAccess.open(bad_path, FileAccess.WRITE)
+	if wf != null:
+		wf.store_string(JSON.stringify({
+			"version": 5,
+			"total_runs": "oops",
+			"quality_preset": "invalid",
+			"career": {"completed_missions": "oops", "achievements": 42, "measured_freqs_by_key": []},
+			"utube_career": {"completed_missions": 99, "achievements": "nope"},
+			"valved_career": {"completed_missions": [], "achievements": null},
+			"turbine_career": {"completed_missions": "bad", "achievements": 1},
+			"turbojet_career": {"completed_missions": 7, "achievements": "bad"},
+			"journal": big_journal,
+		}))
+		wf.close()
+	sm_bad.load_progress(ev1, ev2, ev3, ev4, ev5)
+	_check(sm_bad.total_runs == 0 and sm_bad.quality_preset == 2, "Wrong-type save scalars must fall back safely")
+	_check(sm_bad.journal.size() == SaveManager.MAX_JOURNAL_ENTRIES, "Oversized corrupted journal must be capped on load")
+	if FileAccess.file_exists(bad_path):
+		DirAccess.remove_absolute(abs_bad)
+
+	# 3. L5 sandbox must stay locked when only L1 missions are completed
+	var l1_only: MissionEvaluator = MissionEvaluator.new()
+	l1_only.completed_missions[MissionEvaluator.M1_FIRST_RUN] = true
+	l1_only.completed_missions[MissionEvaluator.M2_GLASS_LESSON] = true
+	l1_only.completed_missions[MissionEvaluator.M3_THRUST] = true
+	var l5_locked: TurbojetMissionEvaluator = TurbojetMissionEvaluator.new()
+	_check(l1_only.completed_missions.size() == 3 and not l5_locked.is_sandbox_unlocked(), "L1 mastery must NOT unlock L5 sandbox")
+	var st5_m1: TurbojetState = TurbojetState.new()
+	st5_m1.clean_idle_achieved = true
+	st5_m1.sim_time_s = 12.4
+	l5_locked.evaluate(st5_m1, true)
+	_check(l5_locked.is_sandbox_unlocked(), "L5 clean cycle must unlock L5 sandbox")
+	_check(not l5_locked.pending_journal.is_empty() and float(l5_locked.pending_journal[0].get("t", 0.0)) > 0.0, "L5 journal event must carry non-zero sim_time_s")
+
+	# 4. L4 journal non-zero sim_time_s + L4 & L5 CSV monotonic rows and clean reset()
+	var t4_sim: TurbineSim = TurbineSim.new(TurbineParams.RigPreset.STANDARD_T3_BENCH)
+	for _j: int in range(350):
+		t4_sim.step(0.002)
+	var lines4: PackedStringArray = t4_sim.get_csv_text().split("\n", false)
+	_check(lines4.size() >= 5, "L4 CSV must contain header + multiple sampled rows")
+	if lines4.size() >= 3:
+		var t_prev: float = float(lines4[1].split(",")[0])
+		var t_last: float = float(lines4[lines4.size() - 1].split(",")[0])
+		_check(t_last >= t_prev and t_last > 0.0, "L4 CSV timestamps must be non-decreasing")
+	var ev4_j: TurbineMissionEvaluator = TurbineMissionEvaluator.new()
+	var st4_j: TurbineState = TurbineState.new()
+	st4_j.sim_time_s = 9.2
+	st4_j.clean_start_achieved = true
+	ev4_j.evaluate(st4_j, true)
+	_check(not ev4_j.pending_journal.is_empty() and float(ev4_j.pending_journal[0].get("t", 0.0)) > 0.0, "L4 journal event must carry non-zero sim_time_s")
+	t4_sim.reset(false)
+	_check(t4_sim.state.sim_time_s == 0.0 and t4_sim.get_csv_text().split("\n", false).size() == 1, "L4 reset() must clear sim_time_s and CSV rows")
+
+	var t5_sim: TurbojetSim = TurbojetSim.new(TurbojetParams.RigPreset.STANDARD_KJ80)
+	_step_for(t5_sim, 0.7)
+	var lines5: PackedStringArray = t5_sim.get_csv_text().split("\n", false)
+	_check(lines5.size() >= 5, "L5 CSV must contain header + multiple sampled rows")
+	if lines5.size() >= 3:
+		var t5_prev: float = float(lines5[1].split(",")[0])
+		var t5_last: float = float(lines5[lines5.size() - 1].split(",")[0])
+		_check(t5_last >= t5_prev and t5_last > 0.0, "L5 CSV timestamps must be non-decreasing")
+	t5_sim.reset(false)
+	_check(t5_sim.state.sim_time_s == 0.0 and t5_sim.get_csv_row_count() == 0, "L5 reset() must clear sim_time_s and CSV data rows")
+	_check(t5_sim.state.fail_events == 0 and t5_sim.state.surge_events == 0, "L5 reset() must clear fail/surge counters")

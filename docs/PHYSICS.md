@@ -196,3 +196,7 @@ Coherent reduced-order Brayton turbojet model (`scripts/sim/turbojet_sim.gd`, `d
 - `SURGE_TIGHT`: `pkRPM=55,221`, `PR=1.54`, `pkT4=1,155 °C`, `minSM=−0.15`, `COMPRESSOR_SURGE`
 - `LEAN_FLAMEOUT`: `73,821 RPM` coast-down, `PR=2.66`, `38.7 N`, `LEAN_FLAMEOUT`
 - `SHUTDOWN_COAST`: `115,661 → 8,146 RPM`, `PR=2.64`, `38.7 N`, `NONE`
+
+## CSV Time-Series Recording Limits (Honest Buffer Spec)
+- **Уровни 1–3 (`JamJarSim`, `UTubeSim`, `ValvedSim`):** кольцевой/ограниченный буфер до **`600` строк** (очищается при `reset()`).
+- **Уровни 4–5 (`TurbineSim`, `TurbojetSim`):** шаг выборки `CSV_SAMPLE_INTERVAL_S = 0.10 s`, жёсткий предел `MAX_CSV_ROWS = 1200` (1 строка заголовка + до **1 199 строк данных**, т. е. **~120 с после последнего `reset()`**). После достижения 1 200 строк **запись останавливается** (это **не** бесконечная история и **не** перезапись старых строк). При вызове `reset()` буфер очищается и перезапускается заново.
